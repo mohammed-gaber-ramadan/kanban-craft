@@ -1,0 +1,12 @@
+[package]
+name = "tc-core"
+description = "Kanban Craft domain rules: validation, permissions and position keys. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }

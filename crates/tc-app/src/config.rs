@@ -1,0 +1,126 @@
+//! Environment-based configuration (Docker-ready: every setting is an env var,
+//! and each secret also accepts a `<NAME>_FILE` variant pointing at a file).
+
+use anyhow::{bail, Context};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+use tc_http::{HttpSettings, RateLimits};
+
+pub struct Config {
+    pub env: String,
+    pub bind: SocketAddr,
+    pub database_url: String,
+    database_owner_url: Option<String>,
+    pub max_connections: u32,
+    pub allowed_origins: Vec<String>,
+    pub web_dir: Option<PathBuf>,
+    pub data_dir: PathBuf,
+    pub cookie_secure: bool,
+    pub session_idle: Duration,
+    pub session_absolute: Duration,
+    pub migrate_on_start: bool,
+    pub log_json: bool,
+    pub log_filter: String,
+    pub rate_limits: RateLimits,
+    pub attachment_max_mb: u64,
+    pub workspace_storage_mb: u64,
+}
+
+fn var(name: &str) -> Option<String> {
+    if let Ok(path) = std::env::var(format!("{name}_FILE")) {
+        return std::fs::read_to_string(path)
+            .ok()
+            .map(|s| s.trim().to_string());
+    }
+    std::env::var(name)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn parse<T: std::str::FromStr>(name: &str, default: T) -> anyhow::Result<T> {
+    match var(name) {
+        Some(v) => v
+            .parse::<T>()
+            .map_err(|_| anyhow::anyhow!("{name} has an invalid value")),
+        None => Ok(default),
+    }
+}
+
+impl Config {
+    pub fn from_env() -> anyhow::Result<Self> {
+        let env = var("TC_ENV").unwrap_or_else(|| "development".into());
+        if env != "development" && env != "production" && env != "test" {
+            bail!("TC_ENV must be development, production or test");
+        }
+        let production = env == "production";
+        let cookie_secure = parse("TC_COOKIE_SECURE", production)?;
+        if production && !cookie_secure && !parse("TC_ALLOW_INSECURE_COOKIES", false)? {
+            bail!("production requires TC_COOKIE_SECURE=true (HTTPS); set TC_ALLOW_INSECURE_COOKIES=true only for a trusted network");
+        }
+        let bind: SocketAddr = parse("TC_BIND", "127.0.0.1:8787".parse().unwrap())?;
+        let default_origin = format!("http://localhost:{}", bind.port());
+        let allowed_origins = var("TC_ALLOWED_ORIGINS")
+            .map(|s| {
+                s.split(',')
+                    .map(|o| o.trim().trim_end_matches('/').to_string())
+                    .filter(|o| !o.is_empty())
+                    .collect()
+            })
+            .unwrap_or_else(|| vec![default_origin]);
+        let web_dir = var("TC_WEB_DIR")
+            .map(PathBuf::from)
+            .filter(|p| p.join("index.html").exists());
+        let idle_days: u64 = parse("TC_SESSION_IDLE_DAYS", 14)?;
+        let absolute_days: u64 = parse("TC_SESSION_ABSOLUTE_DAYS", 30)?;
+        if idle_days == 0 || absolute_days == 0 || idle_days > absolute_days {
+            bail!("session lifetimes must satisfy 0 < TC_SESSION_IDLE_DAYS <= TC_SESSION_ABSOLUTE_DAYS");
+        }
+        Ok(Self {
+            bind,
+            database_url: var("TC_DATABASE_URL").context("TC_DATABASE_URL is required")?,
+            database_owner_url: var("TC_DATABASE_OWNER_URL"),
+            max_connections: parse("TC_DATABASE_MAX_CONNECTIONS", 20)?,
+            allowed_origins,
+            web_dir,
+            data_dir: PathBuf::from(var("TC_DATA_DIR").unwrap_or_else(|| ".data/app".into())),
+            cookie_secure,
+            session_idle: Duration::from_secs(idle_days * 86_400),
+            session_absolute: Duration::from_secs(absolute_days * 86_400),
+            migrate_on_start: parse("TC_MIGRATE_ON_START", true)?,
+            log_json: var("TC_LOG_FORMAT")
+                .map(|f| f != "pretty")
+                .unwrap_or(production),
+            log_filter: var("TC_LOG").unwrap_or_else(|| "info,sqlx=warn".into()),
+            rate_limits: RateLimits {
+                signin_per_minute_ip: parse("TC_RATE_SIGNIN_PER_MINUTE_IP", 10)?,
+                signin_per_minute_account: parse("TC_RATE_SIGNIN_PER_MINUTE_ACCOUNT", 5)?,
+                register_per_hour_ip: parse("TC_RATE_REGISTER_PER_HOUR_IP", 10)?,
+            },
+            attachment_max_mb: parse("TC_ATTACHMENT_MAX_MB", 25)?,
+            workspace_storage_mb: parse("TC_WORKSPACE_STORAGE_MB", 2048)?,
+            env,
+        })
+    }
+
+    pub fn database_owner_url(&self) -> anyhow::Result<String> {
+        self.database_owner_url
+            .clone()
+            .context("TC_DATABASE_OWNER_URL is required to run migrations")
+    }
+
+    pub fn http_settings(&self) -> HttpSettings {
+        HttpSettings {
+            cookie_secure: self.cookie_secure,
+            session_idle: self.session_idle,
+            session_absolute: self.session_absolute,
+            allowed_origins: self.allowed_origins.clone(),
+            rate_limits: self.rate_limits.clone(),
+            web_dir: self.web_dir.clone(),
+            data_dir: self.data_dir.clone(),
+            attachment_max_bytes: self.attachment_max_mb.clamp(1, 1024) * 1024 * 1024,
+            workspace_storage_bytes: self.workspace_storage_mb.max(1) * 1024 * 1024,
+        }
+    }
+}

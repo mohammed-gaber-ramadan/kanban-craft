@@ -1,0 +1,13 @@
+# cargo-audit configuration.
+#
+# Both advisories below concern crates that appear in Cargo.lock but are NOT
+# compiled into Kanban Craft: sqlx's macro crate declares optional MySQL and
+# SQLite drivers, and Cargo records every optional dependency in the lock file.
+# `cargo tree -i rsa` and `cargo tree -i libsqlite3-sys` print nothing, and
+# `cargo deny check advisories` (which inspects the real dependency graph)
+# passes. Revisit when sqlx is upgraded.
+[advisories]
+ignore = [
+    "RUSTSEC-2023-0071", # rsa (Marvin timing attack) — only via the unused sqlx-mysql driver
+    "RUSTSEC-2026-0459", # libsqlite3-sys (C SQLite CVE) — only via the unused sqlx-sqlite driver
+]

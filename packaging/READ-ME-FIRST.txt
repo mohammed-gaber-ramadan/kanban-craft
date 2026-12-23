@@ -1,0 +1,93 @@
+Kanban Craft __VERSION__ for Windows
+====================================
+
+A fast, free (MIT) visual project board for small teams: workspaces, boards,
+lists and cards, live updates between people, assignments, labels, dates,
+checklists, attachments, comments and notifications.
+
+THIS IS AN ALPHA RELEASE. Keep backups (see below) and expect changes.
+
+
+What you need
+-------------
+- Windows 10 or 11, 64-bit. No administrator rights and no Docker.
+- An internet connection on the FIRST start only: it downloads the free,
+  official PostgreSQL 16 database programs (about 300 MB, from EnterpriseDB)
+  into this folder.
+- About 1 GB of free disk space.
+
+
+Start
+-----
+1. Extract this whole folder somewhere you keep programs or documents, for
+   example C:\KanbanCraft or your Documents folder. (Not inside Program Files,
+   and not straight from the ZIP.)
+2. Double-click "Start Kanban Craft.bat".
+   The first start takes a few minutes (download and database setup); later
+   starts take a few seconds. Your browser opens http://localhost:8787
+3. The first account you create becomes the administrator. Create a workspace
+   and invite your team with a link (no email server needed).
+
+If Windows shows "Windows protected your PC", choose "More info" and
+"Run anyway". To avoid it, right-click the ZIP before extracting it, choose
+Properties, tick "Unblock" and press OK.
+
+Stop
+----
+Double-click "Stop Kanban Craft.bat". Everything you saved is kept.
+
+
+Where your data is
+------------------
+Everything stays on this computer, inside this folder:
+- .data\postgres          the database
+- .data\app\attachments   uploaded files
+- .data\backups           backups
+- .env                    the database passwords made for you on first start
+                          (keep it private; never share it)
+
+Nothing is sent anywhere. There is no telemetry.
+
+
+Back up
+-------
+In this folder, open PowerShell and run:
+  powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
+It writes a verified database backup and a copy of the attachments to
+.data\backups. Kanban Craft also makes a verified backup by itself before it
+upgrades the database to a newer version.
+
+Upgrade to a newer version
+--------------------------
+1. Stop Kanban Craft.
+2. Extract the new version into a NEW folder.
+3. Move the ".data" folder and the ".env" file from the old folder into the new
+   one, then start the new version. It backs up and upgrades your data.
+
+Uninstall
+---------
+Stop Kanban Craft, then delete this folder (after keeping a backup if you want
+your boards).
+
+
+Other computers on your network
+-------------------------------
+By default only this computer can open Kanban Craft (127.0.0.1). Sharing it on a
+network needs HTTPS and is not part of this Alpha.
+
+
+Problems
+--------
+- The start window stays open with the reason; a copy is in
+  .data\launcher.log and the app's own log is .data\app.log
+- "Port 8787 is already used": close the other program, or change TC_BIND in
+  .env (and the matching TC_ALLOWED_ORIGINS).
+
+
+Licence and trademark
+---------------------
+MIT licence (see LICENSE). Kanban Craft is an independent open-source project.
+Its interface, branding and artwork are original. Other product names belong to
+their owners.
+
+Build: __COMMIT__ (__DATE__). File checksums: release.json

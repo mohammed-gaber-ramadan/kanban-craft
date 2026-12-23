@@ -1,0 +1,33 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local tools, databases and data (PostgreSQL binaries, cluster, attachments)
+.tools/
+.data/
+
+# Build output
+/target/
+/target-ci/
+/target-release/
+/release/
+/dist/
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Test and benchmark output
+test-results/
+playwright-report/
+blob-report/
+web/test-results/
+web/playwright-report/
+bench/results/
+
+# Editors and OS
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store

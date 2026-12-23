@@ -1,0 +1,21 @@
+[package]
+name = "tc-app"
+description = "Kanban Craft server binary: configuration, wiring and admin commands."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kanban-craft"
+path = "src/main.rs"
+
+[dependencies]
+tc-store = { workspace = true }
+tc-http = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dotenvy = { workspace = true }
+anyhow = { workspace = true }

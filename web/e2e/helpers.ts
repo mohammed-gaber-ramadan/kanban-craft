@@ -1,0 +1,100 @@
+import path from "node:path";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { ROOT } from "./env";
+
+export const SCREENSHOTS = path.join(ROOT, "docs", "reports", "screenshots");
+
+export function lane(page: Page, title: string): Locator {
+  return page.locator(`[data-testid="lane"][data-list-title="${title}"]`);
+}
+
+export function card(page: Page, title: string): Locator {
+  return page.locator(`[data-testid="card"][data-card-title="${title}"]`);
+}
+
+export async function cardTitles(page: Page, listTitle: string): Promise<string[]> {
+  return lane(page, listTitle).locator('[data-testid="card"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-card-title") ?? ""));
+}
+
+export async function signIn(page: Page, user: { email: string; password: string }) {
+  await page.goto("/");
+  await page.getByLabel("Email").fill(user.email);
+  await page.getByLabel("Password").fill(user.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible();
+}
+
+export function waitForMove(page: Page) {
+  return page.waitForResponse((r) => r.url().includes("/move") && r.request().method() === "POST");
+}
+
+/** Mouse drag with small steps so dnd-kit's activation distance and collision detection run. */
+export async function mouseDrag(page: Page, source: Locator, target: Locator, opts: { position?: "top" | "center" | "bottom" } = {}) {
+  const s = (await source.boundingBox())!;
+  const t = (await target.boundingBox())!;
+  const ty = opts.position === "top" ? t.y + 4 : opts.position === "bottom" ? t.y + t.height - 4 : t.y + t.height / 2;
+  await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + s.width / 2 + 8, s.y + s.height / 2 + 8, { steps: 4 });
+  await page.mouse.move(t.x + t.width / 2, ty, { steps: 20 });
+  await page.waitForTimeout(150);
+  await page.mouse.move(t.x + t.width / 2, ty + 1, { steps: 2 });
+  await page.mouse.up();
+}
+
+/** Real touch events through the Chrome DevTools Protocol: long-press, move, release. */
+export async function touchDrag(page: Page, source: Locator, to: { x: number; y: number }) {
+  const s = (await source.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const start = { x: s.x + s.width / 2, y: s.y + s.height / 2 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+  await page.waitForTimeout(450); // longer than the 250 ms long-press activation
+  const steps = 16;
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: start.x + ((to.x - start.x) * i) / steps, y: start.y + ((to.y - start.y) * i) / steps };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [p] });
+    await page.waitForTimeout(25);
+  }
+  await page.waitForTimeout(200);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/** Dismisses every notification, so screenshots show only what they are about. */
+export async function clearToasts(page: Page) {
+  const toasts = page.locator("[data-sonner-toast]");
+  for (let i = 0; i < 12 && (await toasts.count()) > 0; i++) {
+    await toasts
+      .first()
+      .locator("[data-close-button]")
+      .click({ force: true, timeout: 1000 })
+      .catch(() => {});
+    await page.waitForTimeout(120);
+  }
+  await expect(toasts).toHaveCount(0, { timeout: 5000 });
+}
+
+/** A screenshot for the report, taken without leftover notifications. */
+export async function screenshot(page: Page, name: string) {
+  await clearToasts(page);
+  // Let hover/selection transitions (150 ms) finish so the picture shows the settled state.
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SCREENSHOTS, name) });
+}
+
+/** Calls the API from the page (same origin, session cookie), for test setup. */
+export async function apiCall<T = Record<string, unknown>>(page: Page, method: string, url: string, body?: unknown): Promise<T> {
+  return page.evaluate(
+    async ({ method, url, body }) => {
+      const r = await fetch(url, {
+        method,
+        credentials: "same-origin",
+        headers: { "X-TC-Request": "1", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`${method} ${url} → ${r.status} ${await r.text()}`);
+      return r.status === 204 ? null : r.json();
+    },
+    { method, url, body },
+  ) as Promise<T>;
+}

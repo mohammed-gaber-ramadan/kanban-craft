@@ -1,0 +1,30 @@
+[package]
+name = "tc-http"
+description = "Kanban Craft HTTP layer: Axum routes, sessions, CSRF, rate limiting and static files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tc-core = { workspace = true }
+tc-store = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+http = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+argon2 = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+
+[dev-dependencies]
+tc-store = { workspace = true, features = ["test-support"] }
+sqlx = { workspace = true }
+http-body-util = "0.1"

@@ -1,0 +1,7 @@
+# Normalise line endings in the repository (LF), whatever the checkout platform.
+* text=auto eol=lf
+# Windows batch files need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.ico binary

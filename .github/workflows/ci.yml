@@ -1,0 +1,114 @@
+# Kanban Craft CI. The local quality suite is available through scripts/ci.ps1.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  TC_PG_APP_PASSWORD: ci_app_password
+  TC_TEST_OWNER_URL: postgres://tc_owner:ci_owner_password@localhost:5432/postgres
+  TC_TEST_APP_USER: tc_app
+  TC_TEST_APP_PASSWORD: ci_app_password
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci_superuser_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Create roles (owner with CREATEDB, restricted app role)
+        env:
+          PGPASSWORD: ci_superuser_password
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create role tc_owner login createdb password 'ci_owner_password'" \
+            -c "create role tc_app login nosuperuser nobypassrls password 'ci_app_password'"
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: RustSec advisories, licences, bans and sources
+        run: |
+          cargo install --locked cargo-audit cargo-deny
+          cargo audit
+          cargo deny check advisories licenses bans sources
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -w web
+      - run: npm run test -w web
+      - run: npm run build
+      - run: npm run bundle:check # fails above the approved 170 KB gzip budget
+      - run: npm audit --omit=dev --audit-level=moderate
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [rust, web]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci_superuser_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Write .env for the end-to-end server
+        run: |
+          cat > .env <<'EOF'
+          TC_PG_PORT=5432
+          TC_PG_SUPERUSER_PASSWORD=ci_superuser_password
+          TC_E2E_DATABASE_URL=postgres://tc_app:ci_app_password@localhost:5432/kanban_craft_e2e
+          TC_E2E_DATABASE_OWNER_URL=postgres://tc_owner:ci_owner_password@localhost:5432/kanban_craft_e2e
+          EOF
+          sudo apt-get install -y postgresql-client
+          echo "TC_PG_BIN=/usr/bin" >> .env
+          PGPASSWORD=ci_superuser_password psql -h localhost -U postgres -c "create role tc_owner login createdb password 'ci_owner_password'" -c "create role tc_app login nosuperuser nobypassrls password 'ci_app_password'"
+      - run: npm ci
+      - run: npm run build
+      - run: cargo build --release -p tc-app
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,76 @@
+// Playwright web server: resets the dedicated end-to-end database, then runs
+// the native Kanban Craft server against it (migrations run on start).
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const PORT = process.env.TC_E2E_PORT ?? "8798";
+
+function loadEnv() {
+  const out = {};
+  const file = path.join(ROOT, ".env");
+  if (!fs.existsSync(file)) throw new Error("No .env: run scripts\\setup-db.ps1 first");
+  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith("#")) continue;
+    const i = t.indexOf("=");
+    if (i > 0) out[t.slice(0, i).trim()] = t.slice(i + 1).trim();
+  }
+  return out;
+}
+
+const env = loadEnv();
+const pgBin = process.env.TC_PG_BIN ?? env.TC_PG_BIN ?? path.join(ROOT, ".tools", "pgsql", "bin");
+const psql = path.join(pgBin, process.platform === "win32" ? "psql.exe" : "psql");
+// The test database named in .env (kanban_craft_e2e for new set-ups; older
+// ones keep the name they were created with). Never the application database.
+const dbName = (url) => (url ?? "").split("/").pop().split("?")[0];
+const e2eDb = dbName(env.TC_E2E_DATABASE_URL);
+if (!/^[A-Za-z0-9_]+$/.test(e2eDb) || !e2eDb.endsWith("_e2e") || e2eDb === dbName(env.TC_DATABASE_URL)) {
+  throw new Error(`TC_E2E_DATABASE_URL must name a separate *_e2e test database (got "${e2eDb}")`);
+}
+const reset = spawnSync(
+  psql,
+  [
+    "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", env.TC_PG_PORT ?? "54329", "-U", "postgres", "-d", "postgres",
+    "-c", `drop database if exists ${e2eDb} with (force)`,
+    "-c", `create database ${e2eDb} owner tc_owner`,
+  ],
+  { env: { ...process.env, PGPASSWORD: env.TC_PG_SUPERUSER_PASSWORD }, stdio: "inherit" },
+);
+if (reset.status !== 0) throw new Error("could not reset the e2e database (is PostgreSQL running? scripts\\db-start.ps1)");
+
+const targetDir = process.env.CARGO_TARGET_DIR ?? path.join(ROOT, "target");
+const release = path.join(targetDir, "release", process.platform === "win32" ? "kanban-craft.exe" : "kanban-craft");
+const debug = path.join(targetDir, "debug", process.platform === "win32" ? "kanban-craft.exe" : "kanban-craft");
+// TC_E2E_EXE picks a specific build (e.g. a debug build while the release
+// program is in use by a running instance).
+const exe = process.env.TC_E2E_EXE ?? (fs.existsSync(release) ? release : debug);
+if (!fs.existsSync(exe)) throw new Error("Build the server first: cargo build --release -p tc-app");
+
+const child = spawn(exe, ["serve"], {
+  cwd: ROOT,
+  stdio: "inherit",
+  env: {
+    ...process.env,
+    TC_ENV: "test",
+    TC_BIND: `127.0.0.1:${PORT}`,
+    TC_ALLOWED_ORIGINS: `http://127.0.0.1:${PORT}`,
+    TC_DATABASE_URL: env.TC_E2E_DATABASE_URL,
+    TC_DATABASE_OWNER_URL: env.TC_E2E_DATABASE_OWNER_URL,
+    TC_WEB_DIR: "dist",
+    TC_DATA_DIR: ".data/e2e",
+    TC_COOKIE_SECURE: "false",
+    TC_LOG_FORMAT: "json",
+    TC_LOG: "warn,tc_http=warn",
+    TC_RATE_SIGNIN_PER_MINUTE_IP: "1000",
+    TC_RATE_SIGNIN_PER_MINUTE_ACCOUNT: "1000",
+    TC_RATE_REGISTER_PER_HOUR_IP: "1000",
+  },
+});
+const stop = () => child.kill();
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+process.on("exit", stop);
+child.on("exit", (code) => process.exit(code ?? 0));

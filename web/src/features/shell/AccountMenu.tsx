@@ -1,0 +1,112 @@
+import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { LogOutIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { api, type User } from "@/lib/api";
+import { keys, useInstance } from "@/app/queries";
+import { errorMessage } from "@/app/errors";
+import { useTheme, type ThemePreference } from "@/lib/theme";
+import { setLanguage, type AppLanguage } from "@/lib/i18n";
+import { AccountTriggerContent } from "./AccountButton";
+
+/** The full account menu, loaded on first use (see AccountButton.tsx). */
+export default function AccountMenuContent({ user, defaultOpen = false }: { user: User; defaultOpen?: boolean }) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const { preference, setPreference } = useTheme();
+  const instance = useInstance();
+  const language: AppLanguage = i18n.language === "en-XA" ? "pseudo" : "en";
+
+  async function signOut() {
+    try {
+      await api.signOut();
+    } finally {
+      // Back to the sign-in screen, and forget every workspace's cached data.
+      qc.setQueryData(keys.me, null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me[0] && q.queryKey[0] !== keys.instance[0] });
+    }
+  }
+
+  async function toggleRegistration(open: boolean) {
+    try {
+      const state = await api.setOpenRegistration(open);
+      qc.setQueryData(keys.instance, state);
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    }
+  }
+
+  return (
+    <DropdownMenu defaultOpen={defaultOpen}>
+      <DropdownMenuTrigger render={<Button variant="ghost" className="h-10 gap-2 px-1.5" />}>
+        <AccountTriggerContent user={user} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            <span className="block truncate font-medium text-foreground" dir="auto">
+              {user.display_name}
+            </span>
+            <span className="block truncate text-xs font-normal" dir="ltr">
+              {user.email}
+            </span>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t("shell.theme")}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={preference} onValueChange={(v) => setPreference(v as ThemePreference)}>
+            <DropdownMenuRadioItem value="system">{t("shell.themeSystem")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="light">{t("shell.themeLight")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dark">{t("shell.themeDark")}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t("shell.language")}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={language} onValueChange={(v) => setLanguage(v as AppLanguage)}>
+            <DropdownMenuRadioItem value="en">{t("shell.languageEnglish")}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="pseudo">{t("shell.languagePseudo")}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        {user.is_instance_admin && instance.data && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t("shell.admin")}</DropdownMenuLabel>
+              <DropdownMenuCheckboxItem
+                checked={instance.data.open_registration}
+                onCheckedChange={(checked) => void toggleRegistration(Boolean(checked))}
+              >
+                <span className="flex flex-col">
+                  <span>{t("shell.openRegistration")}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {instance.data.open_registration ? t("shell.registrationOpen") : t("shell.registrationClosed")}
+                  </span>
+                </span>
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => void signOut()}>
+          <LogOutIcon aria-hidden="true" />
+          {t("auth.signOut")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

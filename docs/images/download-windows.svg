@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="56" viewBox="0 0 300 56" role="img" aria-label="Download Kanban Craft for Windows">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5563dc"/>
+      <stop offset="1" stop-color="#3f4ec4"/>
+    </linearGradient>
+  </defs>
+  <rect width="300" height="56" rx="12" fill="url(#g)"/>
+  <rect x="0.5" y="0.5" width="299" height="55" rx="11.5" fill="none" stroke="#ffffff" stroke-opacity="0.18"/>
+  <g transform="translate(22 14)" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 2v17"/>
+    <path d="M7 12l7 7 7-7"/>
+    <path d="M3 24h22"/>
+  </g>
+  <text x="62" y="26" fill="#ffffff" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="17" font-weight="600">Download for Windows</text>
+  <text x="62" y="43" fill="#ffffff" fill-opacity="0.82" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="12">v0.1.0 Alpha · 64-bit · ZIP, about 4 MB</text>
+</svg>

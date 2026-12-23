@@ -1,0 +1,26 @@
+[package]
+name = "tc-store"
+description = "Kanban Craft persistence: PostgreSQL repositories, tenant transactions and migrations."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tc-core = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+dotenvy = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+
+[features]
+test-support = ["dep:dotenvy", "dep:tokio"]
+
+[dev-dependencies]
+tokio = { workspace = true }
+tc-store = { path = ".", features = ["test-support"] }
