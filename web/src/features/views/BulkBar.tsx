@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArchiveIcon, CheckIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
 import { type BoardDetail, type BulkAction, type BulkOp } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
 import { PRIORITY_KEY, PRIORITY_LEVELS } from "@/lib/priority";
@@ -99,45 +100,38 @@ export default function BulkBar({ workspaceId, board, selected, onSelectAll, onC
         </Button>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-2 border-t pt-2">
-        <select
-          className={selectClass}
+        <SelectField
+          size="sm"
+          className="w-36"
           aria-label={t("bulk.moveTo")}
+          placeholder={t("bulk.moveTo")}
           value=""
           disabled={none}
-          onChange={(e) => e.target.value && act({ type: "move", list_id: e.target.value }, "bulk.moved")}
+          onValueChange={(v) => act({ type: "move", list_id: v }, "bulk.moved")}
+          options={lists.map((l) => ({ value: l.id, label: l.title }))}
           data-testid="bulk-move"
-        >
-          <option value="">{t("bulk.moveTo")}</option>
-          {lists.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.title}
-            </option>
-          ))}
-        </select>
-        <select
-          className={selectClass}
+        />
+        <SelectField
+          size="sm"
+          className="w-36"
           aria-label={t("bulk.priority")}
+          placeholder={t("bulk.priority")}
           value=""
           disabled={none}
-          onChange={(e) => e.target.value !== "" && act({ type: "priority", priority: Number(e.target.value) }, "bulk.prioritised")}
+          onValueChange={(v) => act({ type: "priority", priority: Number(v) }, "bulk.prioritised")}
+          options={PRIORITY_LEVELS.map((p) => ({ value: String(p), label: t(`priority.${PRIORITY_KEY[p]}`) }))}
           data-testid="bulk-priority"
-        >
-          <option value="">{t("bulk.priority")}</option>
-          {PRIORITY_LEVELS.map((p) => (
-            <option key={p} value={p}>
-              {t(`priority.${PRIORITY_KEY[p]}`)}
-            </option>
-          ))}
-        </select>
+        />
         <span className="inline-flex items-center gap-1">
-          <select className={selectClass} aria-label={t("bulk.person")} value={person} onChange={(e) => setPerson(e.target.value)} data-testid="bulk-person">
-            <option value="">{t("bulk.person")}</option>
-            {(board.people ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name}
-              </option>
-            ))}
-          </select>
+          <SelectField
+            size="sm"
+            className="w-36"
+            aria-label={t("bulk.person")}
+            value={person}
+            onValueChange={setPerson}
+            options={[{ value: "", label: t("bulk.person") }, ...(board.people ?? []).map((p) => ({ value: p.id, label: p.display_name }))]}
+            data-testid="bulk-person"
+          />
           <Button variant="outline" size="sm" disabled={none || !person} onClick={() => act({ type: "assign", user_id: person, on: true }, "bulk.assigned")} data-testid="bulk-assign">
             {t("bulk.assign")}
           </Button>
@@ -147,14 +141,15 @@ export default function BulkBar({ workspaceId, board, selected, onSelectAll, onC
         </span>
         {(board.labels ?? []).length > 0 && (
           <span className="inline-flex items-center gap-1">
-            <select className={selectClass} aria-label={t("bulk.label")} value={label} onChange={(e) => setLabel(e.target.value)} data-testid="bulk-label">
-              <option value="">{t("bulk.label")}</option>
-              {(board.labels ?? []).map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name || t(`labels.color.${l.color}`)}
-                </option>
-              ))}
-            </select>
+            <SelectField
+              size="sm"
+              className="w-36"
+              aria-label={t("bulk.label")}
+              value={label}
+              onValueChange={setLabel}
+              options={[{ value: "", label: t("bulk.label") }, ...(board.labels ?? []).map((l) => ({ value: l.id, label: l.name || t(`labels.color.${l.color}`) }))]}
+              data-testid="bulk-label"
+            />
             <Button variant="outline" size="sm" disabled={none || !label} onClick={() => act({ type: "label", label_id: label, on: true }, "bulk.labelled")} data-testid="bulk-label-add">
               {t("bulk.apply")}
             </Button>

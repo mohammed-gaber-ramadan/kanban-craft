@@ -291,7 +291,7 @@ export function BoardPage() {
           )}
         >
           <ChevronLeftIcon className="rtl:rotate-180" aria-hidden="true" />
-          <span className="hidden sm:inline">{t("board.back")}</span>
+          <span className="max-sm:sr-only">{t("board.back")}</span>
         </Link>
         {data ? (
           <>

@@ -5,13 +5,13 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type WorkCard } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
 import { PRIORITY_KEY, PRIORITY_LEVELS, priorityOf } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
-import { selectClass } from "@/features/views/shared";
 import { cn } from "@/lib/utils";
 import { useLiveRefresh, WORK_GROUPS, workGroup, WorkRow, type WorkGroup } from "./work";
 
@@ -23,6 +23,8 @@ const sorters: Record<Sort, (a: WorkCard, b: WorkCard) => number> = {
   updated: (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
   title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }),
 };
+
+const labelClass = "text-xs font-medium text-muted-foreground";
 
 export default function MyWorkPage() {
   const { t } = useTranslation();
@@ -68,39 +70,49 @@ export default function MyWorkPage() {
           <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("myWork.findPlaceholder")} className="h-8" data-testid="my-work-find" />
         </label>
         {workspaces.length > 1 && (
-          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-            {t("myWork.workspace")}
-            <select className={selectClass} value={workspace} onChange={(e) => setWorkspace(e.target.value)}>
-              <option value="">{t("myWork.allWorkspaces")}</option>
-              {workspaces.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid gap-1">
+            <label className={labelClass} htmlFor={`${ids}-ws`}>
+              {t("myWork.workspace")}
+            </label>
+            <SelectField
+              id={`${ids}-ws`}
+              size="sm"
+              className="w-44"
+              value={workspace}
+              onValueChange={setWorkspace}
+              options={[{ value: "", label: t("myWork.allWorkspaces") }, ...workspaces.map(([id, name]) => ({ value: id, label: name }))]}
+              data-testid="my-work-workspace"
+            />
+          </div>
         )}
-        <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-          {t("filters.priority")}
-          <select className={selectClass} value={priority} onChange={(e) => setPriority(e.target.value)} data-testid="my-work-priority">
-            <option value="">{t("filters.all")}</option>
-            {PRIORITY_LEVELS.map((p) => (
-              <option key={p} value={p}>
-                {t(`priority.${PRIORITY_KEY[p]}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-muted-foreground" htmlFor={`${ids}-sort`}>
-          {t("myWork.sortBy")}
-          <select id={`${ids}-sort`} className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as Sort)} data-testid="my-work-sort">
-            {(["due", "priority", "updated", "title"] as Sort[]).map((s) => (
-              <option key={s} value={s}>
-                {t(`sort.${s}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="grid gap-1">
+          <label className={labelClass} htmlFor={`${ids}-priority`}>
+            {t("filters.priority")}
+          </label>
+          <SelectField
+            id={`${ids}-priority`}
+            size="sm"
+            className="w-40"
+            value={priority}
+            onValueChange={setPriority}
+            options={[{ value: "", label: t("filters.all") }, ...PRIORITY_LEVELS.map((p) => ({ value: String(p), label: t(`priority.${PRIORITY_KEY[p]}`) }))]}
+            data-testid="my-work-priority"
+          />
+        </div>
+        <div className="grid gap-1">
+          <label className={labelClass} htmlFor={`${ids}-sort`}>
+            {t("myWork.sortBy")}
+          </label>
+          <SelectField
+            id={`${ids}-sort`}
+            size="sm"
+            className="w-40"
+            value={sort}
+            onValueChange={(v) => setSort(v as Sort)}
+            options={(["due", "priority", "updated", "title"] as Sort[]).map((s) => ({ value: s, label: t(`sort.${s}`) }))}
+            data-testid="my-work-sort"
+          />
+        </div>
         <label className="inline-flex h-8 items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-primary" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />
           {t("myWork.showDone")}

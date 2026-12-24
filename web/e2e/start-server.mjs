@@ -30,12 +30,17 @@ const e2eDb = dbName(env.TC_E2E_DATABASE_URL);
 if (!/^[A-Za-z0-9_]+$/.test(e2eDb) || !e2eDb.endsWith("_e2e") || e2eDb === dbName(env.TC_DATABASE_URL)) {
   throw new Error(`TC_E2E_DATABASE_URL must name a separate *_e2e test database (got "${e2eDb}")`);
 }
+// TC_E2E_LOCALE (e.g. en_US.UTF-8) runs the tests on a database with that
+// collation instead of the server's own, to check that nothing depends on it.
+const locale = process.env.TC_E2E_LOCALE ?? "";
+if (!/^[A-Za-z0-9_.-]*$/.test(locale)) throw new Error(`TC_E2E_LOCALE is not a locale name (got "${locale}")`);
+const withLocale = locale ? ` template template0 encoding 'UTF8' locale '${locale}'` : "";
 const reset = spawnSync(
   psql,
   [
     "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", env.TC_PG_PORT ?? "54329", "-U", "postgres", "-d", "postgres",
     "-c", `drop database if exists ${e2eDb} with (force)`,
-    "-c", `create database ${e2eDb} owner tc_owner`,
+    "-c", `create database ${e2eDb} owner tc_owner${withLocale}`,
   ],
   { env: { ...process.env, PGPASSWORD: env.TC_PG_SUPERUSER_PASSWORD }, stdio: "inherit" },
 );

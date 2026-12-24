@@ -2,6 +2,7 @@
 // people who may edit (dropdown, tick box, or a small input saved on blur).
 import "@/lib/i18n-extra";
 import { useState } from "react";
+import { SelectField } from "@/components/ui/select";
 import type { CustomField, FieldValue } from "@/lib/api";
 import { selectClass } from "@/features/views/shared";
 import { fieldText, optionColors, optionOf } from "./fieldFormat";
@@ -10,11 +11,13 @@ interface Props {
   field: CustomField;
   value: FieldValue | undefined;
   editable: boolean;
+  /** A change to this card is being saved: the cell keeps its focus but takes no other change. */
+  saving?: boolean;
   cardTitle: string;
   onSave: (v: FieldValue | null) => unknown;
 }
 
-export function FieldCell({ field, value, editable, cardTitle, onSave }: Props) {
+export function FieldCell({ field, value, editable, saving, cardTitle, onSave }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const label = `${field.name}: ${cardTitle}`;
   if (!editable) {
@@ -29,25 +32,21 @@ export function FieldCell({ field, value, editable, cardTitle, onSave }: Props) 
     );
   }
   if (field.kind === "checkbox")
-    return <input type="checkbox" aria-label={label} checked={value === true} onChange={(e) => void onSave(e.target.checked)} data-testid="table-field" />;
+    return <input type="checkbox" aria-label={label} checked={value === true} disabled={saving} onChange={(e) => void onSave(e.target.checked)} data-testid="table-field" />;
   if (field.kind === "dropdown") {
     const opt = optionOf(field, value);
     return (
-      <select
+      <SelectField
+        size="sm"
+        className="w-36"
+        readOnly={saving}
         aria-label={label}
-        className={selectClass}
         value={typeof value === "string" ? value : ""}
         style={opt ? optionColors(opt.color) : undefined}
-        onChange={(e) => void onSave(e.target.value || null)}
+        onValueChange={(v) => void onSave(v || null)}
+        options={[{ value: "", label: "—" }, ...field.options.map((o) => ({ value: o.id, label: o.label }))]}
         data-testid="table-field"
-      >
-        <option value="">—</option>
-        {field.options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      />
     );
   }
   const current = value === undefined || value === null ? "" : String(value);
@@ -58,6 +57,7 @@ export function FieldCell({ field, value, editable, cardTitle, onSave }: Props) 
       type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : field.kind === "link" ? "url" : "text"}
       className={`${selectClass} w-36`}
       value={shown}
+      readOnly={saving}
       dir="auto"
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {

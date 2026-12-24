@@ -2,19 +2,20 @@
 // the sections of turned-on extensions (time and estimate, dependencies,
 // votes, repetition), plus "Save as template".
 import "@/lib/i18n-extra";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BanIcon, BookmarkPlusIcon, MapPinIcon, PlayIcon, RepeatIcon, ThumbsUpIcon, TimerIcon, Trash2Icon, ZapIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BanIcon, BookmarkPlusIcon, ExternalLinkIcon, MapPinIcon, PlayIcon, RepeatIcon, ThumbsUpIcon, TimerIcon, Trash2Icon, ZapIcon } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import type { BoardDetail, CustomField, FieldValue } from "@/lib/api";
 import { v3, type CardMore as More } from "@/lib/api-v3";
+import { readLocation } from "@/lib/map-links";
 import { keys } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
-import { selectClass } from "@/features/views/shared";
 import type { BoardCommand } from "@/features/board/BoardToolbar";
-import { optionColors } from "./fieldFormat";
+import { inFieldOrder, optionColors } from "./fieldFormat";
 import { duration, useText } from "./text";
 
 interface Props {
@@ -23,18 +24,6 @@ interface Props {
   cardId: string;
   cardTitle: string;
   editable: boolean;
-}
-
-/** "52.52, 13.40" or a map link containing coordinates → numbers. */
-export function parseCoordinates(raw: string): { lat: number; lng: number } | null {
-  const m =
-    raw.match(/(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)/) ??
-    raw.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) ??
-    raw.match(/mlat=(-?\d+(?:\.\d+)?).*mlon=(-?\d+(?:\.\d+)?)/);
-  if (!m) return null;
-  const lat = Number(m[1]);
-  const lng = Number(m[2]);
-  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
 function Block({ id, icon, title, children, testId }: { id: string; icon: ReactNode; title: string; children: ReactNode; testId: string }) {
@@ -56,7 +45,7 @@ export default function CardMore({ workspaceId, board, cardId, cardTitle, editab
   const query = useQuery({ queryKey: key, queryFn: () => v3.cardMore(workspaceId, board.id, cardId), staleTime: 10_000 });
   const more = query.data;
   const ext = more?.extensions ?? board.extensions ?? {};
-  const fields = [...(board.fields ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1));
+  const fields = inFieldOrder(board.fields);
   const cardButtons = (board.buttons ?? []).filter((b) => b.kind === "card_button");
 
   async function change(work: () => Promise<unknown>, done?: string) {
@@ -125,7 +114,8 @@ export default function CardMore({ workspaceId, board, cardId, cardTitle, editab
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map((f) => (
               <FieldEditor
-                key={`${f.id}:${String(more?.fields?.[f.id] ?? "")}`}
+                // Typed values start afresh when saved; a dropdown stays, so it keeps keyboard focus.
+                key={f.kind === "dropdown" ? f.id : `${f.id}:${String(more?.fields?.[f.id] ?? "")}`}
                 field={f}
                 value={more?.fields?.[f.id]}
                 editable={editable}
@@ -173,22 +163,15 @@ export default function CardMore({ workspaceId, board, cardId, cardTitle, editab
             ))}
           </ul>
           {editable && (
-            <select
-              className={selectClass}
+            <SelectField
+              size="sm"
               aria-label={tt("card.addBlocker", "Add a card that blocks this one")}
+              placeholder={tt("card.addBlocker", "Add a card that blocks this one")}
               value=""
-              onChange={(e) => e.target.value && void change(() => v3.setBlocker(workspaceId, board.id, cardId, e.target.value, true))}
+              onValueChange={(v) => void change(() => v3.setBlocker(workspaceId, board.id, cardId, v, true))}
+              options={board.cards.filter((c) => c.id !== cardId && !more.blocked_by.some((b) => b.id === c.id)).map((c) => ({ value: c.id, label: c.title }))}
               data-testid="card-add-blocker"
-            >
-              <option value="">{tt("card.addBlocker", "Add a card that blocks this one")}</option>
-              {board.cards
-                .filter((c) => c.id !== cardId && !more.blocked_by.some((b) => b.id === c.id))
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-            </select>
+            />
           )}
           {more.blocking.length > 0 && (
             <p className="text-xs text-muted-foreground">
@@ -223,28 +206,23 @@ export default function CardMore({ workspaceId, board, cardId, cardTitle, editab
         <Block id="repeat-h" icon={<RepeatIcon className="size-4" aria-hidden="true" />} title={tt("card.repeat", "Repeat")} testId="card-repeat">
           <p className="text-xs text-muted-foreground">{tt("card.repeatHelp", "When this card is completed, a new one is created with its dates moved on.")}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              className={selectClass}
+            <SelectField
+              size="sm"
+              className="w-44"
               aria-label={tt("card.repeat", "Repeat")}
               disabled={!editable}
               value={more.recurrence?.unit ?? ""}
-              onChange={(e) =>
-                void change(() =>
-                  v3.setRecurrence(
-                    workspaceId,
-                    board.id,
-                    cardId,
-                    e.target.value ? { unit: e.target.value as "day" | "week" | "month", every: more.recurrence?.every ?? 1 } : null,
-                  ),
-                )
+              onValueChange={(v) =>
+                void change(() => v3.setRecurrence(workspaceId, board.id, cardId, v ? { unit: v as "day" | "week" | "month", every: more.recurrence?.every ?? 1 } : null))
               }
+              options={[
+                { value: "", label: tt("card.repeatNever", "Doesn’t repeat") },
+                { value: "day", label: tt("card.repeatDay", "Every day") },
+                { value: "week", label: tt("card.repeatWeek", "Every week") },
+                { value: "month", label: tt("card.repeatMonth", "Every month") },
+              ]}
               data-testid="card-repeat-unit"
-            >
-              <option value="">{tt("card.repeatNever", "Doesn’t repeat")}</option>
-              <option value="day">{tt("card.repeatDay", "Every day")}</option>
-              <option value="week">{tt("card.repeatWeek", "Every week")}</option>
-              <option value="month">{tt("card.repeatMonth", "Every month")}</option>
-            </select>
+            />
           </div>
         </Block>
       )}
@@ -279,14 +257,15 @@ function FieldEditor({ field, value, editable, onSave }: { field: CustomField; v
     return (
       <div className="grid gap-1" data-testid="card-field" data-field-name={field.name}>
         {label}
-        <select id={id} className={selectClass} disabled={!editable} value={typeof value === "string" ? value : ""} style={opt ? optionColors(opt.color) : undefined} onChange={(e) => void onSave(e.target.value || null)}>
-          <option value="">{tt("card.fieldNone", "—")}</option>
-          {field.options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <SelectField
+          id={id}
+          size="sm"
+          disabled={!editable}
+          value={typeof value === "string" ? value : ""}
+          style={opt ? optionColors(opt.color) : undefined}
+          onValueChange={(v) => void onSave(v || null)}
+          options={[{ value: "", label: tt("card.fieldNone", "—") }, ...field.options.map((o) => ({ value: o.id, label: o.label }))]}
+        />
       </div>
     );
   }
@@ -327,6 +306,8 @@ function FieldEditor({ field, value, editable, onSave }: { field: CustomField; v
   );
 }
 
+const pair = (at: { lat: number; lng: number }) => `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
+
 function LocationBlock({
   location,
   editable,
@@ -338,8 +319,13 @@ function LocationBlock({
 }) {
   const { tt } = useText();
   const [name, setName] = useState(location?.name ?? "");
-  const [coords, setCoords] = useState(location ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}` : "");
-  const parsed = parseCoordinates(coords);
+  const saved = location ? pair(location) : "";
+  const [coords, setCoords] = useState(saved);
+  const ids = useId();
+  // Unchanged text stands for the saved spot itself, which may be more precise than shown.
+  const input = location && coords === saved ? { at: { lat: location.lat, lng: location.lng } } : readLocation(coords);
+  const parsed = input && "at" in input ? input.at : null;
+  const problem = input && "problem" in input ? input.problem : null;
   if (!editable && !location) return null;
   return (
     <section className="grid gap-2" aria-labelledby="loc-h" data-testid="card-location">
@@ -357,11 +343,12 @@ function LocationBlock({
         >
           <Input aria-label={tt("card.locationName", "Place or address")} placeholder={tt("card.locationName", "Place or address")} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="card-location-name" />
           <Input
-            aria-label={tt("card.coordinates", "Coordinates (latitude, longitude)")}
-            placeholder="52.5200, 13.4050"
+            aria-label={tt("card.coordinates", "Google Maps link or coordinates (latitude, longitude)")}
+            placeholder={tt("card.coordinatesHint", "Google Maps link or 52.52, 13.405")}
             value={coords}
             onChange={(e) => setCoords(e.target.value)}
-            aria-invalid={coords.trim() !== "" && !parsed}
+            aria-invalid={problem !== null}
+            aria-describedby={`${ids}-review ${ids}-help`}
             data-testid="card-location-coords"
           />
           <div className="flex gap-1">
@@ -374,9 +361,47 @@ function LocationBlock({
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground sm:col-span-3">
-            {tt("card.locationHelp", "Paste coordinates or a map link, or place the card on the Map view. Nothing is sent to any map service.")}
-          </p>
+          <div id={`${ids}-review`} role="status" className="empty:hidden sm:col-span-3" data-testid="card-location-review">
+            {parsed && coords !== saved && (
+              <p className="text-sm">
+                {tt("card.locationReview", "Location to set: {{at}}. Check it, then choose “Set location”.", { at: pair(parsed) })}
+              </p>
+            )}
+            {problem && (
+              <p className="text-sm text-destructive">
+                {problem === "short"
+                  ? tt(
+                      "card.locationShort",
+                      "This short link does not contain the location. Open it in Google Maps, then copy the full link from the address bar, or copy the latitude and longitude, and paste that here.",
+                    )
+                  : problem === "no_pin"
+                    ? tt(
+                        "card.locationNoPin",
+                        "This link does not identify a specific pin. In Google Maps, select a place or drop a pin and copy its link, or paste the latitude and longitude.",
+                      )
+                    : tt("card.locationInvalid", "This is not a location. Enter a latitude from -90 to 90 and a longitude from -180 to 180, such as 52.52, 13.405, or paste a Google Maps link.")}
+                {location && ` ${tt("card.locationKept", "The saved location has not changed.")}`}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:col-span-3">
+            {/* Always the plain start page: no place name, card text or referring address goes along. */}
+            <a
+              href="https://www.google.com/maps"
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+              data-testid="open-google-maps"
+            >
+              <ExternalLinkIcon aria-hidden="true" />
+              {tt("card.openGoogleMaps", "Open Google Maps")}
+              <span className="sr-only">{tt("card.newTab", "(opens in a new tab)")}</span>
+            </a>
+            <p id={`${ids}-help`} className="min-w-48 flex-1 text-xs text-muted-foreground">
+              {tt("card.locationHelp", "Find a place there, copy its link and paste it above. You can also paste coordinates or place the card on the Map view. The link is read on this page; nothing is sent to Google.")}
+            </p>
+          </div>
         </form>
       ) : (
         <p className="text-sm">

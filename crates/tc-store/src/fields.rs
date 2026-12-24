@@ -277,6 +277,8 @@ pub fn recurrence(raw: &Value) -> Result<Option<Value>, StoreError> {
 impl WorkspaceTx {
     // ------------------------------------------------------------ definitions
 
+    /// The board's fields in their one order: by position key (bytewise), then by
+    /// id when two share a key. The browser sorts the same way (`inFieldOrder`).
     pub async fn board_fields(&mut self, board_id: Uuid) -> Result<Vec<CustomField>, StoreError> {
         Ok(sqlx::query_as::<_, CustomField>(
             "select f.id, f.board_id, f.name, f.kind, f.options, f.default_value, f.show_on_card, f.position,

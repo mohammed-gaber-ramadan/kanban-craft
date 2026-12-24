@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ButtonRef, CustomField } from "@/lib/api";
 import { errorMessage } from "@/app/errors";
 import { pro } from "@/lib/api-productivity";
@@ -283,38 +284,49 @@ export default function BoardToolbar(props: Props) {
 
   return (
     <div
-      className="relative flex items-center gap-2 overflow-x-auto border-b bg-background/95 px-3 py-1.5 sm:flex-wrap sm:overflow-visible sm:px-5"
+      className="relative flex flex-wrap items-center gap-2 border-b bg-background/95 px-3 py-1.5 sm:px-5"
       data-testid="board-toolbar"
     >
+      {/* Desktop: compact, a hint on hover and keyboard focus. Touch and narrow
+          screens have no hover, so all six names show, in rows that fit. */}
       <div
         role="group"
         aria-label={t("toolbar.views")}
-        className="flex shrink-0 items-center rounded-lg bg-muted p-0.5"
+        className="flex shrink-0 items-center rounded-lg bg-muted p-0.5 max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:min-[350px]:grid-cols-3 pointer-coarse:shrink pointer-coarse:flex-wrap"
+        data-testid="view-switcher"
       >
-        {VIEWS.map((v) => {
-          const Icon = VIEW_ICONS[v];
-          const active = state.view === v;
-          return (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange({ view: v })}
-              data-testid={`view-${v}`}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              <span className={cn(!active && "sr-only 2xl:not-sr-only")}>
-                {t(`view.${v}`)}
-              </span>
-            </button>
-          );
-        })}
+        <TooltipProvider delay={300}>
+          {VIEWS.map((v) => {
+            const Icon = VIEW_ICONS[v];
+            const active = state.view === v;
+            return (
+              <Tooltip key={v}>
+                <TooltipTrigger
+                  aria-pressed={active}
+                  onClick={() => onChange({ view: v })}
+                  data-testid={`view-${v}`}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11 max-sm:justify-center max-sm:px-1 pointer-coarse:h-11",
+                    active
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className={cn(!active && "sr-only 2xl:not-sr-only max-sm:not-sr-only pointer-coarse:not-sr-only")}>
+                    {t(`view.${v}`)}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" data-testid="view-hint">
+                  <span>
+                    <span className="block font-semibold">{t(`view.${v}`)}</span>
+                    {t(`viewHint.${v}`)}
+                  </span>
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </TooltipProvider>
       </div>
       <Button
         variant={count ? "secondary" : "ghost"}
@@ -333,7 +345,7 @@ export default function BoardToolbar(props: Props) {
         )}
       </Button>
       {(count > 0 || state.sort !== "manual") && (
-        <div className="flex shrink-0 items-center gap-1.5 sm:min-w-0 sm:shrink sm:flex-wrap">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {chips.map((c) => (
             <Chip
               key={c.key}
@@ -389,7 +401,7 @@ export default function BoardToolbar(props: Props) {
           {t("toolbar.noMatches")}
         </span>
       )}
-      <div className="ms-auto flex shrink-0 items-center gap-1">
+      <div className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
         {canEdit &&
           buttons
             .filter((x) => x.kind === "board_button")

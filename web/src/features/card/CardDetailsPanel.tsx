@@ -459,23 +459,19 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                 </h3>
                 <PriorityIcon priority={card.priority ?? 0} className="size-4" />
                 {editable ? (
-                  <select
-                    className="h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  <SelectField
+                    size="sm"
+                    className="w-40"
                     aria-labelledby="priority-h"
-                    value={priorityOf(card.priority)}
-                    onChange={(e) => {
-                      const value = Number(e.target.value);
+                    value={String(priorityOf(card.priority))}
+                    onValueChange={(v) => {
+                      const value = Number(v);
                       patch((d) => ({ ...d, card: { ...d.card, priority: value } }));
                       void change(() => pro.setPriority(workspaceId, boardId, cardId, value), t("table.prioritySet", { priority: t(`priority.${PRIORITY_KEY[priorityOf(value)]}`) }));
                     }}
+                    options={PRIORITY_LEVELS.map((p) => ({ value: String(p), label: t(`priority.${PRIORITY_KEY[p]}`) }))}
                     data-testid="card-priority-select"
-                  >
-                    {PRIORITY_LEVELS.map((p) => (
-                      <option key={p} value={p}>
-                        {t(`priority.${PRIORITY_KEY[p]}`)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 ) : (
                   <span className="text-sm">{t(`priority.${PRIORITY_KEY[priorityOf(card.priority)]}`)}</span>
                 )}

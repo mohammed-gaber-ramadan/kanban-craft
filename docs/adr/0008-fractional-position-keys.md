@@ -27,3 +27,7 @@ card duplicated within its list lands directly below the original. Tested with 1
 ## Validation (Phase 1A)
 PostgreSQL integration tests: 24 concurrent moves into one gap, 40 concurrent appends, 60 concurrent
 cross-list moves (no deadlock, no lost card) and 160 front insertions with automatic rebalancing.
+
+## Custom fields (2026-12-24)
+Custom fields use the same keys, but their column first shipped without `collate "C"`. Migration 9 corrects it.
+Their positions have no unique index, so fields that share a key are ordered by ID, on the server and in the browser.

@@ -2,18 +2,18 @@
 // definitions, set defaults and whether they show on cards. Removing a field
 // that cards use asks first and says how many cards lose a value.
 import "@/lib/i18n-extra";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { BoardDetail, CustomField, FieldKind, FieldOption, FieldValue } from "@/lib/api";
 import { v3 } from "@/lib/api-v3";
 import { LABEL_COLORS } from "@/lib/labels";
 import { errorMessage } from "@/app/errors";
-import { selectClass } from "@/features/views/shared";
-import { optionColors } from "./fieldFormat";
+import { inFieldOrder, optionColors } from "./fieldFormat";
 import { useText } from "./text";
 
 const KINDS: FieldKind[] = ["text", "long_text", "number", "date", "checkbox", "dropdown", "link"];
@@ -40,8 +40,9 @@ const blankDraft = (): Draft => ({ name: "", kind: "text", options: [], default_
 
 export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, onClose }: Props) {
   const { t, tt } = useText();
+  const kindId = useId();
   const rtl = document.documentElement.dir === "rtl";
-  const fields = [...(board.fields ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1));
+  const fields = inFieldOrder(board.fields);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<CustomField | null>(null);
@@ -193,22 +194,20 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
                 <span className="font-medium">{tt("fields.name", "Name")}</span>
                 <Input value={draft.name} maxLength={60} required onChange={(e) => setDraft({ ...draft, name: e.target.value })} data-testid="field-name" autoFocus />
               </label>
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium">{tt("fields.kindLabel", "Type")}</span>
-                <select
-                  className={selectClass}
+              <div className="grid gap-1 text-sm">
+                <label htmlFor={kindId} className="font-medium">
+                  {tt("fields.kindLabel", "Type")}
+                </label>
+                <SelectField
+                  id={kindId}
+                  size="sm"
                   value={draft.kind}
                   disabled={!!draft.id}
-                  onChange={(e) => setDraft({ ...draft, kind: e.target.value as FieldKind, default_value: null })}
+                  onValueChange={(v) => setDraft({ ...draft, kind: v as FieldKind, default_value: null })}
+                  options={KINDS.map((k) => ({ value: k, label: kindName(k) }))}
                   data-testid="field-kind"
-                >
-                  {KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {kindName(k)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
               {draft.kind === "dropdown" && (
                 <fieldset className="grid gap-2">
                   <legend className="mb-1 text-sm font-medium">{tt("fields.options", "Options")}</legend>
@@ -221,19 +220,15 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
                         onChange={(e) => setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)) })}
                         data-testid="field-option"
                       />
-                      <select
+                      <SelectField
+                        size="sm"
+                        className="w-32 shrink-0"
                         aria-label={tt("fields.optionColor", "Colour of option {{n}}", { n: i + 1 })}
-                        className={selectClass}
                         value={o.color}
                         style={optionColors(o.color)}
-                        onChange={(e) => setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, color: e.target.value } : x)) })}
-                      >
-                        {COLORS.map((c) => (
-                          <option key={c} value={c}>
-                            {t(`labels.color.${c}`)}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(v) => setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, color: v } : x)) })}
+                        options={COLORS.map((c) => ({ value: c, label: t(`labels.color.${c}`) }))}
+                      />
                       <Button
                         type="button"
                         variant="ghost"
@@ -301,16 +296,13 @@ function DefaultInput({ draft, onChange }: { draft: Draft; onChange: (v: FieldVa
       );
     case "dropdown":
       return (
-        <select aria-label={label} className={selectClass} value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">{tt("fields.noDefault", "No default")}</option>
-          {draft.options
-            .filter((o) => o.label.trim())
-            .map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-        </select>
+        <SelectField
+          size="sm"
+          aria-label={label}
+          value={typeof v === "string" ? v : ""}
+          onValueChange={(x) => onChange(x || null)}
+          options={[{ value: "", label: tt("fields.noDefault", "No default") }, ...draft.options.filter((o) => o.label.trim()).map((o) => ({ value: o.id, label: o.label }))]}
+        />
       );
     case "long_text":
       return <textarea aria-label={label} className="min-h-16 rounded-md border border-input bg-background p-2 text-sm" value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || null)} />;

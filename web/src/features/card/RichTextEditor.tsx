@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar } from "@/components/Avatar";
 import type { Person } from "@/lib/api";
 import { markdownToHtml, safeHref } from "@/lib/markdown";
@@ -80,6 +81,8 @@ export function RichTextEditor({
   const [mention, setMention] = useState<{ query: string; index: number } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const savedRange = useRef<Range | null>(null);
+  const nextStyle = useRef<string | null>(null);
+  const styleChosen = useRef(false);
   const labelId = useId();
   const listId = useId();
 
@@ -267,23 +270,42 @@ export function RichTextEditor({
       <div className="rounded-lg border bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
         <div role="toolbar" aria-label={t("editor.toolbar")} className="flex flex-wrap items-center gap-0.5 border-b px-1 py-1">
           {!compact && (
-            <select
-              aria-label={t("editor.textStyle")}
-              className="h-8 rounded-md bg-transparent px-1 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-              defaultValue=""
-              onMouseDown={remember}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v) blockFormat(v);
-                e.target.value = "";
+            // The style is applied once the menu has closed, so the text selection
+            // and the caret go back to the editor instead of the button.
+            <Select<string>
+              value={null}
+              onValueChange={(v) => {
+                nextStyle.current = v;
+                styleChosen.current = true;
+              }}
+              onOpenChange={(open) => {
+                if (!open) return;
+                styleChosen.current = false;
+                remember();
+              }}
+              onOpenChangeComplete={(open) => {
+                const v = nextStyle.current;
+                if (open || !v) return;
+                nextStyle.current = null;
+                blockFormat(v);
               }}
             >
-              <option value="">{t("editor.textStyle")}</option>
-              <option value="p">{t("editor.normal")}</option>
-              <option value="h1">{t("editor.h1")}</option>
-              <option value="h2">{t("editor.h2")}</option>
-              <option value="h3">{t("editor.h3")}</option>
-            </select>
+              <SelectTrigger
+                size="sm"
+                aria-label={t("editor.textStyle")}
+                className="w-28 border-transparent bg-transparent text-xs hover:bg-muted dark:bg-transparent"
+                onMouseDown={remember}
+                data-testid="editor-text-style"
+              >
+                <SelectValue>{t("editor.textStyle")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent finalFocus={() => !styleChosen.current}>
+                <SelectItem value="p">{t("editor.normal")}</SelectItem>
+                <SelectItem value="h1">{t("editor.h1")}</SelectItem>
+                <SelectItem value="h2">{t("editor.h2")}</SelectItem>
+                <SelectItem value="h3">{t("editor.h3")}</SelectItem>
+              </SelectContent>
+            </Select>
           )}
           {tool("editor.bold", <BoldIcon aria-hidden="true" />, () => command("bold"), "editor-bold")}
           {tool("editor.italic", <ItalicIcon aria-hidden="true" />, () => command("italic"))}

@@ -2,17 +2,17 @@
 // what each extension may read or change, an on/off switch per board (board
 // managers), and its settings. Blocked extensions say so (workspace setting).
 import "@/lib/i18n-extra";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DownloadIcon, PuzzleIcon, ShieldCheckIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { BoardDetail } from "@/lib/api";
 import { v3, type ExtensionSetting } from "@/lib/api-v3";
 import { errorMessage } from "@/app/errors";
 import { cn } from "@/lib/utils";
-import { selectClass } from "@/features/views/shared";
 import { useText } from "./text";
 
 interface Props {
@@ -118,7 +118,7 @@ export default function ExtensionsSheet({ workspaceId, board, onChanged, onClose
                 <fieldset className="grid gap-2 border-t pt-2 sm:grid-cols-2" disabled={!canManage}>
                   <legend className="sr-only">{tt("ext.settings", "Settings")}</legend>
                   {e.settings.map((s) => (
-                    <SettingInput key={s.key} s={s} value={e.values?.[s.key]} onChange={(v) => void update(e.id, { settings: { ...e.values, [s.key]: v } })} />
+                    <SettingInput key={s.key} s={s} disabled={!canManage} value={e.values?.[s.key]} onChange={(v) => void update(e.id, { settings: { ...e.values, [s.key]: v } })} />
                   ))}
                 </fieldset>
               )}
@@ -137,8 +137,9 @@ export default function ExtensionsSheet({ workspaceId, board, onChanged, onClose
   );
 }
 
-function SettingInput({ s, value, onChange }: { s: ExtensionSetting; value: unknown; onChange: (v: unknown) => void }) {
+function SettingInput({ s, value, disabled, onChange }: { s: ExtensionSetting; value: unknown; disabled: boolean; onChange: (v: unknown) => void }) {
   const { tt } = useText();
+  const id = useId();
   const label = tt(`ext.setting.${s.key}`, s.key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
   if (s.kind === "boolean")
     return (
@@ -148,15 +149,18 @@ function SettingInput({ s, value, onChange }: { s: ExtensionSetting; value: unkn
       </label>
     );
   return (
-    <label className="grid gap-1 text-sm">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <select className={selectClass} value={String(value ?? s.default)} onChange={(e) => onChange(e.target.value)}>
-        {(s.choices ?? []).map((c) => (
-          <option key={c} value={c}>
-            {tt(`ext.choice.${c}`, c.replace(/_/g, " "))}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="grid gap-1 text-sm">
+      <label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </label>
+      <SelectField
+        id={id}
+        size="sm"
+        disabled={disabled}
+        value={String(value ?? s.default)}
+        onValueChange={onChange}
+        options={(s.choices ?? []).map((c) => ({ value: c, label: tt(`ext.choice.${c}`, c.replace(/_/g, " ")) }))}
+      />
+    </div>
   );
 }

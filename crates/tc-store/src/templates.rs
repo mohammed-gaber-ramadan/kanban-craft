@@ -414,7 +414,7 @@ impl WorkspaceTx {
         #[allow(clippy::type_complexity)]
         let fields: Vec<(String, String, Json<Value>, bool, Json<Value>)> = sqlx::query_as(
             "select f.name, f.kind, f.options, f.show_on_card, v.value from card_field_values v
-             join custom_fields f on f.id = v.field_id where v.card_id = $1 order by f.position",
+             join custom_fields f on f.id = v.field_id where v.card_id = $1 order by f.position, f.id",
         )
         .bind(card_id)
         .fetch_all(&mut *self.tx)

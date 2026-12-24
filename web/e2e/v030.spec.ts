@@ -8,7 +8,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, ROOT } from "./env";
-import { apiCall, card, clearToasts, lane, openWorkspace, screenshot, signIn } from "./helpers";
+import { apiCall, card, choose, clearToasts, lane, openWorkspace, screenshot, signIn } from "./helpers";
 
 const MATE = { name: "Robin Ruler", email: "robin@example.test", password: "a long automation passphrase" };
 
@@ -81,13 +81,13 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await expect(sheet).toBeVisible();
   await sheet.getByTestId("field-add").click();
   await sheet.getByTestId("field-name").fill("Effort");
-  await sheet.getByTestId("field-kind").selectOption("number");
+  await choose(sheet.getByTestId("field-kind"), "number");
   let saved = ok(page, "/fields");
   await sheet.getByTestId("field-save").click();
   await saved;
   await sheet.getByTestId("field-add").click();
   await sheet.getByTestId("field-name").fill("Stage");
-  await sheet.getByTestId("field-kind").selectOption("dropdown");
+  await choose(sheet.getByTestId("field-kind"), "dropdown");
   await sheet.getByTestId("field-option-add").click();
   await sheet.getByTestId("field-option").nth(0).fill("Draft");
   await sheet.getByTestId("field-option-add").click();
@@ -113,7 +113,7 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await panel.locator('[data-field-name="Effort"] input').press("Enter");
   await saved;
   saved = ok(page, `/fields/${stage.id}`, "PUT");
-  await panel.locator('[data-field-name="Stage"] select').selectOption(ready);
+  await choose(panel.locator('[data-field-name="Stage"]').getByRole("combobox"), ready);
   await saved;
 
   // --- Card button made from the card, then pressed.
@@ -122,7 +122,7 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await expect(auto.getByTestId("auto-builder")).toBeVisible();
   await auto.getByTestId("auto-next").click();
   await auto.getByTestId("auto-add-action").click();
-  await auto.getByTestId("auto-action-type").selectOption("set_priority");
+  await choose(auto.getByTestId("auto-action-type"), "set_priority");
   await auto.getByTestId("auto-next").click();
   await auto.getByTestId("auto-name").fill("Escalate");
   saved = ok(page, "/automations");
@@ -196,8 +196,8 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   const after = (await tiles(page, B)).find((c) => c.id === ids["Write guide"])!.due_at!;
   expect(Math.round((Date.parse(after) - Date.parse(before)) / 86_400_000)).toBe(1);
   await page.getByTestId("timeline-month").click();
-  await page.getByTestId("timeline-group").selectOption("member");
-  await page.getByTestId("timeline-group").selectOption("list");
+  await choose(page.getByTestId("timeline-group"), "member");
+  await choose(page.getByTestId("timeline-group"), "list");
   expect(await axe(page, "v3-timeline")).toEqual([]);
   await screenshot(page, "desktop-v3-timeline.png");
 
@@ -229,13 +229,13 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await expect(auto).toBeVisible();
   await auto.getByTestId("auto-tab-rule").click();
   await auto.getByTestId("auto-create").click();
-  await auto.getByTestId("auto-trigger-type").selectOption("card_moved");
-  await auto.getByTestId("auto-trigger").getByTestId("auto-list-select").selectOption(lists.Done!);
+  await choose(auto.getByTestId("auto-trigger-type"), "card_moved");
+  await choose(auto.getByTestId("auto-trigger").getByTestId("auto-list-select"), lists.Done!);
   await auto.getByTestId("auto-next").click();
   await auto.getByTestId("auto-add-action").click();
-  await auto.getByTestId("auto-action-type").selectOption("complete");
+  await choose(auto.getByTestId("auto-action-type"), "complete");
   await auto.getByTestId("auto-add-action").click();
-  await auto.getByTestId("auto-action-type").nth(1).selectOption("comment");
+  await choose(auto.getByTestId("auto-action-type").nth(1), "comment");
   await auto.getByTestId("auto-param-text").fill("Finished: {card.title}");
   await auto.getByTestId("auto-next").click();
   await expect(auto.getByTestId("auto-sentence")).toContainText("When a card is moved into Done");
@@ -347,7 +347,7 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await page.getByTestId("open-workspace-settings").click();
   const appearance = page.getByTestId("workspace-appearance");
   await appearance.getByRole("textbox", { name: "Brand colour as hex" }).fill("#0b5fff");
-  await appearance.getByTestId("brand-nav").selectOption("brand");
+  await choose(appearance.getByTestId("brand-nav"), "brand");
   await appearance.getByTestId("brand-icon").fill("ST");
   saved = ok(page, "/theme", "PUT");
   await appearance.getByTestId("brand-save").click();
