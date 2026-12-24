@@ -9,9 +9,20 @@
 Boards, lists and cards with smooth drag and drop, live updates for everyone on the board,
 six views, custom fields, templates, automation, built-in extensions and five themes.
 
-<a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest"><img src="docs/images/download-windows.svg" alt="Download Kanban Craft for Windows" width="300" height="56"></a>
+<p>
+  <a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/actions/workflows/ci.yml"><img src="https://github.com/mohammed-gaber-ramadan/kanban-craft/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI status on main"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-Axum-9a3412?logo=rust&amp;logoColor=white" alt="Rust and Axum"></a>
+  <a href="web/package.json"><img src="https://img.shields.io/badge/React-19-087ea4?logo=react&amp;logoColor=white" alt="React 19"></a>
+  <a href="web/tsconfig.app.json"><img src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&amp;logoColor=white" alt="TypeScript in strict mode"></a>
+  <a href="docs/guides/local-development.md"><img src="https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&amp;logoColor=white" alt="PostgreSQL 16"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2e7d32" alt="MIT license"></a>
+</p>
 
-v0.3.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No cloud account, subscription or telemetry
+<p>
+  <a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest"><img src="https://img.shields.io/github/v/release/mohammed-gaber-ramadan/kanban-craft?sort=date&amp;display_name=tag&amp;style=for-the-badge&amp;label=Download%20for%20Windows%20x64&amp;labelColor=343B6B&amp;color=4F56D3" alt="Download the latest Kanban Craft release for Windows x64" height="40"></a>
+</p>
+
+Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
 
 </div>
 
@@ -117,9 +128,10 @@ v0.3.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No cloud account, subsc
 
 ## Install on Windows
 
-1. **Download** `KanbanCraft-0.3.0-alpha-windows-x64.zip` from the
-   [latest release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest). (Optional: compare its SHA-256 with the `.sha256` file next to it,
-   for example with `Get-FileHash KanbanCraft-0.3.0-alpha-windows-x64.zip` in PowerShell.)
+1. **Download** the Windows x64 ZIP under **Assets** in the
+   [latest release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest).
+   To verify the download, run `Get-FileHash -Algorithm SHA256` on the ZIP in PowerShell and compare it with
+   the accompanying `.sha256` file.
 2. **Extract** the whole ZIP to a folder of your choice, for example `C:\KanbanCraft` or your Documents folder
    (not inside *Program Files*).
 3. **Double-click `Start Kanban Craft.bat`.** The first start downloads the free PostgreSQL 16 database programs
@@ -189,7 +201,7 @@ More: [local development guide](docs/guides/local-development.md) ·
 [architecture](docs/phase-0/02-architecture-and-technology.md) ·
 [roadmap](docs/phase-0/06-implementation-roadmap.md) · [decision records](docs/adr/) ·
 [extensions guide](docs/guides/extensions.md) ·
-[release notes](docs/releases/v0.3.0-alpha.md).
+[latest release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest).
 
 ## Licence
 
