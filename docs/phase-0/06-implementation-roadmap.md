@@ -238,3 +238,178 @@ branding).
   checked (axe on every theme).
 - **AC-V7 Non-functional** 15/15 quality gates; initial board JavaScript ≤ 170 KB gzip; new tables in the
   isolation tests; fresh install, upgrade from published v0.1.0 and from the local v0.2.0 schema keep all data.
+
+## 6.6 Backlog
+
+The four updates below are implemented and approved. The “Today” paragraphs describe the app before these changes.
+
+Evidence, 2026-12-24: the full local suite passed 15 of 15 checks (133 Rust tests with 1 ignored, 126 web unit tests,
+46 browser tests; initial board JavaScript 167.7 KB gzip). The 46 browser tests also passed on an `en_US.UTF-8`
+database. The intermittent “Apply appearance” contrast failure did not appear in these runs; its accessibility
+assertion is unchanged.
+
+### Support non-C PostgreSQL collations
+
+**Status** Implemented; awaiting a future release. Migration 9 makes the position column bytewise.
+The failure was reproduced on `en_US.UTF-8` first. Tests: `crates/tc-store/tests/field_order.rs` (creation, reordering,
+duplicates and upgrade on both collations) and `web/src/features/v3/fieldFormat.test.ts` (browser order, card badges).
+
+Make fractional position keys sort bytewise across supported PostgreSQL database collations. Custom-field
+ordering is the confirmed failure. Audit position comparisons and queries that allocate, read, or reorder keys.
+
+**Today** The browser CI job uses the same `C` collation as the Windows installer, and all 37 browser tests passed
+with that setup. The later successful rebuild confirms only that the app compiles. Support for other collations still
+needs its own regression coverage. From reading the code (not yet reproduced): under an English collation the third and
+later fields on a board can be saved with the same position key as the second, because `max(position)` returns the
+wrong last key.
+
+**Decisions (PO, 2026-12-24)**
+
+- **Order** Sort custom fields by position key in bytewise order, then by immutable field ID ascending when two
+  fields share a position. Apply this wherever custom fields are ordered, on the server and in the browser. Known
+  places without the tie-breaker: the card template query and the field lists in card details, filters, the fields
+  panel, the table and the dashboard.
+- **Upgrades** Preserve existing field values.
+- **Regression coverage** Use at least three custom fields with mixed-case position keys and one deliberately
+  duplicated position.
+
+**Acceptance criteria**
+
+- PostgreSQL 16 with `C` and with `en_US.UTF-8` returns the same field order, including the tie-breaker and after
+  fields are created and reordered.
+- A new field goes last with its own position, and card badges follow the same order on both collations.
+- Upgrading an existing database, including one with duplicate positions, preserves stored field values and position
+  keys and yields consistent ordering.
+- Each database’s configured collation and locale-aware sorting for user-facing text stay intact.
+
+### Add clear tooltips to the board view switcher
+
+**Status** Implemented; awaiting a future release. Tests: `web/e2e/refinements.spec.ts`
+(“board views”), at 1440 and 700 px with a mouse and at 320, 390 and 820 px with touch.
+
+Users should be able to identify each board view and understand what it does before switching. Today the selected view
+shows its name; below very wide screens the other five show only an icon.
+
+**Decisions (PO, 2026-12-24)**
+
+- **Desktop** Keep the compact view switcher. Use the existing design-system Tooltip component for all six views, on
+  hover and keyboard focus.
+- **Touch layouts** Show visible labels for all six views: Board, Table, Calendar, Timeline, Dashboard, and Map. Let
+  the controls wrap on narrow screens. Today the toolbar scrolls sideways on phones instead.
+
+Suggested tooltip copy:
+
+- Board — Organize cards in lists.
+- Table — Review and edit cards in a grid.
+- Calendar — See scheduled cards on a calendar.
+- Timeline — See when work starts and ends.
+- Dashboard — Review progress, deadlines, and workload.
+- Map — See cards with saved locations on a map.
+
+**Acceptance criteria**
+
+- Each view has an accessible name independent of the tooltip.
+- The active view is visually distinct and announced as active by screen readers, on desktop and touch layouts.
+- Hovering or focusing a control leaves the current view selected.
+- The hints fit on desktop without clipping.
+- On touch layouts all six labels are visible without scrolling the switcher sideways, readable, and easy to tap, also
+  on narrow screens.
+- The first page of a board stays within its 170 KB gzip JavaScript budget (167.31 KB on 2026-12-24).
+
+### Standardize dropdowns across the application
+
+**Status** Implemented; awaiting a future release. All 33 native dropdowns were replaced. Tests:
+`web/e2e/refinements.spec.ts` (“dropdowns”), light, dark and phone.
+
+**Known cost** Opening the Table view takes longer, because every row now holds the shared menus. Rough measurement on
+the development PC, v0.3.0 page against this one, repeat openings: about 0.13 s against 0.26 s with 100 cards, and
+0.5–1.1 s against 1.1–1.5 s with 500 cards.
+
+Use the existing design-system Select/SelectField components for value-selection dropdowns. Audit the whole
+application for controls that still open a browser-native dropdown. A search on 2026-12-24 found 33 native `<select>`
+elements in 16 files; one of them is the shared control behind most automation rule-builder selectors.
+
+Start with:
+
+- **Table** List and Priority.
+- **Card details** Priority.
+- **Board filters** Sort this view.
+- **Board activity** Show.
+- **Automation** Card to try it on, and the selectors in the rule builder.
+- **Custom fields** Type, default values, and dropdown field values.
+- **My work** Priority, Sort by, and Workspace when shown.
+- **Workspace settings** Navigation, Header, and Background for new boards.
+
+The search also found native dropdowns in custom-field filters, bulk changes, Timeline, templates, extension settings,
+card relations and repetition, and the text editor.
+
+**Decisions (PO, 2026-12-24)**
+
+- **Menu width** The menu may grow wider than its trigger for long titles, within the available viewport. A title that
+  still does not fit wraps, so users can tell similar cards apart before selecting one. The trigger and table rows
+  keep their normal widths. Today the shared menu is as wide as its trigger and shortens longer text.
+- **Date pickers** Browser-native date pickers stay as they are. A design-system date picker is a
+  [separate proposal](#separate-proposals-for-future-review).
+
+**Acceptance criteria**
+
+- Dropdowns follow the same visual system in light and dark themes.
+- Existing options, saved values, permissions, and inline-edit behavior are preserved.
+- Keyboard navigation, focus return, and disabled and empty states are verified.
+- Menus open correctly and stay usable on narrow screens and inside scrolling tables, panels, and dialogs.
+- Two long card titles that differ only near the end can be told apart in the open menu, and opening it does not change
+  the width of the trigger or the table row.
+- Every dropdown keeps an accessible name, including those without a visible label.
+- Action menus stay on their design-system component.
+
+### Let users add a card location from Google Maps
+
+**Status** Implemented; awaiting a future release. Tests: `web/src/lib/map-links.test.ts` and
+`web/e2e/refinements.spec.ts` (“location”). The tests use made-up links and a stand-in for the Google Maps page.
+
+Add a clear “Open Google Maps” action to the Location section in card details. The user finds a place or drops a pin,
+copies the link, pastes it into Kanban Craft, reviews the resulting location, and saves it with “Set location.” Build
+on the existing coordinate and map-link input.
+
+**Today** The input reads the first pair of numbers in a link. In a check with made-up links on 2026-12-24, a Google
+Maps place link gave the center of the visible map instead of the pin, and a search link with an encoded comma
+(`%2C`) was not recognized.
+
+**Decisions (PO, 2026-12-24)**
+
+- **Accepted links** Import a Google Maps link only when it identifies an unambiguous place or pin with usable
+  coordinates. If a place link contains both pin coordinates and a map viewport center, use the pin.
+- **Rejected links** Reject area-only links and other links that do not identify a single location. A rejected import
+  never replaces the card’s existing location.
+- **Help text** Suggested copy: “This link does not identify a specific pin. In Google Maps, select a place or drop a
+  pin and copy its link, or paste the latitude and longitude.”
+- **Scope** Local link parsing and an optional, user-initiated “Open Google Maps” action. The app makes no requests to
+  Google during import and requires no API credentials.
+
+**Acceptance criteria**
+
+- A supported link can be imported, reviewed, saved, and displayed as the correct pin in Map view. The parsed location
+  is shown for review before the user selects “Set location.”
+- A rejected link shows the help text and leaves the saved location unchanged.
+- For a short link that cannot be resolved locally, the app guides the user to open it in Google Maps and copy the full
+  link or the coordinates.
+- Manual coordinate entry, pin placement in Map view, and existing edit permissions are preserved.
+- Kanban Craft sends no card or workspace details when it opens Google Maps: the link carries no place name or other
+  card text, and no referring address.
+- Regression tests cover a place link whose pin differs from its viewport center, an area-only link, invalid
+  coordinates, and a short link that cannot be resolved locally.
+
+Automatic short-link resolution, address search or autocomplete, and embedded maps are
+[separate proposals](#separate-proposals-for-future-review).
+
+### Separate proposals for future review
+
+Not part of the four items above. Each needs its own PO approval.
+
+- **Design-system date picker** Replace the browser-native date inputs in card dates, the table and bulk changes. The
+  design system has no date-picker component yet.
+- **Automatic short-link resolution** Following `maps.app.goo.gl` links needs a network request to Google.
+- **Address search or autocomplete** Needs network requests and, with Google’s services, API credentials. The same
+  applies to any other background lookup.
+- **Embedded Google Maps** Loads content from Google and needs a change to the app’s content security policy; Google’s
+  official embed services also need API credentials.

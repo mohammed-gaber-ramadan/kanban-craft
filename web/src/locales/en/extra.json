@@ -613,6 +613,14 @@
     "updated": "Recently updated",
     "title": "Title (A–Z)"
   },
+  "viewHint": {
+    "board": "Organize cards in lists.",
+    "table": "Review and edit cards in a grid.",
+    "calendar": "See scheduled cards on a calendar.",
+    "timeline": "See when work starts and ends.",
+    "dashboard": "Review progress, deadlines, and workload.",
+    "map": "See cards with saved locations on a map."
+  },
   "view": {
     "board": "Board",
     "table": "Table",
@@ -1164,7 +1172,8 @@
       "buttonDone": "“{{name}}”: {{steps}}",
       "buttonNothing": "“{{name}}” had nothing to change.",
       "buttons": "Card buttons",
-      "coordinates": "Coordinates (latitude, longitude)",
+      "coordinates": "Google Maps link or coordinates (latitude, longitude)",
+      "coordinatesHint": "Google Maps link or 52.52, 13.405",
       "deps": "Dependencies",
       "estimate": "Estimate (hours)",
       "estimateSaved": "Estimate saved.",
@@ -1172,16 +1181,23 @@
       "fields": "Custom fields",
       "location": "Location",
       "locationClear": "Clear",
-      "locationHelp": "Paste coordinates or a map link, or place the card on the Map view. Nothing is sent to any map service.",
+      "locationHelp": "Find a place there, copy its link and paste it above. You can also paste coordinates or place the card on the Map view. The link is read on this page; nothing is sent to Google.",
+      "locationInvalid": "This is not a location. Enter a latitude from -90 to 90 and a longitude from -180 to 180, such as 52.52, 13.405, or paste a Google Maps link.",
+      "locationKept": "The saved location has not changed.",
       "locationName": "Place or address",
+      "locationNoPin": "This link does not identify a specific pin. In Google Maps, select a place or drop a pin and copy its link, or paste the latitude and longitude.",
+      "locationReview": "Location to set: {{at}}. Check it, then choose “Set location”.",
       "locationSaved": "Location saved.",
       "locationSet": "Set location",
+      "locationShort": "This short link does not contain the location. Open it in Google Maps, then copy the full link from the address bar, or copy the latitude and longitude, and paste that here.",
       "log": "Log",
       "makeTemplate": "Make template",
       "minutes": "Minutes",
       "newButton": "Create a card button…",
+      "newTab": "(opens in a new tab)",
       "noBlockers": "Nothing blocks this card.",
       "note": "Note",
+      "openGoogleMaps": "Open Google Maps",
       "removeBlocker": "Remove blocker {{card}}",
       "repeat": "Repeat",
       "repeatDay": "Every day",
@@ -1329,6 +1345,9 @@
       "surface": "Map",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
+    },
+    "select": {
+      "empty": "Nothing to choose from"
     },
     "sort": {
       "votes": "Votes"

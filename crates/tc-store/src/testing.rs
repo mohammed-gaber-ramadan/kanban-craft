@@ -99,16 +99,22 @@ impl TestDb {
     }
 
     pub async fn with_pool_size(max_connections: u32) -> Self {
-        Self::build(max_connections, None).await
+        Self::build(max_connections, None, None).await
     }
 
     /// A database migrated only up to (and including) migration number `n`,
     /// e.g. `1` for the Phase 1A schema. Call [`TestDb::migrate_all`] to upgrade.
     pub async fn at_migration(n: usize) -> Self {
-        Self::build(8, Some(n)).await
+        Self::build(8, Some(n), None).await
     }
 
-    async fn build(max_connections: u32, up_to: Option<usize>) -> Self {
+    /// A database with its own locale (`C`, `en_US.UTF-8`), whatever the
+    /// server's default is, optionally migrated only up to migration `n`.
+    pub async fn with_locale(locale: &str, up_to: Option<usize>) -> Self {
+        Self::build(8, up_to, Some(locale)).await
+    }
+
+    async fn build(max_connections: u32, up_to: Option<usize>, locale: Option<&str>) -> Self {
         load_env();
         let maintenance = PgConnectOptions::from_str(&required("TC_TEST_OWNER_URL"))
             .expect("TC_TEST_OWNER_URL")
@@ -119,7 +125,11 @@ impl TestDb {
             .await
             .expect("connect as owner (maintenance)");
         sweep_stale_databases(&mut admin).await;
-        sqlx::query(&format!("create database \"{name}\""))
+        // Only template0 can be copied with a different locale.
+        let locale = locale.map_or(String::new(), |l| {
+            format!(" template template0 encoding 'UTF8' locale '{l}'")
+        });
+        sqlx::query(&format!("create database \"{name}\"{locale}"))
             .execute(&mut admin)
             .await
             .expect("create test database");

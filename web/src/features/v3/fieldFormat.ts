@@ -3,6 +3,14 @@
 import type { CustomField, FieldValue } from "@/lib/api";
 import { labelColor } from "@/lib/labels";
 
+/** A board's fields in the server's order: position key (bytewise), then id when two share a key. */
+export function inFieldOrder<T extends Pick<CustomField, "id" | "position">>(fields: readonly T[] | undefined): T[] {
+  return [...(fields ?? [])].sort((a, b) => {
+    if (a.position !== b.position) return a.position < b.position ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
 export function optionOf(field: CustomField, value: FieldValue | undefined) {
   return field.kind === "dropdown" ? field.options.find((o) => o.id === value) : undefined;
 }

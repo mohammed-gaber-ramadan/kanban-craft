@@ -24,6 +24,22 @@ export async function signIn(page: Page, user: { email: string; password: string
   await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible();
 }
 
+/**
+ * Opens a dropdown and picks the option with this value (or, with `{ label }`,
+ * this text). A menu that was open before stays in the page, hidden, so only
+ * the visible list counts.
+ */
+export async function choose(trigger: Locator, option: string | { label: string }) {
+  const list = trigger.page().getByRole("listbox");
+  await trigger.click();
+  const target =
+    typeof option === "string"
+      ? list.locator(`[role="option"][data-value="${option}"]`)
+      : list.getByRole("option", { name: option.label, exact: true });
+  await target.click({ timeout: 10_000 });
+  await expect(list).toHaveCount(0);
+}
+
 export function waitForMove(page: Page) {
   return page.waitForResponse((r) => r.url().includes("/move") && r.request().method() === "POST");
 }

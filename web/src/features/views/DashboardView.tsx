@@ -11,7 +11,7 @@ import { dueCategory, type BoardViewState } from "@/lib/filters";
 import { labelColor } from "@/lib/labels";
 import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon, priorityOf } from "@/lib/priority";
 import { cn } from "@/lib/utils";
-import { optionColors } from "@/features/v3/fieldFormat";
+import { inFieldOrder, optionColors } from "@/features/v3/fieldFormat";
 import { duration, useText } from "@/features/v3/text";
 
 interface Props {
@@ -211,7 +211,7 @@ export default function DashboardView({ board, me, onFilter }: Props) {
     .filter((s) => s.value > 0);
   const items = cards.reduce((n, c) => n + (c.checklist_total ?? 0), 0);
   const itemsDone = cards.reduce((n, c) => n + (c.checklist_done ?? 0), 0);
-  const fields = [...(board.fields ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1));
+  const fields = inFieldOrder(board.fields);
 
   // Extension widgets.
   const weeks = useMemo(() => {

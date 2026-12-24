@@ -2,15 +2,17 @@
 // "has a value", "is empty", "is …" (option, tick or text) and number or date
 // ranges. They live in the address with the other filters.
 import "@/lib/i18n-extra";
+import { SelectField } from "@/components/ui/select";
 import type { BoardDetail } from "@/lib/api";
 import type { FieldFilter, FieldOp } from "@/lib/view-state";
 import { selectClass } from "@/features/views/shared";
 import { cn } from "@/lib/utils";
+import { inFieldOrder } from "./fieldFormat";
 import { useText } from "./text";
 
 export function FieldFilters({ board, value, onChange }: { board: BoardDetail; value: FieldFilter[]; onChange: (v: FieldFilter[]) => void }) {
   const { tt } = useText();
-  const fields = [...(board.fields ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1));
+  const fields = inFieldOrder(board.fields);
   return (
     <div className="grid gap-2" data-testid="filter-fields">
       {fields.map((f) => {
@@ -33,43 +35,39 @@ export function FieldFilters({ board, value, onChange }: { board: BoardDetail; v
             <span className="truncate" dir="auto">
               {f.name}
             </span>
-            <select
+            <SelectField
+              size="sm"
+              className="w-32"
               aria-label={tt("filters.fieldTest", "Filter on {{field}}", { field: f.name })}
-              className={selectClass}
               value={current?.op ?? ""}
-              onChange={(e) => {
-                const op = e.target.value as FieldOp | "";
+              onValueChange={(v) => {
+                const op = v as FieldOp | "";
                 set(op ? { id: f.id, op, value: op === "is" && f.kind === "checkbox" ? "true" : current?.value } : null);
               }}
+              options={ops.map(([v, l]) => ({ value: v, label: l }))}
               data-testid="filter-field-op"
-            >
-              {ops.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            />
             {current && ["is", "gt", "lt"].includes(current.op) ? (
               f.kind === "dropdown" ? (
-                <select
+                <SelectField
+                  size="sm"
                   aria-label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })}
-                  className={selectClass}
                   value={current.value ?? ""}
-                  onChange={(e) => set({ ...current, value: e.target.value })}
+                  onValueChange={(v) => set({ ...current, value: v })}
+                  options={[{ value: "", label: "—" }, ...f.options.map((o) => ({ value: o.id, label: o.label }))]}
                   data-testid="filter-field-value"
-                >
-                  <option value="" />
-                  {f.options.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                />
               ) : f.kind === "checkbox" ? (
-                <select aria-label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })} className={selectClass} value={current.value ?? "true"} onChange={(e) => set({ ...current, value: e.target.value })}>
-                  <option value="true">✓</option>
-                  <option value="false">—</option>
-                </select>
+                <SelectField
+                  size="sm"
+                  aria-label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })}
+                  value={current.value ?? "true"}
+                  onValueChange={(v) => set({ ...current, value: v })}
+                  options={[
+                    { value: "true", label: "✓" },
+                    { value: "false", label: "—" },
+                  ]}
+                />
               ) : (
                 <input
                   aria-label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })}

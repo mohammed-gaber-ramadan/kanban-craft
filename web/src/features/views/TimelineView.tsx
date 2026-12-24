@@ -3,18 +3,18 @@
 // a card's dates, drag its end to change the due date, or use the arrow keys
 // on a focused bar (Shift moves only the end). Cards without dates are counted.
 import "@/lib/i18n-extra";
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
 import { api, type BoardDetail, type Card } from "@/lib/api";
 import { PriorityIcon, priorityOf } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
-import { selectClass } from "./shared";
 
 type Scale = "day" | "week" | "month";
 type Group = "list" | "member";
@@ -48,6 +48,7 @@ function span(card: Card): { from: Date; to: Date } | null {
 
 export default function TimelineView({ workspaceId, board, canEdit, onOpenCard, onRefresh }: Props) {
   const { t, tt, i18n } = useText();
+  const groupId = useId();
   const qc = useQueryClient();
   const locale = i18n.language;
   const [scale, setScale] = useState<Scale>("week");
@@ -177,13 +178,21 @@ export default function TimelineView({ workspaceId, board, canEdit, onOpenCard, 
             </button>
           ))}
         </div>
-        <label className="ms-auto flex items-center gap-2 text-sm">
-          {tt("timeline.groupBy", "Group by")}
-          <select className={selectClass} value={group} onChange={(e) => setGroup(e.target.value as Group)} data-testid="timeline-group">
-            <option value="list">{tt("timeline.byList", "List")}</option>
-            <option value="member">{tt("timeline.byMember", "Member")}</option>
-          </select>
-        </label>
+        <div className="ms-auto flex items-center gap-2 text-sm">
+          <label htmlFor={groupId}>{tt("timeline.groupBy", "Group by")}</label>
+          <SelectField
+            id={groupId}
+            size="sm"
+            className="w-32"
+            value={group}
+            onValueChange={(v) => setGroup(v as Group)}
+            options={[
+              { value: "list", label: tt("timeline.byList", "List") },
+              { value: "member", label: tt("timeline.byMember", "Member") },
+            ]}
+            data-testid="timeline-group"
+          />
+        </div>
       </div>
       <p className="sr-only">{tt("timeline.help", "Each bar runs from a card’s start date to its due date. On a focused bar, the arrow keys move it by a day; with Shift they change only the due date.")}</p>
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border bg-background shadow-sm" data-testid="timeline-grid">

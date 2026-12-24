@@ -3,18 +3,18 @@
 // look of new boards, a live preview, save and reset; and which extensions the
 // workspace allows.
 import "@/lib/i18n-extra";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import type { Workspace, WorkspaceTheme } from "@/lib/api";
 import { v3 } from "@/lib/api-v3";
 import { BACKGROUNDS } from "@/lib/backgrounds";
 import { brandStyle } from "@/lib/brand";
 import { keys } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
-import { selectClass } from "@/features/views/shared";
 import { cn } from "@/lib/utils";
 import { useText } from "./text";
 
@@ -31,6 +31,7 @@ function onColor(hex: string) {
 
 export default function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
   const { t, tt } = useText();
+  const ids = useId();
   const qc = useQueryClient();
   const saved = workspace.theme ?? {};
   const [theme, setTheme] = useState<WorkspaceTheme>(saved);
@@ -96,36 +97,50 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
             <Input value={theme.accent ?? ""} placeholder="#2e8b6e" maxLength={7} onChange={(e) => setTheme({ ...theme, accent: e.target.value || undefined })} aria-label={tt("brand.accentHex", "Accent colour as hex")} />
           </span>
         </label>
-        <label className="grid gap-1 text-sm">
-          {tt("brand.nav", "Navigation")}
-          <select className={selectClass} value={theme.nav ?? "default"} onChange={(e) => setTheme({ ...theme, nav: e.target.value as WorkspaceTheme["nav"] })} data-testid="brand-nav">
-            <option value="default">{tt("brand.navDefault", "Standard")}</option>
-            <option value="tinted">{tt("brand.navTinted", "Tinted with the brand colour")}</option>
-            <option value="brand">{tt("brand.navBrand", "Brand colour")}</option>
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          {tt("brand.header", "Header")}
-          <select className={selectClass} value={theme.header ?? "default"} onChange={(e) => setTheme({ ...theme, header: e.target.value as WorkspaceTheme["header"] })} data-testid="brand-header">
-            <option value="default">{tt("brand.navDefault", "Standard")}</option>
-            <option value="brand">{tt("brand.navBrand", "Brand colour")}</option>
-          </select>
-        </label>
+        <div className="grid gap-1 text-sm">
+          <label htmlFor={`${ids}-nav`}>{tt("brand.nav", "Navigation")}</label>
+          <SelectField
+            id={`${ids}-nav`}
+            value={theme.nav ?? "default"}
+            onValueChange={(v) => setTheme({ ...theme, nav: v as WorkspaceTheme["nav"] })}
+            options={[
+              { value: "default", label: tt("brand.navDefault", "Standard") },
+              { value: "tinted", label: tt("brand.navTinted", "Tinted with the brand colour") },
+              { value: "brand", label: tt("brand.navBrand", "Brand colour") },
+            ]}
+            data-testid="brand-nav"
+          />
+        </div>
+        <div className="grid gap-1 text-sm">
+          <label htmlFor={`${ids}-header`}>{tt("brand.header", "Header")}</label>
+          <SelectField
+            id={`${ids}-header`}
+            value={theme.header ?? "default"}
+            onValueChange={(v) => setTheme({ ...theme, header: v as WorkspaceTheme["header"] })}
+            options={[
+              { value: "default", label: tt("brand.navDefault", "Standard") },
+              { value: "brand", label: tt("brand.navBrand", "Brand colour") },
+            ]}
+            data-testid="brand-header"
+          />
+        </div>
         <label className="grid gap-1 text-sm">
           {tt("brand.icon", "Icon (1–2 characters)")}
           <Input value={theme.icon ?? ""} maxLength={2} onChange={(e) => setTheme({ ...theme, icon: e.target.value || undefined })} data-testid="brand-icon" />
         </label>
-        <label className="grid gap-1 text-sm">
-          {tt("brand.defaultBackground", "Background for new boards")}
-          <select className={selectClass} value={theme.default_background ?? ""} onChange={(e) => setTheme({ ...theme, default_background: e.target.value || undefined })}>
-            <option value="">{tt("brand.noDefault", "Kanban Craft’s default")}</option>
-            {BACKGROUNDS.map((bg) => (
-              <option key={bg.id} value={bg.id}>
-                {t(`backgrounds.${bg.id}`, { defaultValue: bg.id })}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="grid gap-1 text-sm">
+          <label htmlFor={`${ids}-bg`}>{tt("brand.defaultBackground", "Background for new boards")}</label>
+          <SelectField
+            id={`${ids}-bg`}
+            value={theme.default_background ?? ""}
+            onValueChange={(v) => setTheme({ ...theme, default_background: v || undefined })}
+            options={[
+              { value: "", label: tt("brand.noDefault", "Kanban Craft’s default") },
+              ...BACKGROUNDS.map((bg) => ({ value: bg.id, label: t(`backgrounds.${bg.id}`, { defaultValue: bg.id }) })),
+            ]}
+            data-testid="brand-background"
+          />
+        </div>
       </div>
       <div className="grid gap-1">
         <span className="text-sm">{tt("brand.preview", "Preview")}</span>
@@ -143,7 +158,12 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={busy} onClick={() => void save(theme)} data-testid="brand-save">
+        <Button
+          className="transition-transform hover:bg-primary hover:underline"
+          disabled={busy}
+          onClick={() => void save(theme)}
+          data-testid="brand-save"
+        >
           {tt("brand.apply", "Apply appearance")}
         </Button>
         <Button

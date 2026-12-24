@@ -81,7 +81,7 @@ http://localhost:5173 proxying `/api`).
 | `cargo test --workspace` | Rust unit tests, PostgreSQL integration tests (RLS through the real `tc_app` role, connection reuse, constraints, concurrency) and API tests |
 | `npm run test -w web` | Vitest unit and component tests |
 | `npm run lint -w web` | ESLint and the logical-CSS (RTL) check |
-| `npm run e2e` | Playwright: desktop journey, phone (touch), accessibility/themes/pseudo-RTL/tablet. Set `TC_E2E_EXE` to a specific server build (for example `target\debug\kanban-craft.exe`) when the release program is in use by a running instance |
+| `npm run e2e` | Playwright: desktop journey, phone (touch), accessibility/themes/pseudo-RTL/tablet. Set `TC_E2E_EXE` to a specific server build (for example `target\debug\kanban-craft.exe`) when the release program is in use by a running instance, and `TC_E2E_LOCALE` (for example `en_US.UTF-8`) to test on a database with another collation |
 | `npm run bundle:check` | Fails when the initial board JavaScript exceeds the approved 170 KB gzip budget (after `npm run build`); also a gate in `scripts\ci.ps1` |
 | `scripts\smoke.ps1` | Native startup smoke test with idle memory |
 | `cargo test --release -p tc-http --test perf_baseline -- --ignored --nocapture` | API latency baseline (500-card board) |

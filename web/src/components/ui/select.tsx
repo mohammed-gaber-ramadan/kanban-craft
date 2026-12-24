@@ -3,10 +3,13 @@
 // popup, hover/selected states, check mark, keyboard support (arrows, Home/End,
 // type-ahead, Escape), RTL via logical properties. The popup is rendered in a
 // portal with collision-aware positioning, so it is never clipped by dialogs or
-// side panels.
+// side panels. The menu grows past its trigger when an option is long, up to the
+// room in the window, and wraps what still doesn't fit; the trigger keeps its size.
+import "@/lib/i18n-extra"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
 function Select<Value>(props: SelectPrimitive.Root.Props<Value>) {
@@ -30,7 +33,7 @@ function SelectTrigger({
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon className="text-muted-foreground">
+      <SelectPrimitive.Icon className={props.style ? "opacity-80" : "text-muted-foreground"}>
         <ChevronDownIcon className="size-4" aria-hidden="true" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -62,7 +65,7 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "z-50 max-h-(--available-height) w-max max-w-[min(var(--available-width),36rem)] min-w-[max(var(--anchor-width),9rem)] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             className
           )}
           {...props}
@@ -79,12 +82,12 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 ps-2 pe-8 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium",
+        "relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md py-1.5 ps-2 pe-8 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium",
         className
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="min-w-0 flex-1 truncate">{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemText className="min-w-0 flex-1 wrap-anywhere">{children}</SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="absolute end-2 flex size-4 items-center justify-center text-primary">
         <CheckIcon className="size-4" aria-hidden="true" />
       </SelectPrimitive.ItemIndicator>
@@ -98,40 +101,61 @@ export interface SelectOption {
 }
 
 interface SelectFieldProps {
-  id: string
+  /** Pair with `<label htmlFor={id}>`; without a visible label, give an `aria-label` or `aria-labelledby`. */
+  id?: string
   value: string
   options: SelectOption[]
   onValueChange: (value: string) => void
+  /** Shown while no option is chosen. With `value=""` and no `""` option, the select works as an action: every choice fires. */
+  placeholder?: string
   disabled?: boolean
+  /** Can't be changed for now (such as while saving), but keeps keyboard focus. */
+  readOnly?: boolean
   size?: "sm" | "default"
   className?: string
+  style?: React.CSSProperties
+  "aria-label"?: string
+  "aria-labelledby"?: string
   "data-testid"?: string
 }
 
-/**
- * A complete select for a form field: pair it with `<Label htmlFor={id}>`. The
- * trigger is a button with role "combobox", named by its label.
- */
-function SelectField({ id, value, options, onValueChange, disabled, size, className, ...rest }: SelectFieldProps) {
-  const items = React.useMemo(() => Object.fromEntries(options.map((o) => [o.value, o.label])), [options])
+/** A complete select. The trigger is a button with role "combobox", named by its label. */
+function SelectField({ id, value, options, onValueChange, placeholder, disabled, readOnly, size, className, style, ...rest }: SelectFieldProps) {
+  const { t } = useTranslation()
+  const current = options.find((o) => o.value === value)
   return (
     <Select<string>
-      value={value}
-      items={items}
+      value={current ? value : null}
       disabled={disabled}
+      readOnly={readOnly}
       onValueChange={(v) => {
         if (v !== null) onValueChange(v)
       }}
     >
-      <SelectTrigger id={id} size={size} className={className} data-testid={rest["data-testid"]}>
-        <SelectValue />
+      <SelectTrigger
+        id={id}
+        size={size}
+        className={className}
+        style={style}
+        // The full text of a choice that may be cut short in a narrow trigger.
+        title={current && current.label.length > 20 ? current.label : undefined}
+        {...rest}
+      >
+        <SelectValue>
+          <span dir="auto">{current ? current.label : placeholder}</span>
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
+          <SelectItem key={o.value} value={o.value} label={o.label} data-value={o.value}>
+            <span dir="auto">{o.label}</span>
           </SelectItem>
         ))}
+        {options.length === 0 && (
+          <SelectItem value="" disabled>
+            {t("v3.select.empty", { defaultValue: "Nothing to choose from" })}
+          </SelectItem>
+        )}
       </SelectContent>
     </Select>
   )

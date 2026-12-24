@@ -3,7 +3,7 @@
 // builder (trigger → conditions and actions → review and save). Everything is
 // chosen from lists; nothing typed here is ever run as code.
 import "@/lib/i18n-extra";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -22,13 +22,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import type { BoardDetail } from "@/lib/api";
 import { v3, type Automation, type AutomationInput, type AutomationKind, type AutomationRun, type Schedule } from "@/lib/api-v3";
 import { errorMessage } from "@/app/errors";
 import { formatDateTime } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { selectClass } from "@/features/views/shared";
 import { actionText, conditionText, sentence, triggerText } from "./automationText";
+import { inFieldOrder } from "./fieldFormat";
 import { useText, type TT } from "./text";
 
 type Obj = Record<string, unknown> & { type: string };
@@ -287,20 +288,15 @@ function KindList({
                   {tt("auto.duplicate", "Duplicate")}
                 </Button>
                 {needsCard && (
-                  <select
-                    className={cn(selectClass, "max-w-44")}
+                  <SelectField
+                    size="sm"
+                    className="w-44"
                     aria-label={tt("auto.testCard", "Card to try it on")}
                     value={testCard[a.id] ?? ""}
-                    onChange={(e) => setTestCard({ ...testCard, [a.id]: e.target.value })}
+                    onValueChange={(v) => setTestCard({ ...testCard, [a.id]: v })}
+                    options={[{ value: "", label: tt("auto.testCard", "Card to try it on") }, ...board.cards.map((c) => ({ value: c.id, label: c.title }))]}
                     data-testid="auto-test-card"
-                  >
-                    <option value="">{tt("auto.testCard", "Card to try it on")}</option>
-                    {board.cards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
                 <Button
                   size="sm"
@@ -452,33 +448,35 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ListSelect({ board, value, onChange, any, label }: { board: BoardDetail; value: unknown; onChange: (v: string | undefined) => void; any?: string; label: string }) {
+function ListSelect({ board, value, onChange, any, label }: { board: BoardDetail; value: unknown; onChange: (v: string | undefined) => void; any: string; label: string }) {
   const lists = [...board.lists].sort((x, y) => (x.position < y.position ? -1 : 1));
   return (
-    <Field label={label}>
-      <select className={selectClass} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value || undefined)} data-testid="auto-list-select">
-        {any !== undefined ? <option value="">{any}</option> : <option value="" disabled />}
-        {lists.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.title}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <PickSelect
+      label={label}
+      value={typeof value === "string" ? value : ""}
+      onChange={(v) => onChange(v || undefined)}
+      options={[["", any], ...lists.map((l) => [l.id, l.title] as [string, string])]}
+      testId="auto-list-select"
+    />
   );
 }
 
 function PickSelect({ label, value, options, onChange, testId }: { label: string; value: unknown; options: [string, string][]; onChange: (v: string) => void; testId?: string }) {
+  const id = useId();
   return (
-    <Field label={label}>
-      <select className={selectClass} value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value)} data-testid={testId}>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <div className="grid min-w-0 gap-1">
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      <SelectField
+        id={id}
+        size="sm"
+        value={value === undefined || value === null ? "" : String(value)}
+        onValueChange={onChange}
+        options={options.map(([v, l]) => ({ value: v, label: l }))}
+        data-testid={testId}
+      />
+    </div>
   );
 }
 
@@ -488,7 +486,7 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
   const setT = (patch: Record<string, unknown>) => set({ trigger: { ...tr, ...patch } as AutomationInput["trigger"] });
   const people: [string, string][] = [["", tt("auto.anyone", "anyone")], ...(board.people ?? []).map((p) => [p.id, p.display_name] as [string, string])];
   const labels: [string, string][] = [["", tt("auto.anyLabel", "any label")], ...(board.labels ?? []).map((l) => [l.id, l.name || l.color] as [string, string])];
-  const fields: [string, string][] = [["", tt("auto.anyField", "any field")], ...(board.fields ?? []).map((f) => [f.id, f.name] as [string, string])];
+  const fields: [string, string][] = [["", tt("auto.anyField", "any field")], ...inFieldOrder(board.fields).map((f) => [f.id, f.name] as [string, string])];
   if (a.kind === "scheduled") {
     const s = a.schedule ?? { freq: "weekly", time: "09:00", weekdays: [1], tz: tz() };
     const setS = (p: Partial<Schedule>) => set({ schedule: { ...s, ...p } });
@@ -643,7 +641,7 @@ const ACTION_TYPES = [
 function defaults(type: string, board: BoardDetail): Obj {
   const list = [...board.lists].sort((x, y) => (x.position < y.position ? -1 : 1))[0]?.id;
   const label = board.labels?.[0]?.id;
-  const field = board.fields?.[0]?.id;
+  const field = inFieldOrder(board.fields)[0]?.id;
   const d: Record<string, Obj> = {
     in_list: { type, list_ids: list ? [list] : [] },
     not_in_list: { type, list_ids: list ? [list] : [] },
@@ -778,7 +776,7 @@ function ConditionRow({ c, board, onChange, onRemove }: { c: Obj; board: BoardDe
   const lists: [string, string][] = [...board.lists].sort((x, y) => (x.position < y.position ? -1 : 1)).map((l) => [l.id, l.title]);
   const labels: [string, string][] = (board.labels ?? []).map((l) => [l.id, l.name || l.color]);
   const people: [string, string][] = [["", tt("auto.anyone", "anyone")], ...(board.people ?? []).map((p) => [p.id, p.display_name] as [string, string])];
-  const fields: [string, string][] = (board.fields ?? []).map((f) => [f.id, f.name]);
+  const fields: [string, string][] = inFieldOrder(board.fields).map((f) => [f.id, f.name]);
   return (
     <div className="grid gap-2 rounded-lg bg-muted/50 p-2 sm:grid-cols-[12rem_1fr_auto] sm:items-end" data-testid="auto-condition">
       <PickSelect
@@ -919,7 +917,7 @@ function ActionParams({ x, board, templates, onChange }: { x: Obj; board: BoardD
     case "set_field":
       return (
         <div className="grid gap-2 sm:grid-cols-2">
-          <PickSelect label={tt("auto.field", "Field")} value={x.field_id} onChange={(v) => set({ field_id: v, value: "" })} options={(board.fields ?? []).map((f) => [f.id, f.name])} />
+          <PickSelect label={tt("auto.field", "Field")} value={x.field_id} onChange={(v) => set({ field_id: v, value: "" })} options={inFieldOrder(board.fields).map((f) => [f.id, f.name])} />
           <FieldValueInput board={board} fieldId={x.field_id} value={x.value} onChange={(v) => set({ value: v })} />
         </div>
       );

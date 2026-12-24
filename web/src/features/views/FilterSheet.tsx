@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { BookmarkIcon, PencilIcon, SaveIcon, StarIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { type BoardDetail, type SavedFilter } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
@@ -19,7 +20,8 @@ import { errorMessage } from "@/app/errors";
 import { keys, useMe } from "@/app/queries";
 import { cn } from "@/lib/utils";
 import { FieldFilters } from "@/features/v3/FieldFilters";
-import { Section, selectClass, Toggle } from "./shared";
+import { inFieldOrder } from "@/features/v3/fieldFormat";
+import { Section, Toggle } from "./shared";
 
 interface Props {
   workspaceId: string;
@@ -176,24 +178,17 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
           )}
 
           <Section title={t("filters.sort")} id={`${ids}-sort`}>
-            <select
-              className={cn(selectClass, "w-full")}
+            <SelectField
+              size="sm"
               aria-labelledby={`${ids}-sort`}
               value={state.sort}
-              onChange={(e) => onChange({ sort: e.target.value as SortKey })}
+              onValueChange={(v) => onChange({ sort: v as SortKey })}
+              options={[
+                ...SORT_KEYS.filter((k) => k !== "votes" || board.extensions?.voting).map((k) => ({ value: k as string, label: k === "votes" ? t("v3.sort.votes", { defaultValue: "Votes" }) : t(`sort.${k}`) })),
+                ...inFieldOrder(board.fields).map((f) => ({ value: `field:${f.id}`, label: f.name })),
+              ]}
               data-testid="filter-sort"
-            >
-              {SORT_KEYS.filter((k) => k !== "votes" || board.extensions?.voting).map((k) => (
-                <option key={k} value={k}>
-                  {k === "votes" ? t("v3.sort.votes", { defaultValue: "Votes" }) : t(`sort.${k}`)}
-                </option>
-              ))}
-              {(board.fields ?? []).map((f) => (
-                <option key={f.id} value={`field:${f.id}`}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+            />
             <p className="text-xs text-muted-foreground">{t("filters.sortHint")}</p>
           </Section>
 

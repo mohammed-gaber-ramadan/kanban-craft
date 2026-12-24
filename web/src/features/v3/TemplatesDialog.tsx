@@ -3,19 +3,19 @@
 // attachments optional); board templates become boards. Templates can be
 // duplicated, edited and deleted by the people allowed to.
 import "@/lib/i18n-extra";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CopyIcon, LayoutTemplateIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select";
 import type { BoardDetail } from "@/lib/api";
 import { v3, type Starter, type Template } from "@/lib/api-v3";
 import { navigate } from "@/lib/router";
 import { keys } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
-import { selectClass } from "@/features/views/shared";
 import { cn } from "@/lib/utils";
 import { useText } from "./text";
 
@@ -35,6 +35,7 @@ interface Props {
 
 export default function TemplatesDialog({ workspaceId, board, listId, canEdit, kind: initialKind, onCreatedCard, onClose }: Props) {
   const { t, tt } = useText();
+  const categoryId = useId();
   const qc = useQueryClient();
   const [kind, setKind] = useState<"card" | "board">(initialKind ?? (board ? "card" : "board"));
   const [category, setCategory] = useState<string>("all");
@@ -95,17 +96,18 @@ export default function TemplatesDialog({ workspaceId, board, listId, canEdit, k
               </button>
             ))}
           </div>
-          <label className="ms-auto flex items-center gap-2 text-sm">
-            {tt("templates.category", "Category")}
-            <select className={selectClass} value={category} onChange={(e) => setCategory(e.target.value)} data-testid="templates-category">
-              <option value="all">{tt("templates.all", "All")}</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="ms-auto flex items-center gap-2 text-sm">
+            <label htmlFor={categoryId}>{tt("templates.category", "Category")}</label>
+            <SelectField
+              id={categoryId}
+              size="sm"
+              className="w-40"
+              value={category}
+              onValueChange={setCategory}
+              options={[{ value: "all", label: tt("templates.all", "All") }, ...categories.map((c) => ({ value: c, label: c }))]}
+              data-testid="templates-category"
+            />
+          </div>
         </div>
         {query.isPending && <p className="text-sm text-muted-foreground">{t("app.loading")}</p>}
         {query.data && shown.length === 0 && <p className="text-sm text-muted-foreground">{tt("templates.none", "No templates here yet.")}</p>}
@@ -215,6 +217,7 @@ function UseForm({
   onCancel: () => void;
 }) {
   const { t, tt } = useText();
+  const listFieldId = useId();
   const lists = [...(board?.lists ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1));
   const [title, setTitle] = useState(item.kind === "card" ? (item.payload.title ?? item.name) : item.name);
   const [list, setList] = useState(listId ?? lists[0]?.id ?? "");
@@ -252,16 +255,10 @@ function UseForm({
       </label>
       {item.kind === "card" ? (
         <>
-          <label className="grid gap-1 text-sm">
-            {tt("templates.list", "List")}
-            <select className={selectClass} value={list} onChange={(e) => setList(e.target.value)} data-testid="template-use-list">
-              {lists.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.title}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid gap-1 text-sm">
+            <label htmlFor={listFieldId}>{tt("templates.list", "List")}</label>
+            <SelectField id={listFieldId} size="sm" value={list} onValueChange={setList} options={lists.map((l) => ({ value: l.id, label: l.title }))} data-testid="template-use-list" />
+          </div>
           <fieldset className="grid gap-1 text-sm">
             <legend className="mb-1">{tt("templates.alsoCopy", "Also copy")}</legend>
             {(

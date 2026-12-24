@@ -72,6 +72,12 @@ export default defineConfig({
       dependencies: ["productivity"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
+    {
+      name: "refinements",
+      testMatch: /refinements\.spec\.ts/,
+      dependencies: ["v030"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
     // README screenshots from sample data on a fresh database; opt-in only:
     //   TC_README_SHOTS=1 npx playwright test --project=readme
     ...(process.env.TC_README_SHOTS === "1"

@@ -2,12 +2,13 @@
 // Paged ("Show more") and filterable by kind of change. Only recorded events
 // appear; nothing before history was introduced is invented.
 import "@/lib/i18n-extra";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Loader2Icon } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { type Activity, type FeedEntry } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
@@ -15,7 +16,6 @@ import { formatDateTime } from "@/lib/i18n";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
 import { activityText } from "@/features/card/CardActivity";
-import { selectClass } from "./shared";
 
 const FILTERS = ["all", "cards", "moves", "members", "labels", "dates", "comments", "attachments", "checklists", "lists", "archive"] as const;
 
@@ -60,6 +60,7 @@ export function FeedLine({ entry, onOpenCard, showBoard }: { entry: FeedEntry; o
 }
 
 export default function ActivitySheet({ workspaceId, boardId, onOpenCard, onClose }: Props) {
+  const filterId = useId();
   const { t } = useTranslation();
   const rtl = document.documentElement.dir === "rtl";
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -82,16 +83,18 @@ export default function ActivitySheet({ workspaceId, boardId, onOpenCard, onClos
         <SheetHeader className="border-b">
           <SheetTitle>{t("boardActivity.title")}</SheetTitle>
           <SheetDescription>{t("boardActivity.intro")}</SheetDescription>
-          <label className="mt-2 flex items-center gap-2 text-sm">
-            {t("boardActivity.show")}
-            <select className={selectClass} value={filter} onChange={(e) => setFilter(e.target.value as (typeof FILTERS)[number])} data-testid="activity-filter">
-              {FILTERS.map((f) => (
-                <option key={f} value={f}>
-                  {t(`boardActivity.filter.${f}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="mt-2 flex items-center gap-2 text-sm">
+            <label htmlFor={filterId}>{t("boardActivity.show")}</label>
+            <SelectField
+              id={filterId}
+              size="sm"
+              className="w-48"
+              value={filter}
+              onValueChange={(v) => setFilter(v as (typeof FILTERS)[number])}
+              options={FILTERS.map((f) => ({ value: f, label: t(`boardActivity.filter.${f}`) }))}
+              data-testid="activity-filter"
+            />
+          </div>
         </SheetHeader>
         <div className="p-4">
           {feed.isPending && (

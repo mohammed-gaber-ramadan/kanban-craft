@@ -7,15 +7,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, ROOT } from "./env";
-import {
-  apiCall,
-  card,
-  clearToasts,
-  lane,
-  openWorkspace,
-  screenshot,
-  signIn,
-} from "./helpers";
+import { apiCall, card, choose, clearToasts, lane, openWorkspace, screenshot, signIn } from "./helpers";
 
 const MATE = {
   name: "Pat Planner",
@@ -178,7 +170,7 @@ test("productivity and insights end to end", async ({ page, browser }) => {
   await mate.reload();
   await expect(lane(mate, "Todo").getByTestId("card")).toHaveCount(4);
   const prioritySaved = ok(page, "/priority", "PUT");
-  await page.getByTestId("card-priority-select").selectOption("4");
+  await choose(page.getByTestId("card-priority-select"), "4");
   await prioritySaved;
   await page.keyboard.press("Escape");
   await expect(
@@ -238,7 +230,7 @@ test("productivity and insights end to end", async ({ page, browser }) => {
 
   // --- View sorting: display only, dragging paused, saved order unchanged.
   await page.getByTestId("open-filters").click();
-  await page.getByTestId("filter-sort").selectOption("title");
+  await choose(page.getByTestId("filter-sort"), "title");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("sorted-note")).toBeVisible();
   await expect
@@ -271,12 +263,10 @@ test("productivity and insights end to end", async ({ page, browser }) => {
     page.locator(`[data-testid="table-row"][data-card-title="${title}"]`);
   await expect(row("Write docs")).toBeVisible();
   let saved = ok(page, "/priority", "PUT");
-  await row("Write docs").getByTestId("table-priority").selectOption("3");
+  await choose(row("Write docs").getByTestId("table-priority"), "3");
   await saved;
   saved = ok(page, "/move");
-  await row("Write docs")
-    .getByTestId("table-list")
-    .selectOption({ label: "Doing" });
+  await choose(row("Write docs").getByTestId("table-list"), { label: "Doing" });
   await saved;
   saved = ok(page, "/cards/bulk");
   await row("Order laptops").getByTestId("table-complete").check();
@@ -340,7 +330,7 @@ test("productivity and insights end to end", async ({ page, browser }) => {
   await expect(
     feed.locator('[data-kind="list_created"]').first(),
   ).toBeVisible();
-  await feed.getByTestId("activity-filter").selectOption("members");
+  await choose(feed.getByTestId("activity-filter"), "members");
   await expect(feed.getByTestId("feed-entry")).toHaveCount(1);
   await expect(feed.locator('[data-kind="member_assigned"]')).toBeVisible();
   await page.keyboard.press("Escape");
@@ -351,7 +341,7 @@ test("productivity and insights end to end", async ({ page, browser }) => {
   await card(page, "Fix login bug").click();
   await expect(page.getByTestId("bulk-count")).toHaveText("2 cards selected");
   saved = ok(page, "/cards/bulk");
-  await page.getByTestId("bulk-priority").selectOption("1");
+  await choose(page.getByTestId("bulk-priority"), "1");
   await saved;
   await expect(
     card(page, "Plan retro").getByTestId("tile-priority"),
@@ -359,7 +349,7 @@ test("productivity and insights end to end", async ({ page, browser }) => {
   await clearToasts(page);
   await screenshot(page, "desktop-bulk.png");
   // Undo the last change from its notification.
-  await page.getByTestId("bulk-priority").selectOption("2");
+  await choose(page.getByTestId("bulk-priority"), "2");
   await expect(
     card(page, "Plan retro").getByTestId("tile-priority"),
   ).toHaveAttribute("data-priority", "2");

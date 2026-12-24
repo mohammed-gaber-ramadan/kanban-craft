@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
+import { SelectField } from "@/components/ui/select";
 import { api, type BoardDetail, type Card } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
 import { dueState, shortDate } from "@/lib/dates";
@@ -28,6 +29,7 @@ import { initials, selectClass } from "./shared";
 import { v3 } from "@/lib/api-v3";
 import { duration } from "@/features/v3/text";
 import { FieldCell } from "@/features/v3/FieldCell";
+import { inFieldOrder } from "@/features/v3/fieldFormat";
 
 interface Props {
   workspaceId: string;
@@ -81,6 +83,18 @@ export default function TableView({
   const lists = useMemo(
     () => [...board.lists].sort((a, b) => (a.position < b.position ? -1 : 1)),
     [board.lists],
+  );
+  const listOptions = useMemo(
+    () => lists.map((l) => ({ value: l.id, label: l.title })),
+    [lists],
+  );
+  const priorityOptions = useMemo(
+    () =>
+      PRIORITY_LEVELS.map((x) => ({
+        value: String(x),
+        label: t(`priority.${PRIORITY_KEY[x]}`),
+      })),
+    [t],
   );
   const listIndex = useMemo(
     () => new Map(lists.map((l, i) => [l.id, i])),
@@ -188,7 +202,7 @@ export default function TableView({
         : "ascending"
       : undefined;
   };
-  const fields = useMemo(() => [...(board.fields ?? [])].sort((a, b) => (a.position < b.position ? -1 : 1)), [board.fields]);
+  const fields = useMemo(() => inFieldOrder(board.fields), [board.fields]);
   const timeOn = !!board.extensions?.["time-tracking"];
   const votesOn = !!board.extensions?.["voting"];
   const columns: Column[] = [
@@ -328,13 +342,14 @@ export default function TableView({
                     </button>
                   </th>
                   <td className="px-3 py-2">
-                    <select
-                      className={selectClass}
+                    <SelectField
+                      size="sm"
+                      className="w-40"
                       value={c.list_id}
-                      disabled={disabled}
+                      disabled={!canEdit}
+                      readOnly={busy === c.id}
                       aria-label={t("table.listFor", { card: c.title })}
-                      onChange={(e) => {
-                        const to = e.target.value;
+                      onValueChange={(to) =>
                         void edit(
                           c,
                           () =>
@@ -345,16 +360,11 @@ export default function TableView({
                           t("table.moved", {
                             list: lists.find((l) => l.id === to)?.title ?? "",
                           }),
-                        );
-                      }}
+                        )
+                      }
+                      options={listOptions}
                       data-testid="table-list"
-                    >
-                      {lists.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.title}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </td>
                   <td className="px-3 py-2">
                     <span className="flex flex-wrap gap-1">
@@ -404,37 +414,24 @@ export default function TableView({
                   <td className="px-3 py-2">
                     <span className="inline-flex items-center gap-1.5">
                       <PriorityIcon priority={p} />
-                      <select
-                        className={selectClass}
-                        value={p}
-                        disabled={disabled}
+                      <SelectField
+                        size="sm"
+                        className="w-36"
+                        value={String(p)}
+                        disabled={!canEdit}
+                        readOnly={busy === c.id}
                         aria-label={t("table.priorityFor", { card: c.title })}
-                        onChange={(e) => {
-                          const value = Number(e.target.value);
+                        onValueChange={(v) => {
+                          const value = Number(v);
                           void edit(
                             c,
-                            () =>
-                              pro.setPriority(
-                                workspaceId,
-                                board.id,
-                                c.id,
-                                value,
-                              ),
-                            t("table.prioritySet", {
-                              priority: t(
-                                `priority.${PRIORITY_KEY[priorityOf(value)]}`,
-                              ),
-                            }),
+                            () => pro.setPriority(workspaceId, board.id, c.id, value),
+                            t("table.prioritySet", { priority: t(`priority.${PRIORITY_KEY[priorityOf(value)]}`) }),
                           );
                         }}
+                        options={priorityOptions}
                         data-testid="table-priority"
-                      >
-                        {PRIORITY_LEVELS.map((x) => (
-                          <option key={x} value={x}>
-                            {t(`priority.${PRIORITY_KEY[x]}`)}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
@@ -542,7 +539,8 @@ export default function TableView({
                       <FieldCell
                         field={f}
                         value={c.fields?.[f.id]}
-                        editable={canEdit && busy !== c.id}
+                        editable={canEdit}
+                        saving={busy === c.id}
                         cardTitle={c.title}
                         onSave={(v) =>
                           edit(c, () => v3.setFieldValue(workspaceId, board.id, c.id, f.id, v), t("v3.table.fieldSaved", { defaultValue: "{{field}} saved.", field: f.name }))

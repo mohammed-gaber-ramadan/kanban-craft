@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { BanIcon, RepeatIcon, ThumbsUpIcon, TimerIcon } from "lucide-react";
 import type { BoardDetail, Card, List } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { fieldText, optionColors, optionOf } from "./fieldFormat";
+import { fieldText, inFieldOrder, optionColors, optionOf } from "./fieldFormat";
 import "@/lib/i18n-extra";
 import { duration, type TT } from "./text";
 
@@ -16,7 +16,7 @@ export interface BoardExtras {
 
 export function makeExtras(board: BoardDetail, t: (key: string, opts?: Record<string, unknown>) => string): BoardExtras {
   const tt: TT = (key, text, opts) => t(`v3.${key}`, { defaultValue: text, ...opts });
-  const shown = (board.fields ?? []).filter((f) => f.show_on_card);
+  const shown = inFieldOrder(board.fields).filter((f) => f.show_on_card);
   const ext = board.extensions ?? {};
   const time = ext["time-tracking"];
   const voting = ext["voting"];
