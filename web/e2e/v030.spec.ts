@@ -349,8 +349,9 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   await appearance.getByRole("textbox", { name: "Brand colour as hex" }).fill("#0b5fff");
   await choose(appearance.getByTestId("brand-nav"), "brand");
   await appearance.getByTestId("brand-icon").fill("ST");
+  const applyAppearance = appearance.getByTestId("brand-save");
   saved = ok(page, "/theme", "PUT");
-  await appearance.getByTestId("brand-save").click();
+  await applyAppearance.click();
   await saved;
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -359,7 +360,11 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   saved = ok(page, "/logo", "PUT");
   await appearance.getByTestId("brand-logo-file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
   await saved;
+  await expect(appearance.getByRole("button", { name: "Replace logo", exact: true })).toBeVisible();
+  await expect(applyAppearance).toBeEnabled();
   expect(await axe(page, "v3-workspace-appearance")).toEqual([]);
+  await applyAppearance.hover();
+  expect(await axe(page, "v3-workspace-appearance-hover")).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-ws-nav=brand]")).toBeVisible();
   await expect(page.locator(".app-sidebar img").first()).toBeVisible();

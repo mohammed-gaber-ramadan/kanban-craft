@@ -158,7 +158,12 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={busy} onClick={() => void save(theme)} data-testid="brand-save">
+        <Button
+          className="transition-transform hover:bg-primary hover:underline"
+          disabled={busy}
+          onClick={() => void save(theme)}
+          data-testid="brand-save"
+        >
           {tt("brand.apply", "Apply appearance")}
         </Button>
         <Button
