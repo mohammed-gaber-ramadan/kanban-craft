@@ -1,7 +1,9 @@
+import "@/lib/i18n-extra";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { LogOutIcon } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { LogOutIcon, PaletteIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,11 +24,14 @@ import { useTheme, type ThemePreference } from "@/lib/theme";
 import { setLanguage, type AppLanguage } from "@/lib/i18n";
 import { AccountTriggerContent } from "./AccountButton";
 
+const ThemeDialog = lazy(() => import("@/features/v3/ThemeDialog"));
+
 /** The full account menu, loaded on first use (see AccountButton.tsx). */
 export default function AccountMenuContent({ user, defaultOpen = false }: { user: User; defaultOpen?: boolean }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const { preference, setPreference } = useTheme();
+  const [themeOpen, setThemeOpen] = useState(false);
   const instance = useInstance();
   const language: AppLanguage = i18n.language === "en-XA" ? "pseudo" : "en";
 
@@ -50,6 +55,12 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
   }
 
   return (
+    <>
+    {themeOpen && (
+      <Suspense fallback={null}>
+        <ThemeDialog onClose={() => setThemeOpen(false)} />
+      </Suspense>
+    )}
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger render={<Button variant="ghost" className="h-10 gap-2 px-1.5" />}>
         <AccountTriggerContent user={user} />
@@ -73,6 +84,10 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
             <DropdownMenuRadioItem value="light">{t("shell.themeLight")}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="dark">{t("shell.themeDark")}</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <DropdownMenuItem onClick={() => setThemeOpen(true)} data-testid="open-appearance">
+            <PaletteIcon aria-hidden="true" />
+            {t("v3.theme.more", { defaultValue: "Themes…" })}
+          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -108,5 +123,6 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }

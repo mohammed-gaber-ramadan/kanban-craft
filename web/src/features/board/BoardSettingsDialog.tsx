@@ -1,3 +1,4 @@
+import "@/lib/i18n-extra";
 // Board settings (FR-BRD-01/03): title, description, background, archive.
 //
 // A side panel with a clear backdrop, so the board itself shows the background

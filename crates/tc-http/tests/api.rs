@@ -223,7 +223,7 @@ async fn first_admin_registration_and_registration_policy() {
     let (_, _, b) = h.call(Method::GET, "/api/instance", None, None).await;
     assert_eq!(
         b,
-        json!({"initialized": false, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION")})
+        json!({"initialized": false, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null})
     );
 
     let (s, hdrs, b) = h
@@ -261,7 +261,7 @@ async fn first_admin_registration_and_registration_policy() {
     let (_, _, b) = h.call(Method::GET, "/api/instance", None, None).await;
     assert_eq!(
         b,
-        json!({"initialized": true, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION")})
+        json!({"initialized": true, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null})
     );
     let (s, _, b) = h.register("second@example.com").await;
     assert_eq!(

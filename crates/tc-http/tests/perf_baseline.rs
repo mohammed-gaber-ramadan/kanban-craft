@@ -166,6 +166,56 @@ async fn api_latency_baseline() {
         assert_eq!(s, StatusCode::OK);
     }
 
+    // Global search (titles and descriptions) and "My work", Phase 1E.
+    let queries = [
+        "card",
+        "realistic",
+        "card 3-1",
+        "moderately long",
+        "nothing-matches",
+    ];
+    let mut search = Vec::new();
+    for i in 0..200 {
+        let q = queries[i % queries.len()].replace(' ', "%20");
+        let start = Instant::now();
+        let (s, _, _, _) = call(
+            Method::GET,
+            format!("/api/search?q={q}"),
+            None,
+            Some(cookie.clone()),
+        )
+        .await;
+        search.push(start.elapsed());
+        assert_eq!(s, StatusCode::OK);
+    }
+    let mut board_filter = Vec::new();
+    for i in 0..200 {
+        let q = queries[i % queries.len()].replace(' ', "%20");
+        let start = Instant::now();
+        let (s, _, _, _) = call(
+            Method::GET,
+            format!("/api/workspaces/{ws}/boards/{board}/search?q={q}"),
+            None,
+            Some(cookie.clone()),
+        )
+        .await;
+        board_filter.push(start.elapsed());
+        assert_eq!(s, StatusCode::OK);
+    }
+    let mut dashboard = Vec::new();
+    for _ in 0..100 {
+        let start = Instant::now();
+        let (s, _, _, _) = call(
+            Method::GET,
+            "/api/dashboard".into(),
+            None,
+            Some(cookie.clone()),
+        )
+        .await;
+        dashboard.push(start.elapsed());
+        assert_eq!(s, StatusCode::OK);
+    }
+
     let result = json!({
         "dataset": "Medium: 10 lists x 50 cards = 500 cards",
         "method": "in-process Axum router + local PostgreSQL 16 (no network); release build",
@@ -173,6 +223,9 @@ async fn api_latency_baseline() {
         "board_payload_bytes": payload,
         "card_move": summary(moves),
         "card_create": summary(create_card),
+        "search": summary(search),
+        "board_keyword_filter": summary(board_filter),
+        "dashboard": summary(dashboard),
     });
     println!("{}", serde_json::to_string_pretty(&result).unwrap());
     let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

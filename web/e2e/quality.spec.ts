@@ -4,7 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, ROOT } from "./env";
-import { lane, screenshot, signIn } from "./helpers";
+import { lane, screenshot, signIn, openWorkspace } from "./helpers";
 
 const axeLog: Record<string, unknown> = {};
 
@@ -23,6 +23,7 @@ async function axe(page: Page, name: string) {
 }
 
 async function openBoard(page: Page) {
+  await openWorkspace(page, "Studio");
   await page.getByRole("link", { name: /Launch/ }).first().click();
   await expect(page.getByRole("heading", { name: "Launch", level: 1 })).toBeVisible();
   await expect(page.getByTestId("lane").first()).toBeVisible();
@@ -36,6 +37,7 @@ test("accessibility: sign-in page has no WCAG A/AA violations", async ({ page })
 
 test("accessibility and themes on workspace and board pages", async ({ page }) => {
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
   expect(await axe(page, "workspace-light")).toEqual([]);
   await screenshot(page, "desktop-workspace-light.png");

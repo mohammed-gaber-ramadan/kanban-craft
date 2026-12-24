@@ -462,7 +462,7 @@ function LinkDialog({ link, onClose }: { link: string; onClose: () => void }) {
 
 const STATUS_STYLE: Record<Invitation["status"], string> = {
   pending: "bg-primary/12 text-primary",
-  accepted: "bg-moss/15 text-moss",
+  accepted: "bg-moss/15 text-emerald-900 dark:text-emerald-200",
   revoked: "bg-muted text-muted-foreground",
   expired: "bg-amber/15 text-amber",
 };

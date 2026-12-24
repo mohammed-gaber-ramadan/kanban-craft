@@ -1,3 +1,4 @@
+import "@/lib/i18n-extra";
 // Board-level archived items (FR-CRD-05, FR-LST-01): restore cards and lists.
 //
 // Two tabs with live counts. Each tab has its own loading, error and empty

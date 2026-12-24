@@ -84,6 +84,11 @@
   --lane-foreground: #1b2130;
   --moss: #2e8b6e;
   --amber: #b7740a;
+  --chart-1: #4453c7;
+  --chart-2: #2e8b6e;
+  --chart-3: #b7740a;
+  --chart-4: #c2410c;
+  --chart-5: #7c3aed;
   --rail: #efeee9;
   --board-dot: rgb(27 33 48 / 0.07);
 }
@@ -112,11 +117,300 @@
   --lane-foreground: #e7e9ee;
   --moss: #4cc29c;
   --amber: #e1a23a;
+  --chart-1: #7d8bf2;
+  --chart-2: #4cc29c;
+  --chart-3: #e1a23a;
+  --chart-4: #f28c63;
+  --chart-5: #b69cf5;
   --rail: #181b22;
   --board-dot: rgb(231 233 238 / 0.06);
   --shadow-tile: 0 1px 0 rgb(0 0 0 / 0.4);
 }
 
+/*
+ * Application themes (v0.3.0). "Kanban Classic" is the default above; the
+ * others replace the colour tokens only, in light and dark. Each pair keeps
+ * WCAG AA contrast for text on --primary and on --background (checked by the
+ * theme tests). Workspace branding sets --ws-accent separately and never
+ * touches these tokens.
+ */
+[data-theme="ocean"] {
+  --background: #f2f7f9;
+  --foreground: #0f2530;
+  --card: #ffffff;
+  --card-foreground: #0f2530;
+  --popover: #ffffff;
+  --popover-foreground: #0f2530;
+  --primary: #09627a;
+  --primary-foreground: #ffffff;
+  --secondary: #e3eef2;
+  --secondary-foreground: #0f2530;
+  --muted: #e3eef2;
+  --muted-foreground: #4b6470;
+  --accent: #d7ecf1;
+  --accent-foreground: #0f2530;
+  --border: #d3e2e8;
+  --input: #c2d6de;
+  --ring: #09627a;
+  --lane: #e3eef2;
+  --lane-foreground: #0f2530;
+  --rail: #e9f2f5;
+  --chart-1: #09627a;
+  --chart-2: #14a39a;
+  --chart-3: #3b82c4;
+  --chart-4: #e0683c;
+  --chart-5: #6fb3c9;
+}
+.dark[data-theme="ocean"],
+[data-theme="ocean"] .dark,
+.dark [data-theme="ocean"] {
+  --background: #0d1a20;
+  --foreground: #e3f0f4;
+  --card: #18303a;
+  --card-foreground: #e3f0f4;
+  --popover: #18303a;
+  --popover-foreground: #e3f0f4;
+  --primary: #4fc3dc;
+  --primary-foreground: #06232b;
+  --secondary: #142731;
+  --secondary-foreground: #e3f0f4;
+  --muted: #142731;
+  --muted-foreground: #95b2bd;
+  --accent: #173a46;
+  --accent-foreground: #e3f0f4;
+  --border: #23404b;
+  --input: #2d4f5c;
+  --ring: #4fc3dc;
+  --lane: #10222a;
+  --lane-foreground: #e3f0f4;
+  --rail: #0f1f26;
+  --chart-1: #4fc3dc;
+  --chart-2: #3fd1c1;
+  --chart-3: #7fb6f0;
+  --chart-4: #f28c63;
+  --chart-5: #9fd8e8;
+}
+
+[data-theme="forest"] {
+  --background: #f4f6f0;
+  --foreground: #1c2617;
+  --card: #ffffff;
+  --card-foreground: #1c2617;
+  --popover: #ffffff;
+  --popover-foreground: #1c2617;
+  --primary: #2f6b3a;
+  --primary-foreground: #ffffff;
+  --secondary: #e6ebdf;
+  --secondary-foreground: #1c2617;
+  --muted: #e6ebdf;
+  --muted-foreground: #556150;
+  --accent: #dfe9d6;
+  --accent-foreground: #1c2617;
+  --border: #d8dfcf;
+  --input: #c9d2be;
+  --ring: #2f6b3a;
+  --lane: #e6ebdf;
+  --lane-foreground: #1c2617;
+  --rail: #edf0e8;
+  --chart-1: #2f6b3a;
+  --chart-2: #8a9a2b;
+  --chart-3: #b7740a;
+  --chart-4: #a84d2f;
+  --chart-5: #5d9c6a;
+}
+.dark[data-theme="forest"],
+[data-theme="forest"] .dark,
+.dark [data-theme="forest"] {
+  --background: #121811;
+  --foreground: #e6ede1;
+  --card: #222d1f;
+  --card-foreground: #e6ede1;
+  --popover: #222d1f;
+  --popover-foreground: #e6ede1;
+  --primary: #7cc78a;
+  --primary-foreground: #0e2312;
+  --secondary: #1c2519;
+  --secondary-foreground: #e6ede1;
+  --muted: #1c2519;
+  --muted-foreground: #a2b19a;
+  --accent: #263822;
+  --accent-foreground: #e6ede1;
+  --border: #2d3a29;
+  --input: #3a4935;
+  --ring: #7cc78a;
+  --lane: #171f15;
+  --lane-foreground: #e6ede1;
+  --rail: #151c13;
+  --chart-1: #7cc78a;
+  --chart-2: #c6d36a;
+  --chart-3: #e1a23a;
+  --chart-4: #e07a5a;
+  --chart-5: #a5dbb0;
+}
+
+[data-theme="slate"] {
+  --background: #f5f6f8;
+  --foreground: #161b26;
+  --card: #ffffff;
+  --card-foreground: #161b26;
+  --popover: #ffffff;
+  --popover-foreground: #161b26;
+  --primary: #334155;
+  --primary-foreground: #ffffff;
+  --secondary: #e8ebf0;
+  --secondary-foreground: #161b26;
+  --muted: #e8ebf0;
+  --muted-foreground: #586274;
+  --accent: #e2e7ee;
+  --accent-foreground: #161b26;
+  --border: #dadfe6;
+  --input: #c9d0da;
+  --ring: #334155;
+  --lane: #e8ebf0;
+  --lane-foreground: #161b26;
+  --rail: #eef0f3;
+  --radius: 0.375rem;
+  --chart-1: #334155;
+  --chart-2: #0f766e;
+  --chart-3: #a16207;
+  --chart-4: #b91c1c;
+  --chart-5: #64748b;
+}
+.dark[data-theme="slate"],
+[data-theme="slate"] .dark,
+.dark [data-theme="slate"] {
+  --background: #101318;
+  --foreground: #e5e8ee;
+  --card: #1f242d;
+  --card-foreground: #e5e8ee;
+  --popover: #1f242d;
+  --popover-foreground: #e5e8ee;
+  --primary: #a8b4c8;
+  --primary-foreground: #111620;
+  --secondary: #1b2028;
+  --secondary-foreground: #e5e8ee;
+  --muted: #1b2028;
+  --muted-foreground: #9aa3b2;
+  --accent: #252c37;
+  --accent-foreground: #e5e8ee;
+  --border: #2a313c;
+  --input: #38404d;
+  --ring: #a8b4c8;
+  --lane: #161a20;
+  --lane-foreground: #e5e8ee;
+  --rail: #14171c;
+  --chart-1: #a8b4c8;
+  --chart-2: #4fc1b4;
+  --chart-3: #e1a23a;
+  --chart-4: #ef6b64;
+  --chart-5: #7d8ba1;
+}
+
+[data-theme="aurora"] {
+  --background: #f7f5fb;
+  --foreground: #1d1730;
+  --card: #ffffff;
+  --card-foreground: #1d1730;
+  --popover: #ffffff;
+  --popover-foreground: #1d1730;
+  --primary: #6d3fd1;
+  --primary-foreground: #ffffff;
+  --secondary: #ede8f6;
+  --secondary-foreground: #1d1730;
+  --muted: #ede8f6;
+  --muted-foreground: #615878;
+  --accent: #e9e0fb;
+  --accent-foreground: #1d1730;
+  --border: #e1daee;
+  --input: #d2c8e4;
+  --ring: #6d3fd1;
+  --lane: #ede8f6;
+  --lane-foreground: #1d1730;
+  --rail: #f1edf8;
+  --radius: 0.625rem;
+  --chart-1: #6d3fd1;
+  --chart-2: #d6408f;
+  --chart-3: #2b8fb3;
+  --chart-4: #e0683c;
+  --chart-5: #a98ae8;
+}
+.dark[data-theme="aurora"],
+[data-theme="aurora"] .dark,
+.dark [data-theme="aurora"] {
+  --background: #130f1e;
+  --foreground: #ebe6f7;
+  --card: #251e38;
+  --card-foreground: #ebe6f7;
+  --popover: #251e38;
+  --popover-foreground: #ebe6f7;
+  --primary: #b79cff;
+  --primary-foreground: #1b1033;
+  --secondary: #1d1729;
+  --secondary-foreground: #ebe6f7;
+  --muted: #1d1729;
+  --muted-foreground: #a99fc2;
+  --accent: #2c2342;
+  --accent-foreground: #ebe6f7;
+  --border: #31284a;
+  --input: #40355d;
+  --ring: #b79cff;
+  --lane: #18132a;
+  --lane-foreground: #ebe6f7;
+  --rail: #161225;
+  --chart-1: #b79cff;
+  --chart-2: #f07fbd;
+  --chart-3: #6cc6e6;
+  --chart-4: #f28c63;
+  --chart-5: #d2c2ff;
+}
+
+/*
+ * Workspace branding: --ws-brand/--ws-brand-on/--ws-accent/--ws-accent-on are
+ * set on the app shell for the open workspace. Only the navigation, the header
+ * and accent marks use them; text colours come from the server's contrast check.
+ */
+[data-ws-nav="tinted"] .app-sidebar {
+  background: color-mix(in oklab, var(--ws-brand) 12%, var(--rail));
+}
+/* Brand-coloured areas use only the brand colour and its readable text colour
+   (black or white, chosen by the server for at least 4.5:1). */
+[data-ws-nav="brand"] .app-sidebar {
+  background: var(--ws-brand);
+  --foreground: var(--ws-brand-on);
+  --muted-foreground: var(--ws-brand-on);
+  --muted: transparent;
+  --primary: var(--ws-brand-on);
+  --card: var(--ws-brand-on);
+  color: var(--ws-brand-on);
+}
+[data-ws-nav="brand"] .app-sidebar .app-nav-item {
+  color: var(--ws-brand-on);
+}
+[data-ws-nav="brand"] .app-sidebar .app-nav-item:hover {
+  outline: 1px solid var(--ws-brand-on);
+}
+[data-ws-nav="brand"] .app-sidebar .app-nav-item[aria-current="page"] {
+  background: var(--ws-brand-on);
+  color: var(--ws-brand);
+}
+[data-ws-nav="brand"] .app-sidebar .app-nav-item[aria-current="page"] .app-ws-mark {
+  outline: 1px solid var(--ws-brand);
+}
+[data-ws-header="brand"] .app-header {
+  --background: var(--ws-brand);
+  --foreground: var(--ws-brand-on);
+  --muted-foreground: var(--ws-brand-on);
+  --muted: transparent;
+  --border: var(--ws-brand-on);
+  --accent: transparent;
+  --accent-foreground: var(--ws-brand-on);
+  background: var(--ws-brand);
+  color: var(--ws-brand-on);
+}
+[data-ws-brand] .app-ws-mark {
+  background: var(--ws-accent, var(--ws-brand));
+  color: var(--ws-accent-on, var(--ws-brand-on));
+}
 @layer base {
   * {
     @apply border-border outline-ring/50;

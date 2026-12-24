@@ -142,7 +142,8 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request, next: N
             let parts: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
             let (kind, card) = match parts.first().copied() {
                 None | Some("archive") | Some("restore") => ("board", None),
-                Some("favorite") => return res,
+                // Personal settings: nothing changes for anyone else.
+                Some("favorite") | Some("filters") => return res,
                 Some("members") => ("access", None),
                 Some("labels") => ("labels", None),
                 // A new card: POST lists/{list}/cards.

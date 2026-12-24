@@ -37,6 +37,8 @@ export function useBoardSync(workspaceId: string, boardId: string, openCardId: s
       timer = undefined;
       void qc.invalidateQueries({ queryKey: keys.board(workspaceId, boardId) });
       void qc.invalidateQueries({ queryKey: keys.archived(workspaceId, boardId) });
+      void qc.invalidateQueries({ queryKey: ["boardSearch", workspaceId, boardId] });
+      void qc.invalidateQueries({ queryKey: ["boardActivity", workspaceId, boardId] });
       const open = openCard.current;
       if (open && (all || cards.has(open) || cards.has("*"))) {
         void qc.invalidateQueries({ queryKey: keys.card(workspaceId, boardId, open) });

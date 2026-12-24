@@ -53,7 +53,22 @@ pub async fn security_headers(State(state): State<AppState>, req: Request, next:
     let h = res.headers_mut();
     // Responses with their own, stricter policy (downloaded attachments) keep it.
     if !h.contains_key("content-security-policy") {
-        h.insert("content-security-policy", HeaderValue::from_static(CSP));
+        // An administrator-chosen map image provider (TC_MAP_TILES) is the only
+        // outside origin pictures may come from; nothing else is ever loaded.
+        match state.settings.map_tiles.as_deref().and_then(tile_origin) {
+            Some(origin) => {
+                let csp = CSP.replace(
+                    "img-src 'self' data: blob:",
+                    &format!("img-src 'self' data: blob: {origin}"),
+                );
+                if let Ok(v) = HeaderValue::from_str(&csp) {
+                    h.insert("content-security-policy", v);
+                }
+            }
+            None => {
+                h.insert("content-security-policy", HeaderValue::from_static(CSP));
+            }
+        }
     }
     h.insert(
         "x-content-type-options",
@@ -97,4 +112,33 @@ pub fn client_ip_from_parts(parts: &http::request::Parts) -> String {
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ci| ci.0.ip().to_string())
         .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// `https://host[:port]` of a tile URL template (https only, no wildcards).
+pub(crate) fn tile_origin(template: &str) -> Option<String> {
+    let rest = template.strip_prefix("https://")?;
+    let host = rest.split('/').next()?;
+    if host.is_empty()
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b':')
+    {
+        return None;
+    }
+    Some(format!("https://{host}"))
+}
+
+#[cfg(test)]
+mod tile_tests {
+    use super::tile_origin;
+
+    #[test]
+    fn only_https_hosts_are_allowed() {
+        assert_eq!(
+            tile_origin("https://tile.openstreetmap.org/{z}/{x}/{y}.png").as_deref(),
+            Some("https://tile.openstreetmap.org")
+        );
+        assert_eq!(tile_origin("http://tiles.example/{z}"), None);
+        assert_eq!(tile_origin("https://evil.example;script-src *"), None);
+    }
 }

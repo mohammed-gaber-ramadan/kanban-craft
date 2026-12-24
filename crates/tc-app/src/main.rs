@@ -87,6 +87,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
 
     let state = AppState::new(db, config.http_settings());
     let hub = state.hub.clone();
+    // The automation scheduler (scheduled, due-date and rule runs).
+    if state.settings.automation.worker {
+        tc_http::automation::spawn_worker(state.clone());
+    }
     let app = router(state);
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await

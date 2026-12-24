@@ -163,10 +163,12 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | 1C | I3 Members, permissions, isolation + quality launchers | Accepted |
 | **1D — Alpha** | **I4 Real-time, I5 Card details, I6 Comments/activity/notifications, I7 Attachments, list actions** | Accepted with remediation |
 | **v0.1.0 Alpha** | Remediation (assignments released when leaving a private board or losing admin rights; two-session drag and reconnection verified) and the first Windows package | Approved |
-| **v0.1.0 Alpha — public preparation** | Rename to Kanban Craft, public README with screenshots of sample data, rebuilt package | Awaiting final review (not published) |
-| next | I8 Search, filters, summaries | Not started |
-| next | I9 Account security and privacy | Not started |
-| next | I10 MVP hardening and release candidate | Not started |
+| **v0.1.0 Alpha — public preparation** | Rename to Kanban Craft, public README with screenshots of sample data, rebuilt package | Published by the PO |
+| **1E — v0.2.0 Alpha** | **I8 Search, filters, summaries** expanded: global search, command palette, filters with saved filters, sorting, priorities, table and calendar views, My work, home page, board insights, board activity feed, bulk changes | Delivered; not published separately (folded into v0.3.0) |
+| **Expanded v0.3.0 Alpha** | Phase 1E plus custom fields, templates, timeline/dashboard/map views, automation, Kanban Craft Extensions, workspace theming and five app themes | Published as [v0.3.0 Alpha](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.3.0-alpha) |
+| paused | MCP server milestone (previously agreed next step) | **Paused by the PO** for v0.3.0; retained, not started |
+| paused | I9 Account security and privacy | Retained, not started |
+| paused | I10 MVP hardening and release candidate | Retained, not started |
 
 Alpha acceptance (replaces AC4–AC7 for this milestone):
 
@@ -191,3 +193,48 @@ Deferred from I4–I7 to later iterations: conflict warnings for the small card 
 items are last-write-wins; titles and descriptions already warn, AC4.3), board-level activity feed and pagination (AC6.2 part), emailed notifications and a
 background job runner (reminders are created on demand), `BlobStore` trait and the S3 driver, light presence.
 **Automation remains out of scope.**
+
+### Phase 1E — Productivity and Insights (v0.2.0 Alpha)
+
+Replaces AC8.1–AC8.3 for this milestone (ADR-0022):
+
+- **AC-E1 Search** Global search and Ctrl/Cmd+K find boards and cards by title and description with highlights;
+  people never see boards they cannot open (API tests for private boards, other workspaces and removed members).
+  Measured: p50 4.9 ms / p95 7.2 ms on the Medium dataset (target AC8.2: median ≤ 100 ms).
+- **AC-E2 Filters and sorting** Combinable filters in the URL with chips, counts, empty state and *Clear all*;
+  saved personal filters with a preferred one per board; view-only sorting that never rewrites positions.
+- **AC-E3 Views** Table and calendar views of the same filtered cards, lazily loaded, with quick edits and
+  drag-to-reschedule; priorities everywhere, existing cards *No priority*.
+- **AC-E4 Personal pages** Home page and My work across workspaces with only permitted cards.
+- **AC-E5 Insights and activity** Insight numbers match the board (tests); board feed with filters and paging; no
+  invented history.
+- **AC-E6 Bulk changes** All or nothing, permission-checked for every card, Undo.
+- **AC-E7 Non-functional** 15/15 quality gates; initial board JavaScript ≤ 170 KB gzip; no axe violations on new
+  screens; new tables in the isolation tests; upgrade from v0.1.0 keeps all data.
+
+### Expanded v0.3.0 Alpha
+
+The PO paused the agreed roadmap (including the MCP server milestone) and combined Phase 1E with the features
+below into one milestone. Every previously approved future feature stays on the roadmap and is **not**
+implemented now: the MCP server, I9, I10, Arabic translation, PWA/offline, Docker images, public API tokens and
+webhooks, import, email notifications, S3 storage, optional AI assistance, organisations and SSO. Decisions:
+ADR-0023 (fields, templates, views), ADR-0024 (automation and jobs), ADR-0025 (extensions), ADR-0026 (themes and
+branding).
+
+- **AC-V1 Custom fields** Seven types with create/edit/reorder/remove, defaults and card-front visibility; values
+  in details, table, filters, sorting, search, templates and automation; removal needs confirmation; existing cards
+  keep their data.
+- **AC-V2 Templates** Card and board templates, gallery by category, personal or workspace-shared, edit/duplicate/
+  delete, optional copying of assignments/dates/attachments limited by permissions; ten original starters;
+  private templates never visible to others (tests).
+- **AC-V3 Views** Board, Table, Calendar, Timeline, Dashboard and Map on the same filtered cards, all live; map
+  sends no card data to outside services.
+- **AC-V4 Automation** Rules, scheduled, due-date, card and board buttons, suggestions, reports and activity;
+  visual builder; durable jobs with time zones, missed runs, retries, duplicate prevention, loop detection and
+  limits; current permissions and tenant isolation enforced at execution (tests); no scripts or shell commands.
+- **AC-V5 Extensions** Eight built-in versioned extensions with documented manifests, per-board switches and
+  settings, workspace blocking; core features unaffected.
+- **AC-V6 Themes** Five app themes × light/dark/system, workspace branding of accent tokens only, contrast
+  checked (axe on every theme).
+- **AC-V7 Non-functional** 15/15 quality gates; initial board JavaScript ≤ 170 KB gzip; new tables in the
+  isolation tests; fresh install, upgrade from published v0.1.0 and from the local v0.2.0 schema keep all data.

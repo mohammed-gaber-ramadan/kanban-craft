@@ -39,13 +39,16 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, type Attachment, type BoardDetail, type CardData, type CardDates } from "@/lib/api";
+import { pro } from "@/lib/api-productivity";
 import { dueState } from "@/lib/dates";
 import { Markdown } from "@/lib/markdown";
 import { formatDateTime } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon, priorityOf } from "@/lib/priority";
 import { keys, useCard } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import type { BoardActions } from "@/features/board/useBoardActions";
+import CardMore from "@/features/v3/CardMore";
 import { CardActivity } from "./CardActivity";
 import { AttachmentPopover, ChecklistPopover, DatesPopover, LabelChip, LabelsPopover, MembersPopover, type PanelKind } from "./CardPopovers";
 import { AttachmentsSection, ChecklistSection, isImage } from "./CardSections";
@@ -64,8 +67,8 @@ interface Props {
 const MAX_UPLOAD_MB = 25;
 
 const DUE_STYLE = {
-  complete: "bg-moss/15 text-moss",
-  overdue: "bg-destructive/12 text-destructive",
+  complete: "bg-moss/15 text-emerald-900 dark:text-emerald-200",
+  overdue: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
   soon: "bg-amber/20",
   later: "bg-muted",
 } as const;
@@ -450,6 +453,33 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                 </div>
               )}
 
+              <section className="flex flex-wrap items-center gap-2" aria-labelledby="priority-h" data-testid="card-priority">
+                <h3 id="priority-h" className="text-xs font-medium text-muted-foreground">
+                  {t("priority.label")}
+                </h3>
+                <PriorityIcon priority={card.priority ?? 0} className="size-4" />
+                {editable ? (
+                  <select
+                    className="h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-labelledby="priority-h"
+                    value={priorityOf(card.priority)}
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      patch((d) => ({ ...d, card: { ...d.card, priority: value } }));
+                      void change(() => pro.setPriority(workspaceId, boardId, cardId, value), t("table.prioritySet", { priority: t(`priority.${PRIORITY_KEY[priorityOf(value)]}`) }));
+                    }}
+                    data-testid="card-priority-select"
+                  >
+                    {PRIORITY_LEVELS.map((p) => (
+                      <option key={p} value={p}>
+                        {t(`priority.${PRIORITY_KEY[p]}`)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-sm">{t(`priority.${PRIORITY_KEY[priorityOf(card.priority)]}`)}</span>
+                )}
+              </section>
               {(extras.assignees.length > 0 || extras.labels.length > 0 || extras.dates.due_at || extras.dates.start_at) && (
                 <div className="flex flex-wrap gap-x-6 gap-y-3">
                   {extras.assignees.length > 0 && (
@@ -600,6 +630,8 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                     void change(() => api.deleteAttachment(workspaceId, boardId, cardId, a.id), t("attachments.removed"));
                 }}
               />
+
+              <CardMore workspaceId={workspaceId} board={board} cardId={cardId} cardTitle={card.title} editable={editable} />
 
               {editable && (
                 <>

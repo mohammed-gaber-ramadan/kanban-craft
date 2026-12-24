@@ -166,10 +166,13 @@ test("registration policy and cross-workspace isolation in the browser", async (
   await probe.getByRole("button", { name: "Create workspace" }).click();
   await expect(probe.getByRole("heading", { name: "Member space", level: 1 })).toBeVisible();
 
-  // The member opens the administrator's board link: nothing is revealed.
+  // The member opens the administrator's board link: nothing is revealed, and
+  // they land on their own home dashboard.
   await probe.goto(boardUrl);
-  await expect(probe.getByRole("heading", { name: "Member space", level: 1 })).toBeVisible();
+  await expect(probe.getByTestId("dashboard")).toBeVisible();
+  await expect(probe.getByRole("heading", { name: /Hello/, level: 1 })).toBeVisible();
   await expect(probe.getByText("Launch")).toHaveCount(0);
+  await expect(probe.getByText("Studio")).toHaveCount(0);
   const [, , wsId, , boardId] = new URL(boardUrl).hash.split("/");
   const api = await probe.request.get(`/api/workspaces/${wsId}/boards/${boardId}`);
   expect(api.status()).toBe(404);

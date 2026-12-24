@@ -1,10 +1,12 @@
 import * as React from "react"
-import { Input as InputPrimitive } from "@base-ui/react/input"
 import { cn } from "@/lib/utils"
 
+// A plain styled <input>. (The Base UI Input primitive only adds Field form
+// integration, which Kanban Craft doesn't use; a native input keeps the first
+// board load smaller.)
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
-    <InputPrimitive
+    <input
       type={type}
       data-slot="input"
       className={cn(

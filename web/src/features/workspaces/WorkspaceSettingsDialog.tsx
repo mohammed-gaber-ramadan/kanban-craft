@@ -1,3 +1,4 @@
+import "@/lib/i18n-extra";
 // Workspace settings: name, description, archive / restore (owner).
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import { FormField } from "@/components/FormField";
 import { api, ApiError, type Workspace, type WorkspacePermissions } from "@/lib/api";
 import { keys } from "@/app/queries";
 import { errorMessage, fieldOf } from "@/app/errors";
+import WorkspaceAppearance from "@/features/v3/WorkspaceAppearance";
 
 interface Props {
   workspace: Workspace;
@@ -69,7 +71,7 @@ export default function WorkspaceSettingsDialog({ workspace, permissions, onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="workspace-settings">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" data-testid="workspace-settings">
         <DialogHeader>
           <DialogTitle>{t("workspace.settings")}</DialogTitle>
           <DialogDescription>{t("workspace.settingsIntro")}</DialogDescription>
@@ -100,6 +102,12 @@ export default function WorkspaceSettingsDialog({ workspace, permissions, onClos
               {t("workspace.save")}
             </Button>
           </form>
+        )}
+        {permissions.edit_workspace && !workspace.archived && (
+          <>
+            <Separator />
+            <WorkspaceAppearance workspace={workspace} />
+          </>
         )}
         {error && !error.field && (
           <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">

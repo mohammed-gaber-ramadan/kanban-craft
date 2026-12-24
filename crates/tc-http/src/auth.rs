@@ -39,7 +39,7 @@ impl FromRequestParts<AppState> for ClientInfo {
 /// failing quietly. 2 = Phase 1B update (32 board backgrounds); 3 = Phase 1C
 /// (members, invitations, private boards); 4 = Phase 1D (card essentials and
 /// real-time collaboration).
-pub const API_VERSION: u32 = 4;
+pub const API_VERSION: u32 = 6;
 
 pub async fn instance(State(state): State<AppState>) -> Result<Response, ApiError> {
     let s = state.db.instance_state().await?;
@@ -48,6 +48,7 @@ pub async fn instance(State(state): State<AppState>) -> Result<Response, ApiErro
         "open_registration": s.open_registration,
         "api_version": API_VERSION,
         "version": env!("CARGO_PKG_VERSION"),
+        "map_tiles": state.settings.map_tiles.as_deref().filter(|t| crate::security::tile_origin(t).is_some()),
     }))
     .into_response())
 }

@@ -58,6 +58,8 @@ pub struct BoardList {
     pub version: i32,
     pub pinned: bool,
     pub watching: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wip_limit: Option<i32>,
 }
 
 /// A card tile with its badges (labels, assignees, dates, counts).
@@ -97,6 +99,39 @@ pub struct BoardCard {
     pub attachments: i64,
     #[serde(skip_serializing_if = "is_false")]
     pub watching: bool,
+    /// 0 none, 1 low, 2 medium, 3 high, 4 urgent.
+    #[serde(skip_serializing_if = "is_zero16")]
+    pub priority: i16,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reminder_minutes: Option<i32>,
+    // v0.3.0: custom field values ({field id: value}), map location and the
+    // data of built-in extensions (left out when empty).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<sqlx::types::Json<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_lat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location_lng: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimate_minutes: Option<i32>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub spent_minutes: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub votes: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blockers: i64,
+    #[serde(skip_serializing_if = "is_false")]
+    pub repeats: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
+fn is_zero16(n: &i16) -> bool {
+    *n == 0
 }
 
 fn is_false(b: &bool) -> bool {
@@ -126,6 +161,20 @@ pub struct BoardDetail {
     pub labels: Vec<crate::collab::Label>,
     /// People who can see the board (avatars, assignment, mentions).
     pub people: Vec<crate::collab::Person>,
+    /// v0.3.0: the board's custom fields, its turned-on extensions (id →
+    /// settings) and its card and board buttons.
+    pub fields: Vec<crate::fields::CustomField>,
+    pub extensions: serde_json::Map<String, serde_json::Value>,
+    pub buttons: Vec<ButtonRef>,
+}
+
+/// A card or board button (automation) shown on the board.
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct ButtonRef {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: String,
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -440,7 +489,8 @@ impl WorkspaceTx {
         }
         let lists = sqlx::query_as::<_, BoardList>(
             "select l.id, l.title, l.position, l.version, l.pinned,
-                    exists (select 1 from list_watchers w where w.list_id = l.id and w.user_id = tc_current_user()) as watching
+                    exists (select 1 from list_watchers w where w.list_id = l.id and w.user_id = tc_current_user()) as watching,
+                    l.wip_limit
              from lists l
              where l.board_id = $1 and l.workspace_id = $2 and l.archived_at is null
              order by l.position",
@@ -454,7 +504,9 @@ impl WorkspaceTx {
         let cards = sqlx::query_as::<_, BoardCard>(
             "with bc as (
                 select c.id, c.list_id, c.title, c.position, c.version, c.start_at, c.due_at,
-                       c.due_complete, c.description <> '' as has_description
+                       c.due_complete, c.description <> '' as has_description, c.priority, c.updated_at, c.reminder_minutes,
+                       c.location_name, c.location_lat, c.location_lng, c.estimate_minutes, c.recurrence is not null as repeats,
+                       c.created_at
                 from cards c join lists l on l.id = c.list_id
                 where c.board_id = $1 and c.workspace_id = $2 and c.archived_at is null and l.archived_at is null
              ),
@@ -468,13 +520,22 @@ impl WorkspaceTx {
                      where m.deleted_at is null group by m.card_id),
              att as (select t.card_id, count(*) n from attachments t join bc on bc.id = t.card_id group by t.card_id),
              wat as (select w.card_id from card_watchers w join bc on bc.id = w.card_id
-                     where w.user_id = tc_current_user())
+                     where w.user_id = tc_current_user()),
+             fv as (select v.card_id, jsonb_object_agg(v.field_id, v.value) obj
+                    from card_field_values v join bc on bc.id = v.card_id group by v.card_id),
+             tim as (select t.card_id, sum(t.minutes) n from time_entries t join bc on bc.id = t.card_id group by t.card_id),
+             vot as (select v.card_id, count(*) n from card_votes v join bc on bc.id = v.card_id group by v.card_id),
+             blk as (select d.card_id, count(*) n from card_dependencies d join bc on bc.id = d.card_id
+                     join cards b on b.id = d.blocker_id where not b.due_complete and b.archived_at is null group by d.card_id)
              select bc.id, bc.list_id, bc.title, bc.position, bc.version,
                     coalesce(lab.ids, '{}') as labels, coalesce(asg.ids, '{}') as assignees,
                     bc.start_at, bc.due_at, bc.due_complete, bc.has_description,
                     coalesce(chk.total, 0) as checklist_total, coalesce(chk.done, 0) as checklist_done,
                     coalesce(com.n, 0) as comments, coalesce(att.n, 0) as attachments,
-                    wat.card_id is not null as watching
+                    wat.card_id is not null as watching, bc.priority, bc.updated_at, bc.reminder_minutes,
+                    fv.obj as fields, bc.location_name, bc.location_lat, bc.location_lng, bc.estimate_minutes,
+                    coalesce(tim.n, 0)::bigint as spent_minutes, coalesce(vot.n, 0) as votes, coalesce(blk.n, 0) as blockers,
+                    bc.repeats, bc.created_at
              from bc
              left join lab on lab.card_id = bc.id
              left join asg on asg.card_id = bc.id
@@ -482,6 +543,10 @@ impl WorkspaceTx {
              left join com on com.card_id = bc.id
              left join att on att.card_id = bc.id
              left join wat on wat.card_id = bc.id
+             left join fv on fv.card_id = bc.id
+             left join tim on tim.card_id = bc.id
+             left join vot on vot.card_id = bc.id
+             left join blk on blk.card_id = bc.id
              order by bc.list_id, bc.position",
         )
         .bind(board_id)
@@ -490,6 +555,19 @@ impl WorkspaceTx {
         .await?;
         let labels = self.board_labels(board_id).await?;
         let people = self.board_people(board_id).await?;
+        let fields = self.board_fields(board_id).await?;
+        let extensions = self
+            .enabled_extensions(board_id)
+            .await?
+            .into_iter()
+            .collect::<serde_json::Map<_, _>>();
+        let buttons = sqlx::query_as::<_, ButtonRef>(
+            "select id, name, kind, trigger->>'icon' as icon from automations
+             where board_id = $1 and enabled and kind in ('card_button', 'board_button') order by lower(name), id",
+        )
+        .bind(board_id)
+        .fetch_all(&mut *self.tx)
+        .await?;
         Ok(BoardDetail {
             board,
             workspace_id: self.workspace_id,
@@ -497,6 +575,9 @@ impl WorkspaceTx {
             cards,
             labels,
             people,
+            fields,
+            extensions,
+            buttons,
         })
     }
 
@@ -589,6 +670,14 @@ impl WorkspaceTx {
         if needs_rebalance(&position) {
             self.rebalance_lists(board_id).await?;
         }
+        self.log(
+            board_id,
+            None,
+            Some(id),
+            "list_created",
+            serde_json::json!({ "title": title }),
+        )
+        .await?;
         self.list_row(id).await
     }
 
@@ -615,6 +704,14 @@ impl WorkspaceTx {
         if updated.rows_affected() == 0 {
             return Err(StoreError::Conflict("version_conflict"));
         }
+        self.log(
+            board_id,
+            None,
+            Some(list_id),
+            "list_renamed",
+            serde_json::json!({ "title": title }),
+        )
+        .await?;
         self.list_row(list_id).await
     }
 
@@ -749,7 +846,21 @@ impl WorkspaceTx {
                 "not_archived"
             }));
         }
-        self.list_row(list_id).await
+        let row = self.list_row(list_id).await?;
+        let kind = if archived {
+            "list_archived"
+        } else {
+            "list_restored"
+        };
+        self.log(
+            board_id,
+            None,
+            Some(list_id),
+            kind,
+            serde_json::json!({ "title": row.title }),
+        )
+        .await?;
+        Ok(row)
     }
 
     /// Rewrites every list position on a board with evenly spaced keys, keeping the

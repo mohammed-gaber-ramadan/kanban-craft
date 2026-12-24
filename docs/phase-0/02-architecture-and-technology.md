@@ -140,13 +140,55 @@ Folder layout: `src/app` (shell, routing, providers), `src/features/<module>` (c
   notifications, retention purge, orphaned-file cleanup). No external queue.
 - **Email:** optional SMTP via configuration. Without it, invitations show a copyable link and password resets use
   the admin CLI; nothing breaks.
-- **Search:** PostgreSQL full-text search on a generated `tsvector` (`simple` configuration, language-neutral,
-  suits future Arabic) plus `pg_trgm` for fuzzy title matching. Always scoped by RLS.
+- **Search (built in v0.2.0, ADR-0022):** PostgreSQL full-text search on a generated `cards.search` `tsvector`
+  (title weight A, description weight B, `simple` configuration — language-neutral, suits future Arabic) with a
+  GIN index, plus an escaped `ILIKE` substring match on titles (no extension needed; `pg_trgm` stays an option).
+  Global search runs per workspace inside that workspace's RLS context, so results can only contain what the
+  person may open.
+
+### 2.10.1 Productivity features (v0.2.0, Phase 1E)
+
+- **New module** `tc-store::productivity` / `tc-http::productivity`: global and board search, My work, the home
+  dashboard, the board activity feed (keyset pagination), personal saved filters, card priority and bulk
+  changes. Routes: `/api/search`, `/api/my-work`, `/api/dashboard`, and under a board `/search`, `/activity`,
+  `/filters`, `/cards/bulk`, `/cards/{id}/priority`. API version 5.
+- **Data:** `cards.priority` (0–4, default 0), `cards.search` (generated), `saved_filters` and `board_visits`
+  (both personal, FORCE RLS, owner-only and limited to boards still visible, never broadcast in real time).
+- **Bulk changes** run every operation in one transaction (all or nothing) after checking every card is on the
+  board and the person may edit it, and return inverse operations for Undo.
+- **Web:** view state (filters, sort, view) lives in the URL query; filtering, sorting and board insights run in
+  the browser on the loaded board; sorting never writes positions. The toolbar, filter/insights/activity
+  sheets, bulk bar, table and calendar views and less common strings are lazy chunks, keeping the initial board
+  JavaScript within the 170 KB gzip budget. The home page and My work refresh on notifications, focus and every
+  60 s.
+
+### 2.10.2 Expanded v0.3.0 Alpha
+
+- **New store/HTTP modules:** `fields` (custom fields and values, location, estimates, time entries,
+  dependencies, votes, recurrence, WIP limits), `templates`, `extensions` (catalogue, switches, calendar
+  export, workspace theme and logo), `branding` (theme validation and contrast) and `automation` (definitions,
+  engine, runs, suggestions). API version 6. One migration (`20261225000008_custom_fields_templates_automation.sql`)
+  that only adds tables, columns, functions and policies; existing rows keep their values.
+- **Data:** every new tenant table carries `workspace_id` and FORCE RLS (custom fields and values, templates,
+  extension switches, votes, time entries, dependencies, logos). Private templates are visible only to their
+  author (RLS + application checks).
+- **Automation (ADR-0024):** activity rows enqueue matching rule jobs through a trigger with a unique dedupe key;
+  an in-process worker (`TC_AUTOMATION_WORKER`, poll `TC_AUTOMATION_POLL_SECONDS`) claims jobs with
+  `FOR UPDATE SKIP LOCKED` via SECURITY DEFINER functions that return only scheduling data, then runs each job as
+  the author inside `begin_workspace` (RLS) after re-checking edit rights. Retries back off; loops stop at depth 5;
+  per-run card and per-hour run limits (`TC_AUTOMATION_MAX_CARDS`, `TC_AUTOMATION_RUNS_PER_HOUR`). Activity
+  rows written by a run carry its automation id, shown as the automation's name.
+- **Map:** Web Mercator projection drawn in the browser on a neutral background. `TC_MAP_TILES` (optional,
+  admin) adds a tile server whose origin is added to the CSP `img-src`; only tile coordinates are requested.
+- **Themes (ADR-0026):** `[data-theme]` token blocks for five themes × light/dark; workspace branding sets only
+  `--ws-*` accent variables and navigation/header styles, checked for contrast on save.
+- **Web:** Timeline, Dashboard and Map are one lazy chunk; fields, templates, automation, extensions and theme
+  editors are another; the initial board JavaScript stays within 170 KB gzip.
 
 ## 2.11 Extensibility and future AI boundary
 
-- Domain events (the same events used for real-time and activity) are the future integration point for
-  webhooks, automation and AI.
+- Domain events (the same events used for real-time and activity) are the integration point for automation
+  (built in v0.3.0) and later for webhooks and AI.
 - An `integrations` module will hold provider-agnostic interfaces (OpenAI-compatible, Anthropic, Google, local
   Ollama), **disabled by default**, enabled only by an instance administrator, with API keys encrypted at rest
   (AES-256-GCM using `TC_SECRET_KEY`). **Not built in the MVP**; the MVP only reserves the module boundary and the
@@ -221,3 +263,11 @@ kanban-craft/
 | [0016](../adr/0016-mit-license.md) | MIT licence, no mandatory paid services | Accepted |
 | [0017](../adr/0017-project-local-toolchain-and-security-tooling.md) | Project-local Rust toolchain and free local security tooling (Phase 1B) | Accepted |
 | [0018](../adr/0018-board-background-presets.md) | Board background presets generated locally (Phase 1B update) | Accepted |
+| [0019](../adr/0019-members-invitations-private-boards.md) | Members, invitation links and private boards | Accepted |
+| [0020](../adr/0020-alpha-realtime-and-card-essentials.md) | Alpha real-time sync, card essentials storage and rich text | Accepted |
+| [0021](../adr/0021-rename-to-kanban-craft.md) | Public name Kanban Craft | Accepted |
+| [0022](../adr/0022-productivity-search-views-and-bulk-changes.md) | Productivity and insights: search, views, saved filters and bulk changes (v0.2.0) | Accepted |
+| [0023](../adr/0023-custom-fields-templates-and-views.md) | Custom fields, templates and complete board views (v0.3.0) | Accepted, awaiting PO review |
+| [0024](../adr/0024-automation-engine-and-job-queue.md) | Automation engine and durable job queue in PostgreSQL (v0.3.0) | Accepted, awaiting PO review |
+| [0025](../adr/0025-built-in-extensions.md) | Kanban Craft Extensions: built-in, versioned, no third-party code (v0.3.0) | Accepted, awaiting PO review |
+| [0026](../adr/0026-app-themes-and-workspace-branding.md) | App themes and workspace branding tokens (v0.3.0) | Accepted, awaiting PO review |

@@ -232,6 +232,20 @@ async fn missing_or_invalid_context_fails_closed() {
         "list_watchers",
         "activities",
         "notifications",
+        "saved_filters",
+        "board_visits",
+        "custom_fields",
+        "card_field_values",
+        "templates",
+        "board_extensions",
+        "workspace_extensions",
+        "card_votes",
+        "time_entries",
+        "card_dependencies",
+        "workspace_logos",
+        "automations",
+        "automation_runs",
+        "jobs",
     ] {
         let n: i64 = sqlx::query_scalar(&format!("select count(*) from {table}"))
             .fetch_one(&mut *tx)

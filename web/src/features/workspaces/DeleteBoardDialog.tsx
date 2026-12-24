@@ -1,3 +1,4 @@
+import "@/lib/i18n-extra";
 // Permanent board deletion (decision D4): only archived boards, only after the
 // exact title is typed. Visually distinct (destructive) from reversible archiving.
 import { useState, type FormEvent } from "react";

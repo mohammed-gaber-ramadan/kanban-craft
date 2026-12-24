@@ -13,6 +13,8 @@ import { Composer } from "./Composer";
 import { isTemp } from "./useBoardActions";
 
 // The actions menu (Base UI Menu + floating-ui) loads when a list menu is first opened.
+import { useBoardMeta } from "./boardMeta";
+
 const ListMenu = lazy(() => import("./ListMenu"));
 
 export const LIST_PREFIX = "list:";
@@ -58,6 +60,7 @@ function LaneHeader({
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
+  const { extras } = useBoardMeta();
   const [value, setValue] = useState(list.title);
   const inputRef = useRef<HTMLInputElement>(null);
   const headingId = `lane-${list.id}-title`;
@@ -144,6 +147,7 @@ function LaneHeader({
       <span className="shrink-0 rounded-full bg-background/70 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
         {t("board.cardCount", { count })}
       </span>
+      {extras?.wip(list, count)}
       {!readOnly && (menuLoaded ? (
         <Suspense fallback={menuButton}>
           <ListMenu

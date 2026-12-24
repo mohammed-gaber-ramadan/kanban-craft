@@ -7,11 +7,11 @@
 **A fast, free and private Kanban board for small teams — runs on your own computer.**
 
 Boards, lists and cards with smooth drag and drop, live updates for everyone on the board,
-assignments, labels, dates, checklists, attachments, comments and notifications.
+six views, custom fields, templates, automation, built-in extensions and five themes.
 
 <a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest"><img src="docs/images/download-windows.svg" alt="Download Kanban Craft for Windows" width="300" height="56"></a>
 
-v0.1.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No account, subscription or telemetry
+v0.3.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No cloud account, subscription or telemetry
 
 </div>
 
@@ -34,15 +34,72 @@ v0.1.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No account, subscriptio
   - **Attachments:** files up to 25 MB with image previews, and web links.
 - **Rich text** — headings, bold, italic, underline, lists, links, code and images in descriptions and comments,
   with undo and redo. Nothing unsafe is ever run.
+- **Find anything** — search every board you can open (titles and descriptions) from the search box or with
+  **Ctrl+K**, which also jumps to boards, opens panels and creates cards. Results never include boards you can't open.
+- **Filters, sorting and saved views** — filter a board by keyword, members, labels, priority, due date and
+  status; the filter lives in the address so it can be bookmarked. Sort by due date, priority, title or date
+  created without changing the board's own order. Save filters for yourself and pick one to open by default.
+- **Table and calendar views** — the same cards as a sortable table with quick edits, or on a month or week
+  calendar where you drag cards to reschedule them.
+- **Priorities** — Urgent, High, Medium, Low or none, shown on the card and usable in filters and sorting.
+- **Your work in one place** — a home page with what's overdue, due soon and recently changed on your cards,
+  recent and starred boards, and **My work**: every card assigned to you across all workspaces.
+- **Board insights and activity** — live counts per list, due date, person, label and priority, and a filterable
+  board activity feed (recorded from the moment each change happens; nothing earlier is invented).
+- **Bulk changes** — select several cards to move, assign, label, prioritise, date, complete or archive them in one
+  step, with Undo. Either every card changes or none does.
+- **Custom fields** — text, long text, number, date, checkbox, dropdown with coloured options and links, with
+  defaults and an option to show them on the card front. Fields work in the table, filters, sorting, search,
+  templates and automation; removing one always asks first.
+- **Six views** — Board, Table, Calendar, **Timeline** (days, weeks or months, grouped by list or person, drag to
+  reschedule), **Dashboard** (clickable charts for status, priorities, deadlines, workloads, labels, custom fields
+  and checklists) and **Map** (cards with a place as pins). Every view updates live.
+- **Templates** — save a card or a whole board as a template and start new ones from it; personal or shared with
+  the workspace, in a gallery by category, with ten original starters (software, Scrum, bug tracking, projects,
+  marketing, personal planning). You choose whether people, dates and attachments are copied.
+- **Automation without code** — rules (*when a card moves to Done, mark it complete*), schedules (*every Friday
+  at 16:00, send me a board summary*), due-date reminders, card and board buttons, suggestions, run reports and
+  history. Built step by step: trigger → conditions → actions → review. Automations act only with their author's
+  current permissions and never run scripts.
+- **Extensions** — built-in, switch-on features per board: enhanced calendar, time tracking and estimates,
+  dependencies and blockers, repeating tasks, voting, WIP limits, dashboard widgets and calendar export (.ics).
+- **Themes and branding** — five app themes (Kanban Classic, Ocean, Forest, Slate, Aurora), each light, dark or
+  following the system; workspaces can add a logo, brand colours and navigation style without breaking anyone's
+  theme or readability.
 - **Comments, history and notifications** — @mentions and replies, a per-card history of who did what and when,
   and a notification bell for assignments, mentions, replies, watched cards and lists, and due dates.
 - **Teams and privacy** — workspaces with owner, admin, member and viewer roles, invitation links (no email
   server needed), and private boards with their own members. Workspaces are strictly separated in the database.
-- **Comfortable everywhere** — desktop, tablet and phone layouts, light and dark themes, full keyboard use and
+- **Comfortable everywhere** — desktop, tablet and phone layouts, light and dark appearance, full keyboard use and
   screen-reader labels (WCAG 2.2 AA is the target and is checked automatically).
-- **Yours** — your data stays on your computer in its own private database. Nothing is sent anywhere.
+- **Yours** — your data stays on your computer in its own private database. Nothing is sent anywhere (the map
+  uses no outside service unless an administrator adds one, and even then never sends card details).
 
 ## Screenshots
+
+| Timeline view | Board dashboard |
+|---|---|
+| ![A timeline of cards over weeks, grouped by list, with today marked](docs/images/timeline.png) | ![Interactive charts for lists, completion, deadlines, priorities, workload, labels and custom fields](docs/images/board-dashboard.png) |
+
+| Automation | Templates |
+|---|---|
+| ![The automation window with a rule that completes cards moved to Done](docs/images/automation.png) | ![The template gallery with original starter board templates](docs/images/templates.png) |
+
+| Map view | Themes |
+|---|---|
+| ![Cards with places shown as pins on a private grid map](docs/images/map.png) | ![The board in the Aurora theme, dark, with custom fields on the cards](docs/images/theme-aurora-dark.png) |
+
+| Table view | Calendar view |
+|---|---|
+| ![The board as a table with list, people, labels, priority, dates, checklist progress and status](docs/images/table.png) | ![A month calendar with cards on their due dates and an unscheduled tray](docs/images/calendar.png) |
+
+| Home page | Search and commands (Ctrl+K) |
+|---|---|
+| ![The home page with cards coming up, recent changes, recent and starred boards](docs/images/dashboard.png) | ![The command palette finding cards by their description](docs/images/command-palette.png) |
+
+| Filters and sorting | Board insights |
+|---|---|
+| ![A board filtered to urgent and high-priority cards, sorted by due date](docs/images/filtered-board.png) | ![Board insights with counts per list, due date, person and priority](docs/images/insights.png) |
 
 | Card details | Dark theme |
 |---|---|
@@ -52,13 +109,17 @@ v0.1.0 Alpha · Windows 10/11 (64-bit) · MIT licence · No account, subscriptio
 |---|---|
 | ![A workspace with starred and recent boards](docs/images/workspace.png) | <img src="docs/images/phone-board.png" alt="The board on a phone" width="195"> <img src="docs/images/phone-card.png" alt="Card details on a phone" width="195"> |
 
+| My work | Forest theme |
+|---|---|
+| ![Assigned cards across workspaces](docs/images/my-work.png) | ![The same board in the light Forest theme](docs/images/theme-forest.png) |
+
 <sub>All screenshots show fictional sample data.</sub>
 
 ## Install on Windows
 
-1. **Download** `KanbanCraft-0.1.0-alpha-windows-x64.zip` from the
+1. **Download** `KanbanCraft-0.3.0-alpha-windows-x64.zip` from the
    [latest release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest). (Optional: compare its SHA-256 with the `.sha256` file next to it,
-   for example with `Get-FileHash KanbanCraft-0.1.0-alpha-windows-x64.zip` in PowerShell.)
+   for example with `Get-FileHash KanbanCraft-0.3.0-alpha-windows-x64.zip` in PowerShell.)
 2. **Extract** the whole ZIP to a folder of your choice, for example `C:\KanbanCraft` or your Documents folder
    (not inside *Program Files*).
 3. **Double-click `Start Kanban Craft.bat`.** The first start downloads the free PostgreSQL 16 database programs
@@ -89,7 +150,9 @@ keep both private.
 
 - Kanban Craft serves **this computer only** (`localhost`). Sharing it across a network needs HTTPS and is not
   part of the Alpha.
-- Not in this version: search and filters across cards, email notifications, automation.
+- Not in this version: email notifications, offline use, other languages and third-party extensions.
+- Automation runs inside Kanban Craft while it is running; scheduled automations that were missed while it was
+  stopped run once on the next start (if less than a day late).
 
 ## For developers
 
@@ -124,7 +187,9 @@ npm ci
 More: [local development guide](docs/guides/local-development.md) ·
 [product requirements](docs/phase-0/01-prd-and-mvp-scope.md) ·
 [architecture](docs/phase-0/02-architecture-and-technology.md) ·
-[roadmap](docs/phase-0/06-implementation-roadmap.md) · [decision records](docs/adr/).
+[roadmap](docs/phase-0/06-implementation-roadmap.md) · [decision records](docs/adr/) ·
+[extensions guide](docs/guides/extensions.md) ·
+[release notes](docs/releases/v0.3.0-alpha.md).
 
 ## Licence
 

@@ -25,6 +25,8 @@ pub struct Config {
     pub rate_limits: RateLimits,
     pub attachment_max_mb: u64,
     pub workspace_storage_mb: u64,
+    pub automation: tc_http::automation::AutomationSettings,
+    pub map_tiles: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -100,6 +102,18 @@ impl Config {
             },
             attachment_max_mb: parse("TC_ATTACHMENT_MAX_MB", 25)?,
             workspace_storage_mb: parse("TC_WORKSPACE_STORAGE_MB", 2048)?,
+            automation: tc_http::automation::AutomationSettings {
+                worker: parse("TC_AUTOMATION_WORKER", true)?,
+                poll: Duration::from_secs(
+                    parse::<u64>("TC_AUTOMATION_POLL_SECONDS", 5)?.clamp(1, 300),
+                ),
+                limits: tc_store::automation::Limits {
+                    max_cards: parse::<usize>("TC_AUTOMATION_MAX_CARDS", 200)?.clamp(1, 2000),
+                    runs_per_hour: parse::<i64>("TC_AUTOMATION_RUNS_PER_HOUR", 500)?
+                        .clamp(1, 100_000),
+                },
+            },
+            map_tiles: var("TC_MAP_TILES"),
             env,
         })
     }
@@ -121,6 +135,8 @@ impl Config {
             data_dir: self.data_dir.clone(),
             attachment_max_bytes: self.attachment_max_mb.clamp(1, 1024) * 1024 * 1024,
             workspace_storage_bytes: self.workspace_storage_mb.max(1) * 1024 * 1024,
+            automation: self.automation.clone(),
+            map_tiles: self.map_tiles.clone(),
         }
     }
 }

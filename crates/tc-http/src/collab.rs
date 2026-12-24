@@ -344,7 +344,7 @@ pub async fn delete_item(
 /// Images shown inline (previews); every other type is always downloaded.
 const INLINE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
 
-fn attachment_path(state: &AppState, workspace: Uuid, id: Uuid) -> PathBuf {
+pub(crate) fn attachment_path(state: &AppState, workspace: Uuid, id: Uuid) -> PathBuf {
     state
         .settings
         .data_dir

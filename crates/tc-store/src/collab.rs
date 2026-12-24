@@ -105,6 +105,10 @@ pub struct Activity {
     pub data: Json<Value>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation_name: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -232,7 +236,7 @@ impl WorkspaceTx {
     }
 
     /// An active (not archived) card of an active board, for edits.
-    async fn editable_card(
+    pub(crate) async fn editable_card(
         &mut self,
         board_id: Uuid,
         card_id: Uuid,
@@ -416,7 +420,8 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         let activity = sqlx::query_as::<_, Activity>(
-            "select a.id, a.actor_id, u.display_name as actor_name, a.kind, a.data, a.created_at
+            "select a.id, a.actor_id, u.display_name as actor_name, a.kind, a.data, a.created_at, a.automation_id,
+                    (select x.name from automations x where x.id = a.automation_id) as automation_name
              from activities a left join users u on u.id = a.actor_id
              where a.card_id = $1 order by a.created_at desc, a.id desc limit 200",
         )
@@ -699,7 +704,7 @@ impl WorkspaceTx {
                 Some(card_id),
                 None,
                 kind,
-                json!({ "name": name, "color": color }),
+                json!({ "name": name, "color": color, "label_id": label_id }),
             )
             .await?;
         }

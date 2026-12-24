@@ -215,7 +215,7 @@ function layout(page, idx) {
   <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
   <a class="brand" href="index.html">Kanban Craft · Docs</a>
   <button class="menu" type="button" aria-expanded="false" aria-controls="side">Documents</button>
-  <span class="status">${release ? `Version ${esc(release)}` : "v0.1.0 Alpha · awaiting final release review"}</span> <a class="status" href="../index.html">Open the app</a>
+  <span class="status">${release ? `Version ${esc(release)}` : "v0.3.0 Alpha · awaiting Product Owner review"}</span> <a class="status" href="../index.html">Open the app</a>
 </header>
 <div class="wrap">
   <nav class="side" id="side" aria-label="Documents">${release ? "" : '<h4>Quality</h4><a href="quality.html">Quality dashboard</a>'}${side}</nav>

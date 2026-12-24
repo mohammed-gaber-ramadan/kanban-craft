@@ -18,10 +18,12 @@ export interface InstanceState {
   /** Missing on servers older than the Phase 1B update. */
   api_version?: number;
   version?: string;
+  /** Map picture tiles chosen by the administrator (absent: the map stays offline). */
+  map_tiles?: string | null;
 }
 
 /** The server API version this web app needs (see tc-http `API_VERSION`). */
-export const REQUIRED_API_VERSION = 4;
+export const REQUIRED_API_VERSION = 6;
 
 /** A random id for this browser tab: live updates caused by this tab are ignored. */
 export const CLIENT_ID: string =
@@ -97,9 +99,24 @@ export interface Workspace {
   archived: boolean;
   version: number;
   created_at: string;
+  /** Workspace branding (v0.3.0). */
+  theme?: WorkspaceTheme;
+  /** Changes when the logo changes; absent without a logo. */
+  logo_version?: number | null;
 }
 
 /** What the caller may do; the server enforces the same rules on every request. */
+export interface WorkspaceTheme {
+  brand?: string;
+  brand_on?: string;
+  accent?: string;
+  accent_on?: string;
+  nav?: "default" | "tinted" | "brand";
+  header?: "default" | "brand";
+  icon?: string;
+  default_background?: string;
+}
+
 export interface WorkspacePermissions {
   edit_workspace: boolean;
   archive_workspace: boolean;
@@ -127,6 +144,10 @@ export interface BoardSummary {
   archived: boolean;
   version: number;
   created_at: string;
+  /** Workspace branding (v0.3.0). */
+  theme?: WorkspaceTheme;
+  /** Changes when the logo changes; absent without a logo. */
+  logo_version?: number | null;
   updated_at: string;
   can_manage: boolean;
   /** Lists and cards may be changed (missing on older servers). */
@@ -139,6 +160,8 @@ export interface List {
   position: string;
   version: number;
   pinned?: boolean;
+  /** Work-in-progress limit (extension). */
+  wip_limit?: number | null;
   /** The caller watches this list. */
   watching?: boolean;
 }
@@ -161,6 +184,21 @@ export interface Card {
   comments?: number;
   attachments?: number;
   watching?: boolean;
+  /** 0 none (left out), 1 low, 2 medium, 3 high, 4 urgent. */
+  priority?: number;
+  updated_at?: string;
+  reminder_minutes?: number | null;
+  // v0.3.0
+  fields?: Record<string, FieldValue>;
+  location_name?: string;
+  location_lat?: number;
+  location_lng?: number;
+  estimate_minutes?: number;
+  spent_minutes?: number;
+  votes?: number;
+  blockers?: number;
+  repeats?: boolean;
+  created_at?: string;
 }
 
 export interface Person {
@@ -175,12 +213,45 @@ export interface Label {
   color: string;
 }
 
+export type FieldValue = string | number | boolean;
+export type FieldKind = "text" | "long_text" | "number" | "date" | "checkbox" | "dropdown" | "link";
+
+export interface FieldOption {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface CustomField {
+  id: string;
+  board_id: string;
+  name: string;
+  kind: FieldKind;
+  options: FieldOption[];
+  default_value: FieldValue | null;
+  show_on_card: boolean;
+  position: string;
+  value_count: number;
+}
+
+export interface ButtonRef {
+  id: string;
+  name: string;
+  kind: "card_button" | "board_button";
+  icon: string | null;
+}
+
 export interface BoardDetail extends BoardSummary {
   workspace_id: string;
   lists: List[];
   cards: Card[];
   labels?: Label[];
   people?: Person[];
+  // v0.3.0
+  fields?: CustomField[];
+  /** Turned-on extensions: id → settings. */
+  extensions?: Record<string, Record<string, unknown>>;
+  buttons?: ButtonRef[];
 }
 
 export interface ChecklistItem {
@@ -230,6 +301,8 @@ export interface Activity {
   kind: string;
   data: Record<string, unknown>;
   created_at: string;
+  /** The automation that made this change (v0.3.0). */
+  automation_name?: string;
 }
 
 export interface CardDates {
@@ -302,6 +375,7 @@ export interface CardDetail {
   archived: boolean;
   created_at: string;
   updated_at: string;
+  priority?: number;
 }
 
 export interface ArchivedItems {
@@ -330,7 +404,7 @@ export function url(path: string): string {
   return new URL(`api/${path}`, document.baseURI).toString();
 }
 
-async function request<T>(method: string, path: string, body?: unknown, raw?: { data: Blob; type: string }): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, raw?: { data: Blob; type: string }): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url(path), {
@@ -361,7 +435,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
   return data as T;
 }
 
-const b = (ws: string, board: string) => `workspaces/${ws}/boards/${board}`;
+export const b = (ws: string, board: string) => `workspaces/${ws}/boards/${board}`;
 
 export const api = {
   instance: () => request<InstanceState>("GET", "instance"),
@@ -407,8 +481,8 @@ export const api = {
     const qs = params.toString();
     return request<BoardsData>("GET", `workspaces/${ws}/boards${qs ? `?${qs}` : ""}`);
   },
-  createBoard: (ws: string, title: string, visibility: Visibility = "workspace") =>
-    request<{ board: BoardSummary }>("POST", `workspaces/${ws}/boards`, { title, visibility }).then((r) => r.board),
+  createBoard: (ws: string, title: string, visibility: Visibility = "workspace", background?: string) =>
+    request<{ board: BoardSummary }>("POST", `workspaces/${ws}/boards`, { title, visibility, ...(background ? { background } : {}) }).then((r) => r.board),
   board: (ws: string, board: string) => request<BoardData>("GET", b(ws, board)),
   updateBoard: (
     ws: string,
@@ -529,4 +603,104 @@ export const api = {
     request<{ card: Card }>("POST", `${b(ws, board)}/cards/${card}/restore`, to_list_id ? { to_list_id } : {}).then(
       (r) => r.card,
     ),
+
+  // Productivity and insights (v0.2.0): only what the first board load needs;
+  // the rest is in api-productivity.ts.
+  boardSearch: (ws: string, board: string, q: string) =>
+    request<{ card_ids: string[] }>("GET", `${b(ws, board)}/search?q=${encodeURIComponent(q)}`).then((r) => r.card_ids),
 };
+
+export interface SearchCard {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  board_id: string;
+  board_title: string;
+  list_title: string;
+  title: string;
+  /** Part of the description; matched words are wrapped in U+E000 … U+E001. */
+  snippet: string | null;
+  priority: number;
+  due_at: string | null;
+  due_complete: boolean;
+}
+
+export interface SearchResults {
+  workspaces: { id: string; name: string }[];
+  boards: { id: string; workspace_id: string; workspace_name: string; title: string; background: string }[];
+  cards: SearchCard[];
+}
+
+export interface WorkCard {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  board_id: string;
+  board_title: string;
+  list_id: string;
+  list_title: string;
+  title: string;
+  priority: number;
+  start_at: string | null;
+  due_at: string | null;
+  due_complete: boolean;
+  updated_at: string;
+  labels: Label[];
+}
+
+export interface BoardLink {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  title: string;
+  background: string;
+  at: string;
+}
+
+export interface FeedEntry {
+  id: string;
+  workspace_id: string;
+  board_id: string;
+  board_title: string;
+  card_id: string | null;
+  card_title: string | null;
+  list_id: string | null;
+  list_title: string | null;
+  actor_id: string | null;
+  actor_name: string | null;
+  kind: string;
+  automation_name?: string;
+  data: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface DashboardData {
+  work: WorkCard[];
+  recent_boards: BoardLink[];
+  favorites: BoardLink[];
+  activity: FeedEntry[];
+}
+
+export interface SavedFilter {
+  id: string;
+  board_id: string;
+  name: string;
+  query: string;
+  is_default: boolean;
+  updated_at: string;
+}
+
+export type BulkAction =
+  | { type: "move"; list_id: string }
+  | { type: "assign"; user_id: string; on: boolean }
+  | { type: "label"; label_id: string; on: boolean }
+  | { type: "priority"; priority: number }
+  | { type: "due"; due_at: string | null }
+  | { type: "complete"; done: boolean }
+  | { type: "archive" }
+  | { type: "restore" };
+
+export interface BulkOp {
+  card_ids: string[];
+  action: BulkAction;
+}

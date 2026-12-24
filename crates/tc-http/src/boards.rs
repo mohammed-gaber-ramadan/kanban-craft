@@ -184,6 +184,8 @@ pub async fn detail(
     let permissions = workspace_permissions(&ws);
     let role = ws.role;
     let workspace_archived = ws.archived;
+    // "Recently viewed" on the personal dashboard.
+    ws.record_visit(board_id).await?;
     ws.commit().await?;
     Ok(Json(json!({
         "board": v,

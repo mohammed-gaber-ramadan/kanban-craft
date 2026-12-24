@@ -23,7 +23,7 @@ playwright-report/
 blob-report/
 web/test-results/
 web/playwright-report/
-bench/results/
+bench/results/*.raw.json
 
 # Editors and OS
 .vscode/

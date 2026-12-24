@@ -15,6 +15,7 @@ import {
   StarIcon,
   Trash2Icon,
   UsersIcon,
+  LayoutTemplateIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { CreateWorkspaceForm } from "./CreateWorkspaceForm";
 
 const WorkspaceSettingsDialog = lazy(() => import("./WorkspaceSettingsDialog"));
+const TemplatesDialog = lazy(() => import("@/features/v3/TemplatesDialog"));
 const DeleteBoardDialog = lazy(() => import("./DeleteBoardDialog"));
 
 export function HomeRedirect() {
@@ -132,6 +134,7 @@ export function WorkspacePage() {
   const archived = useBoards(workspaceId, true, "");
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [deleting, setDeleting] = useState<BoardSummary | null>(null);
 
   const data = boards.data;
@@ -219,6 +222,10 @@ export function WorkspacePage() {
               {t("workspace.settings")}
             </Button>
           )}
+          <Button variant="outline" className="h-10" onClick={() => setTemplatesOpen(true)} data-testid="open-templates">
+            <LayoutTemplateIcon aria-hidden="true" />
+            {t("v3.templates.title", { defaultValue: "Templates" })}
+          </Button>
           {perms?.create_board && (
             <Button className="h-10" onClick={() => setCreateOpen(true)}>
               <PlusIcon aria-hidden="true" />
@@ -310,12 +317,15 @@ export function WorkspacePage() {
         </>
       )}
 
-      <CreateBoardDialog workspaceId={workspaceId} open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateBoardDialog workspaceId={workspaceId} open={createOpen} onOpenChange={setCreateOpen} defaultBackground={ws?.theme?.default_background} />
       <Suspense fallback={null}>
         {settingsOpen && ws && perms && (
           <WorkspaceSettingsDialog workspace={ws} permissions={perms} onClose={() => setSettingsOpen(false)} />
         )}
         {deleting && <DeleteBoardDialog workspaceId={workspaceId} board={deleting} onClose={() => setDeleting(null)} />}
+        {templatesOpen && (
+          <TemplatesDialog workspaceId={workspaceId} canEdit={!!perms?.edit_content} kind="board" onClose={() => setTemplatesOpen(false)} />
+        )}
       </Suspense>
     </div>
   );
@@ -325,10 +335,13 @@ function CreateBoardDialog({
   workspaceId,
   open,
   onOpenChange,
+  defaultBackground,
 }: {
   workspaceId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The workspace's default look for new boards (branding). */
+  defaultBackground?: string;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -343,7 +356,7 @@ function CreateBoardDialog({
     setBusy(true);
     setError(undefined);
     try {
-      const board = await api.createBoard(workspaceId, title, visibility);
+      const board = await api.createBoard(workspaceId, title, visibility, defaultBackground);
       setVisibility("workspace");
       void qc.invalidateQueries({ queryKey: keys.boardsAll(workspaceId) });
       setTitle("");

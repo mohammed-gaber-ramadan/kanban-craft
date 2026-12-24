@@ -28,6 +28,8 @@ pub struct CardDetail {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    /// 0 none, 1 low, 2 medium, 3 high, 4 urgent.
+    pub priority: i16,
 }
 
 /// Where a moved card should land: between `prev_card_id` and `next_card_id`
@@ -67,7 +69,7 @@ impl WorkspaceTx {
         sqlx::query_as::<_, CardDetail>(
             "select c.id, c.board_id, b.title as board_title, c.list_id, l.title as list_title,
                     c.title, c.description, c.position, c.version,
-                    c.archived_at is not null as archived, c.created_at, c.updated_at
+                    c.archived_at is not null as archived, c.created_at, c.updated_at, c.priority
              from cards c
              join lists l on l.id = c.list_id
              join boards b on b.id = c.board_id

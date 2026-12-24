@@ -16,6 +16,10 @@ pub struct WorkspaceSummary {
     pub version: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Workspace branding (v0.3.0): colours, navigation style, icon.
+    pub theme: sqlx::types::Json<serde_json::Value>,
+    /// Changes when the logo changes; `None` without a logo.
+    pub logo_version: Option<i64>,
 }
 
 /// Fields of a workspace edit; `None` leaves a field unchanged.
@@ -25,8 +29,12 @@ pub struct WorkspaceChanges {
     pub description: Option<String>,
 }
 
-const SUMMARY_COLUMNS: &str =
+const BASE_COLUMNS: &str =
     "w.id, w.name, w.description, m.role, w.archived_at is not null as archived, w.version, w.created_at";
+
+const SUMMARY_COLUMNS: &str =
+    "w.id, w.name, w.description, m.role, w.archived_at is not null as archived, w.version, w.created_at, w.theme,
+     (select (extract(epoch from l.updated_at) * 1000)::bigint from workspace_logos l where l.workspace_id = w.id) as logo_version";
 
 impl Db {
     /// Workspaces the user belongs to, active ones first (user context; RLS
@@ -81,8 +89,11 @@ impl Db {
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+        // A new workspace has no logo or theme yet (and upgrade tests create
+        // workspaces on older schemas), so those come from the row itself.
         let summary = sqlx::query_as::<_, WorkspaceSummary>(&format!(
-            "select {SUMMARY_COLUMNS} from workspaces w
+            "select {BASE_COLUMNS}, coalesce(to_jsonb(w)->'theme', '{{}}') as theme, null::bigint as logo_version
+             from workspaces w
              join workspace_members m on m.workspace_id = w.id and m.user_id = tc_current_user()
              where w.id = $1"
         ))

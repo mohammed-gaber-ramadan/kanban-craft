@@ -6,7 +6,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, ROOT } from "./env";
-import { apiCall, clearToasts, screenshot, signIn } from "./helpers";
+import { apiCall, clearToasts, screenshot, signIn, openWorkspace } from "./helpers";
 
 const TEAMMATE = { name: "Taylor Teammate", email: "taylor@example.test", password: "a long team passphrase" };
 
@@ -45,6 +45,7 @@ async function createInvite(page: Page, role: "Admin" | "Member" | "Viewer" = "M
 
 test("invite a teammate by link, share a private board, revoke a link", async ({ page, browser }) => {
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
   const workspaceUrl = page.url();
 
@@ -148,6 +149,7 @@ test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   test("members page on a phone", async ({ page }) => {
     await signIn(page, ADMIN);
+    await openWorkspace(page, "Studio");
     await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
     await openMembers(page);
     expect(await axe(page, "members-phone")).toEqual([]);

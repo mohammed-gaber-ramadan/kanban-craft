@@ -217,6 +217,11 @@ export function CardActivity({ data, people, editable, api }: Props) {
               <Avatar name={e.activity!.actor_name ?? "?"} className="size-8" />
               <p className="min-w-0">
                 <span className="font-semibold">{e.activity!.actor_name ?? t("activity.formerMember")}</span> {activityText(t, e.activity!)}
+                    {e.activity!.automation_name && (
+                      <span className="ms-1 rounded bg-muted px-1 text-xs text-muted-foreground" data-testid="via-automation">
+                        {t("v3.activity.via", { defaultValue: "via automation “{{name}}”", name: e.activity!.automation_name })}
+                      </span>
+                    )}
                 <br />
                 <time className="text-xs text-muted-foreground" dateTime={e.activity!.created_at}>
                   {formatDateTime(e.activity!.created_at)}

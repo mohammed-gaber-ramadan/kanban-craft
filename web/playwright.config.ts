@@ -60,6 +60,18 @@ export default defineConfig({
       dependencies: ["team"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
+    {
+      name: "productivity",
+      testMatch: /productivity\.spec\.ts/,
+      dependencies: ["collab"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "v030",
+      testMatch: /v030\.spec\.ts/,
+      dependencies: ["productivity"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
     // README screenshots from sample data on a fresh database; opt-in only:
     //   TC_README_SHOTS=1 npx playwright test --project=readme
     ...(process.env.TC_README_SHOTS === "1"

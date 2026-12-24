@@ -1761,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "tc-app"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "tc-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1784,7 +1784,7 @@ dependencies = [
 
 [[package]]
 name = "tc-http"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "axum",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "tc-store"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "dotenvy",
  "serde",

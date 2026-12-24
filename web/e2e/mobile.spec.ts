@@ -2,10 +2,11 @@
 // horizontal overflow, and touch drag and drop that persists.
 import { expect, test } from "@playwright/test";
 import { ADMIN } from "./env";
-import { apiCall, card, cardTitles, lane, signIn, touchDrag, waitForMove, screenshot } from "./helpers";
+import { apiCall, card, cardTitles, lane, signIn, touchDrag, waitForMove, screenshot, openWorkspace } from "./helpers";
 
 test("mobile: navigation, layout and touch drag and drop", async ({ page }) => {
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -40,6 +41,7 @@ test("mobile: navigation, layout and touch drag and drop", async ({ page }) => {
 
 test("mobile: full-screen card details and touch list reordering", async ({ page }) => {
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await page.getByRole("link", { name: /Launch/ }).click();
   await expect(page.getByRole("heading", { name: "Launch", level: 1 })).toBeVisible();
   const order = () => page.getByTestId("lane").evaluateAll((els) => els.map((e) => e.getAttribute("data-list-title")));
@@ -92,6 +94,7 @@ test("mobile: full-screen card details and touch list reordering", async ({ page
 
 test("mobile: board background customisation and archived items", async ({ page }) => {
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await page.getByRole("link", { name: /Launch/ }).click();
   await expect(page.getByRole("heading", { name: "Launch", level: 1 })).toBeVisible();
   const viewport = page.viewportSize()!;

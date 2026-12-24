@@ -10,9 +10,9 @@
 # slipped in. Builds go to target-release, so a running copy and the quality
 # gates are not disturbed.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.1.0-alpha]
+#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.3.0-alpha]
 
-param([string]$Version = '0.1.0-alpha', [switch]$AllowDirty)
+param([string]$Version = '0.3.0-alpha', [switch]$AllowDirty)
 . "$PSScriptRoot\common.ps1"
 $root = Get-TcRoot
 Set-Location $root

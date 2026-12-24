@@ -7,7 +7,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, ROOT } from "./env";
-import { apiCall, card, cardTitles, clearToasts, lane, mouseDrag, screenshot, SCREENSHOTS, signIn, waitForMove } from "./helpers";
+import { apiCall, card, cardTitles, clearToasts, lane, mouseDrag, screenshot, SCREENSHOTS, signIn, waitForMove, openWorkspace } from "./helpers";
 
 const MATE = { name: "Riley Realtime", email: "riley@example.test", password: "a long realtime passphrase" };
 
@@ -24,6 +24,7 @@ async function axe(page: Page, name: string) {
 test("two people collaborate on cards in real time", async ({ page, browser }) => {
   test.setTimeout(150_000);
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
   const ws = new URL(page.url()).hash.split("/")[2]!;
 
@@ -183,6 +184,7 @@ test("card moves sync between two signed-in sessions and survive a network cut",
   test.setTimeout(120_000);
   const MOVER = { name: "Morgan Mover", email: "morgan@example.test", password: "another long passphrase" };
   await signIn(page, ADMIN);
+  await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
   const ws = new URL(page.url()).hash.split("/")[2]!;
   const board = await apiCall<{ board: { id: string } }>(page, "POST", `/api/workspaces/${ws}/boards`, { title: "Live moves" });

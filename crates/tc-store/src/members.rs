@@ -178,7 +178,8 @@ pub(crate) async fn accept_in_tx(
         return Err(StoreError::Conflict("invitation_used"));
     }
     Ok(sqlx::query_as::<_, WorkspaceSummary>(
-        "select w.id, w.name, w.description, m.role, w.archived_at is not null as archived, w.version, w.created_at
+        "select w.id, w.name, w.description, m.role, w.archived_at is not null as archived, w.version, w.created_at,
+                w.theme, null::bigint as logo_version
          from workspaces w
          join workspace_members m on m.workspace_id = w.id and m.user_id = tc_current_user()
          where w.id = $1",

@@ -14,6 +14,11 @@ export const keys = {
   boardMembers: (ws: string, board: string) => ["boardMembers", ws, board] as const,
   invitation: (token: string) => ["invitation", token] as const,
   notifications: ["notifications"] as const,
+  myWork: ["myWork"] as const,
+  dashboard: ["dashboard"] as const,
+  boardSearch: (ws: string, board: string, q: string) => ["boardSearch", ws, board, q] as const,
+  boardActivity: (ws: string, board: string, filter: string) => ["boardActivity", ws, board, filter] as const,
+  savedFilters: (ws: string, board: string) => ["savedFilters", ws, board] as const,
 };
 
 export function useNotifications(enabled = true) {

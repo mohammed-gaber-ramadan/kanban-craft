@@ -163,7 +163,7 @@ IDs are referenced by the roadmap (document 6).
 ## 1.8 Explicit exclusions from the MVP
 
 Organisations above workspaces · SSO/OAuth/magic links · native apps, PWA, offline editing · calendar and
-timeline views · automation · custom fields · board templates · import from other tools · public REST API
+timeline views (calendar view added in v0.2.0, see 1.12; timeline, automation, custom fields and templates added in v0.3.0, see 1.13) · import from other tools · public REST API
 tokens and webhooks · AI features · email digests · public/shareable boards · S3 storage driver (abstraction
 only) · Arabic translation (architecture ready only) · multi-instance horizontal scaling · formal compliance
 certification.
@@ -204,3 +204,52 @@ delivered after Phase 1C. Requirements above that it covers, and the expanded fu
 
 Still out of scope for the Alpha: **automation** (explicitly excluded), board filters/search across cards and
 summaries (I8), account security and privacy features (I9), email notifications, board-level activity feed.
+
+## 1.12 Productivity and Insights (Phase 1E, v0.2.0 Alpha): scope added and delivered
+
+Phase 1E delivers iteration I8 and expands it. Calendar view moves from the exclusions (1.8) into the product.
+Decisions: ADR-0022.
+
+| Requirement | v0.2.0 scope |
+|---|---|
+| FR-PRD-02 (expanded) — Global search | One search box and Ctrl/Cmd+K across every workspace the person belongs to: workspaces, boards, card titles and descriptions with highlighted matches. Built-in PostgreSQL full-text search with an index; only boards the person can open are searched (RLS + visibility). |
+| FR-PRD-01 (expanded) — Board filters | Keyword, members, unassigned, only mine, labels, priority, due state (overdue, today, this week, upcoming, none) and open/completed; combinable; kept in the URL; removable chips, match count, *no matches* state and *Clear all*. |
+| FR-PRD-04 — My work | Open cards assigned to me across workspaces, grouped overdue / due today / upcoming / no date; find, priority filter, sort, show completed. |
+| FR-PRD-03 (expanded) — Board insights | Live counts: totals, open/completed/overdue, per list, per due state, per person (incl. unassigned), per label and per priority; a row filters the board. |
+| New: FR-PRD-05 — Command palette | Ctrl/Cmd+K: go to Home, My work, workspaces, members, boards and cards; board commands (filters, insights, activity, select, switch view); create a card in a list or a board from the typed text; theme. Keyboard operable. |
+| New: FR-PRD-06 — Table view | Cards as rows (title, list, people, labels, priority, start, due, checklist, status), column sorting, quick edits of list, priority, due date and completion. |
+| New: FR-PRD-07 — Calendar view | Month and week; cards on their start and due days; drag to reschedule; unscheduled tray. |
+| New: FR-CRD-14 — Priority | Urgent, High, Medium, Low, No priority; on tiles, details, filters, sorting, table, calendar and insights. Existing cards default to No priority. Changes are recorded in the card history. |
+| New: FR-PRD-08 — Sorting | Manual (stored order), priority, due date, created, last change, title. Sorting is view-only and never rewrites stored positions; dragging is paused while sorted. |
+| New: FR-PRD-09 — Personal home page | Counts (assigned, overdue, due today, due this week), coming up, recent changes by others on my cards, recently viewed and starred boards, open cards per workspace; welcome form when there are no workspaces. |
+| FR-CRD-12 (expanded) — Board activity feed | Board-wide history with filters (cards, moves, members, labels, dates, comments, attachments, checklists, lists, archive) and *Load more*. List events are recorded from v0.2.0; nothing earlier is invented. |
+| New: FR-PRD-10 — Saved filters | Personal per board: save, apply, rename, delete, choose one preferred filter that opens by default. |
+| New: FR-PRD-11 — Bulk changes | Select cards (board or table), then move, assign/unassign, add/remove label, set priority or due date, complete/reopen, archive/restore; every card checked, all or nothing, Undo. |
+
+Not included in v0.2.0: automation, AI, Arabic translation, PWA/offline, Docker, external integrations, search
+in comments and attachments, timeline view.
+
+## 1.13 Expanded v0.3.0 Alpha: scope added and delivered
+
+The Product Owner combined the Phase 1E work (v0.2.0, never published separately) with a larger feature set into
+one **v0.3.0 Alpha** milestone and **temporarily paused the previously agreed roadmap, including the MCP server
+milestone** (see the roadmap, 6.5). Timeline, automation, custom fields and templates move from the exclusions
+(1.8) and the post-MVP tiers (1.9) into the product. Decisions: ADR-0023 to ADR-0026.
+
+| Requirement | v0.3.0 scope |
+|---|---|
+| New: FR-FLD-01 — Custom fields | Per board: text, long text, number, date, checkbox, dropdown with coloured options, link. Create, rename, reorder, remove (removal asks for confirmation and says how many cards hold a value), defaults for new cards, *show on card front*. Values in card details, table columns, filters, sorting, search, templates and automation. Changes are recorded in the card history. |
+| New: FR-TPL-01 — Templates | Save a card or a whole board as a template; create a card or a board from one. Gallery by category, personal or shared with the workspace; edit, duplicate, delete (author or workspace admin). Keeps description, labels, priority, custom fields and checklists; assignments, dates and attachments are copied only when chosen and only where the person has the rights. Ten original starter templates (software development, Scrum, bug tracking, project management, marketing, personal productivity, card templates). |
+| New: FR-VIEW-01 — Complete board views | Board, Table, Calendar, **Timeline** (day/week/month, grouped by list or member, drag to reschedule with edit rights), **Dashboard** (interactive charts for status, priorities, deadlines, workloads, labels, custom fields and checklist completion; a chart bar filters the board) and **Map** (cards with a place name or coordinates as pins; filters apply; a pin opens its card). All views update live. |
+| New: FR-MAP-01 — Map provider | The map draws pins on a built-in neutral background with no external calls. An administrator may configure a tile server (`TC_MAP_TILES`); only tile images are fetched and no card data is ever sent to it. Addresses are not geocoded by an outside service. |
+| New: FR-AUT-01 — Automation | Rules (on events), scheduled (daily/weekly/monthly at a local time in a time zone), due-date (before/after due), card buttons and board buttons, suggestions from repeated manual work, a run report and an activity feed that names the automation. Visual builder: trigger → conditions (AND/OR groups) → actions → review and switch on. Edit, duplicate, enable/disable, delete, test (dry run) and run now. Contextual shortcuts in the card and list menus. |
+| FR-AUT-02 — Automation triggers | Card created (in a list), list created, card moved (to/from a list), member added/removed, label added/removed, priority changed, custom field changed, checklist completed, due date set, card completed/reopened, comment added (optionally with text), schedule, due date, button. |
+| FR-AUT-03 — Automation actions | Create card (optionally from a card template, which also gives recurring tasks), copy, move, rename, append to description, archive, assign/unassign, add/remove label, set priority, set custom field, set/clear dates, add checklist, check all items, complete/reopen, comment, notify, sort list, send a board summary report. Safe variables only: `{card.title}`, `{card.list}`, `{board.name}`, `{date}`, `{member.name}`, `{trigger.member}`. **No scripts or shell commands are ever run.** |
+| FR-AUT-04 — Automation safety | Durable PostgreSQL job queue with a small in-process scheduler; time zones; missed runs older than 24 h are recorded as missed instead of run late; retries with back-off (3 attempts); duplicate prevention by unique job keys; loops stop at depth 5; limits per run (cards), per board (100 automations) and per hour (runs). Runs act with the author's current permissions (a button: the presser's) inside the workspace's RLS context; an author who lost edit rights has the automation switched off. |
+| New: FR-EXT-01 — Kanban Craft Extensions | A catalogue of built-in, versioned extensions with manifests (permissions, surfaces, settings): enhanced calendar, time tracking and estimates, dependencies and blockers, repeating tasks, voting, WIP limits, dashboard widgets, calendar export (.ics). Board managers turn them on per board with settings; workspace owners/admins can block one for the workspace. Core features never depend on an extension switch. No third-party executable code and no public marketplace. |
+| New: FR-WS-05 — Workspace theming | Logo or icon, brand and accent colours, navigation style, header and sidebar styling, default board background; live preview, save and reset. Brand colours must keep readable contrast. Board backgrounds and personal accessibility preferences are preserved. |
+| New: FR-ACC-05 — App themes | Kanban Classic, Ocean, Forest, Slate and Aurora, each with Light, Dark and System appearance; one central set of colour tokens, live previews, saved per person, applied immediately. Workspace branding only overrides the designated accent tokens and never the personal theme, light/dark choice or contrast. |
+
+Not included in v0.3.0 (kept on the roadmap, not implemented): the MCP server milestone, I9 account security and
+privacy, I10 MVP hardening, AI features, Arabic translation, PWA/offline, Docker images, external integrations,
+public API tokens and webhooks, import, email notifications, geocoding of addresses, third-party extensions.

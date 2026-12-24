@@ -1,3 +1,4 @@
+import "@/lib/i18n-extra";
 // Phone/tablet navigation sheet, loaded on first use.
 import { useTranslation } from "react-i18next";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";

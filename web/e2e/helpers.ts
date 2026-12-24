@@ -98,3 +98,14 @@ export async function apiCall<T = Record<string, unknown>>(page: Page, method: s
     { method, url, body },
   ) as Promise<T>;
 }
+
+/**
+ * Opens a workspace by name. Signing in lands on the personal dashboard (home),
+ * so tests about a workspace go there explicitly.
+ */
+export async function openWorkspace(page: Page, name: string) {
+  const { workspaces } = await apiCall<{ workspaces: { id: string; name: string }[] }>(page, "GET", "/api/workspaces");
+  const ws = workspaces.find((w) => w.name === name);
+  if (!ws) throw new Error(`no workspace named ${name}`);
+  await page.goto(`/#/w/${ws.id}`);
+}

@@ -20,6 +20,8 @@ pub struct Harness {
     pub t: TestDb,
     /// The real-time hub of this app (to observe published events).
     pub hub: std::sync::Arc<tc_http::realtime::Hub>,
+    /// The app state (to drive the automation scheduler in tests).
+    pub state: AppState,
 }
 
 pub struct Resp {
@@ -48,8 +50,9 @@ impl Harness {
         };
         let state = AppState::new(t.db.clone(), settings);
         let hub = state.hub.clone();
-        let app = router(state).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000))));
-        Self { app, t, hub }
+        let app =
+            router(state.clone()).layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40000))));
+        Self { app, t, hub, state }
     }
 
     pub async fn call(

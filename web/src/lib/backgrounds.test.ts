@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import validationRs from "../../../crates/tc-core/src/validation.rs?raw";
 import migrationSql from "../../../migrations/20261222000003_board_backgrounds.sql?raw";
-import en from "@/locales/en/common.json";
+// Background names are shown in board settings, so they live with the on-demand strings.
+import en from "@/locales/en/extra.json";
 import { BACKGROUND_CATEGORIES, BACKGROUNDS, backgroundOf, DEFAULT_BACKGROUND, isBackground, surfaceProps } from "./backgrounds";
 
 const ids = BACKGROUNDS.map((b) => b.id);

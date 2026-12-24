@@ -5,16 +5,21 @@
 //! `tc-store`) → handler.
 
 pub mod auth;
+pub mod automation;
 mod boards;
 mod cards;
 mod collab;
 mod error;
+mod extensions;
+mod fields;
 mod health;
 mod members;
+mod productivity;
 mod rate_limit;
 pub mod realtime;
 mod security;
 mod session;
+mod templates;
 mod workspaces;
 
 use axum::extract::DefaultBodyLimit;
@@ -65,6 +70,11 @@ pub struct HttpSettings {
     pub attachment_max_bytes: u64,
     /// Total uploaded bytes allowed per workspace.
     pub workspace_storage_bytes: u64,
+    /// The automation scheduler and its limits.
+    pub automation: automation::AutomationSettings,
+    /// Map image tiles (`https://…/{z}/{x}/{y}.png`), chosen by the administrator;
+    /// `None` keeps the map view offline (no outside requests).
+    pub map_tiles: Option<String>,
 }
 
 impl Default for HttpSettings {
@@ -79,6 +89,8 @@ impl Default for HttpSettings {
             data_dir: std::env::temp_dir().join("kanban-craft-data"),
             attachment_max_bytes: 25 * 1024 * 1024,
             workspace_storage_bytes: 2 * 1024 * 1024 * 1024,
+            automation: automation::AutomationSettings::default(),
+            map_tiles: None,
         }
     }
 }
@@ -302,6 +314,166 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/workspaces/{ws}/cards/{card}/locate",
             get(collab::locate_card),
+        )
+        // Phase 1E: search, personal views, board history, saved filters,
+        // priority and bulk changes.
+        .route("/search", get(productivity::search))
+        .route("/my-work", get(productivity::my_work))
+        .route("/dashboard", get(productivity::dashboard))
+        .route(
+            "/workspaces/{ws}/boards/{board}/search",
+            get(productivity::board_search),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/activity",
+            get(productivity::board_activity),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/filters",
+            get(productivity::list_filters).post(productivity::create_filter),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/filters/{filter}",
+            patch(productivity::update_filter).delete(productivity::delete_filter),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/bulk",
+            post(productivity::bulk),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/priority",
+            put(productivity::set_priority),
+        )
+        // v0.3.0: custom fields, card extras, extensions, templates, branding
+        // and automation.
+        .route(
+            "/workspaces/{ws}/boards/{board}/fields",
+            get(fields::list).post(fields::create),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/fields-order",
+            put(fields::reorder),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/fields/{field}",
+            patch(fields::update).delete(fields::delete),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/fields/{field}",
+            put(fields::set_value),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/more",
+            get(fields::card_more),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/location",
+            put(fields::set_location).delete(fields::clear_location),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/estimate",
+            put(fields::set_estimate),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/time",
+            post(fields::add_time),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/time/{entry}",
+            delete(fields::delete_time),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/blockers/{blocker}",
+            put(fields::add_blocker).delete(fields::remove_blocker),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/vote",
+            put(fields::add_vote).delete(fields::remove_vote),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/recurrence",
+            put(fields::set_recurrence),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/lists/{list}/wip",
+            put(fields::set_wip),
+        )
+        .route("/extensions", get(extensions::catalogue))
+        .route(
+            "/workspaces/{ws}/extensions",
+            get(extensions::workspace_list),
+        )
+        .route(
+            "/workspaces/{ws}/extensions/{ext}",
+            put(extensions::workspace_set),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/extensions",
+            get(extensions::board_list),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/extensions/{ext}",
+            patch(extensions::board_set),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/calendar.ics",
+            get(extensions::calendar_file),
+        )
+        .route("/workspaces/{ws}/theme", put(extensions::set_theme))
+        .route(
+            "/workspaces/{ws}/logo",
+            get(extensions::logo)
+                .put(extensions::set_logo)
+                .delete(extensions::delete_logo)
+                .layer(DefaultBodyLimit::max(tc_store::branding::LOGO_MAX_BYTES)),
+        )
+        .route(
+            "/workspaces/{ws}/templates",
+            get(templates::list).post(templates::create),
+        )
+        .route(
+            "/workspaces/{ws}/templates/{template}",
+            patch(templates::update).delete(templates::delete),
+        )
+        .route(
+            "/workspaces/{ws}/templates/{template}/duplicate",
+            post(templates::duplicate),
+        )
+        .route(
+            "/workspaces/{ws}/templates/{template}/use",
+            post(templates::use_template),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations",
+            get(automation::list).post(automation::create),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automation-runs",
+            get(automation::runs),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automation-suggestions",
+            get(automation::suggestions),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations/{automation}",
+            put(automation::update).delete(automation::delete),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations/{automation}/enabled",
+            put(automation::set_enabled),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations/{automation}/duplicate",
+            post(automation::duplicate),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations/{automation}/run",
+            post(automation::run_now),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/automations/{automation}/test",
+            post(automation::test),
         )
         .route("/notifications", get(collab::notifications))
         .route("/notifications/read", post(collab::mark_read))

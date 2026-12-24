@@ -1,6 +1,6 @@
 # Kanban Craft — Phase 0 Executive Summary
 
-Phase 0 was approved on 2026-12-22. Phase 1A implemented the initial sign-in and board workflow.
+Status: **Approved by the Product Owner** (2026-12-22) · Phase 1A has since been implemented — see the [Phase 1A completion report](phase-1a-completion-report.md).
 
 Phase 0 deliverables (consolidated as requested):
 [1 PRD & MVP scope](01-prd-and-mvp-scope.md) ·

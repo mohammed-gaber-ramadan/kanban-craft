@@ -12,7 +12,8 @@ import { AppShell } from "@/features/shell/AppShell";
 // Route-level code splitting: each page loads only when first visited.
 const AuthPage = lazy(() => import("@/features/auth/AuthPage").then((m) => ({ default: m.AuthPage })));
 const WorkspacePage = lazy(() => import("@/features/workspaces/WorkspacePage"));
-const HomeRedirect = lazy(() => import("@/features/workspaces/WorkspacePage").then((m) => ({ default: m.HomeRedirect })));
+const DashboardPage = lazy(() => import("@/features/home/DashboardPage"));
+const MyWorkPage = lazy(() => import("@/features/home/MyWorkPage"));
 const BoardPage = lazy(() => import("@/features/board/BoardPage"));
 const MembersPage = lazy(() => import("@/features/members/MembersPage"));
 const InvitePage = lazy(() => import("@/features/members/InvitePage"));
@@ -63,7 +64,8 @@ function Routes() {
   // card panel opens or closes), move focus to the main region so keyboard and
   // screen-reader users start at the new content.
   useEffect(() => {
-    const strip = (p: string) => p.replace(/\/c\/[^/]+$/, "");
+    // Ignore the card panel and the board's view settings (after "?").
+    const strip = (p: string) => p.split("?")[0]!.replace(/\/c\/[^/]+$/, "");
     if (strip(previous.current) !== strip(path)) document.getElementById("main")?.focus({ preventScroll: true });
     previous.current = path;
   }, [path]);
@@ -102,7 +104,9 @@ function Routes() {
       </ParamsProvider>
     );
   }
-  if (path === "/") return <HomeRedirect />;
+  const bare = path.split("?")[0];
+  if (bare === "/my-work") return <MyWorkPage />;
+  if (bare === "/") return <DashboardPage />;
   return <Navigate to="/" replace />;
 }
 
