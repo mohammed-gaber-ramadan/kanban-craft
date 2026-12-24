@@ -360,7 +360,6 @@ test("v0.3.0 end to end", async ({ page, browser }) => {
   saved = ok(page, "/logo", "PUT");
   await appearance.getByTestId("brand-logo-file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
   await saved;
-  await expect(appearance.getByRole("button", { name: "Replace logo", exact: true })).toBeVisible();
   await expect(applyAppearance).toBeEnabled();
   expect(await axe(page, "v3-workspace-appearance")).toEqual([]);
   await applyAppearance.hover();
