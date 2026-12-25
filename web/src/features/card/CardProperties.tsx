@@ -97,7 +97,7 @@ export function CardProperties(props: Props) {
         </span>
       </>
     ) : null;
-    const box = "h-auto min-h-9 max-w-full shrink py-1 font-normal whitespace-normal pointer-coarse:min-h-11";
+    const box = "h-auto min-h-9 max-w-full shrink py-1 font-normal whitespace-normal pointer-coarse:min-h-11 @[44rem]:@max-[52rem]:px-1.5";
     if (!editable)
       return at ? (
         <span className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0", box, style)} data-testid={`card-${which}`}>
@@ -164,7 +164,7 @@ export function CardProperties(props: Props) {
   return (
     <div className="@container min-w-0">
       <div
-        className="grid grid-cols-1 gap-x-4 @[44rem]:grid-cols-3 @[60rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_13.5rem_minmax(15.5rem,1.4fr)]"
+        className="grid grid-cols-1 gap-x-4 @[44rem]:grid-cols-3 @[60rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(16rem,1.5fr)_minmax(20rem,1.8fr)]"
         data-testid="card-properties"
       >
         <Property icon={<KanbanIcon aria-hidden="true" />} title={tt("card.list", "List")} testId="card-list">

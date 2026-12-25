@@ -103,7 +103,8 @@ jobs:
       - run: npm run build
       - run: cargo build --release -p tc-app
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - name: Run browser tests in isolated groups
+        run: node scripts/e2e-parts.mjs
 
   secrets:
     runs-on: ubuntu-latest
