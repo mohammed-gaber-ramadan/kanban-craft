@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FormField } from "@/components/FormField";
 import { Logo } from "@/components/Logo";
 import { api, type InstanceState } from "@/lib/api";
-import { matchPath, navigate, usePath } from "@/lib/router";
+import { Link, matchPath, navigate, usePath } from "@/lib/router";
 import { keys } from "@/app/queries";
 import { errorMessage, fieldOf } from "@/app/errors";
 import { InvitationSummary } from "@/features/members/InvitePage";
@@ -165,6 +165,11 @@ export function AuthPage({ instance }: { instance: InstanceState }) {
             )}
           </CardContent>
         </Card>
+        <p className="mt-4 text-center text-sm">
+          <Link to="/help" className="inline-flex min-h-11 items-center rounded-sm text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" data-testid="auth-help">
+            {t("shell.help")}
+          </Link>
+        </p>
       </div>
     </main>
   );

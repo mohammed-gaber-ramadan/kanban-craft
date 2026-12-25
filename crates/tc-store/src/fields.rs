@@ -271,7 +271,17 @@ pub fn recurrence(raw: &Value) -> Result<Option<Value>, StoreError> {
     if !["day", "week", "month"].contains(&unit) || !(1..=365).contains(&every) {
         return Err(StoreError::Invalid("invalid_recurrence"));
     }
-    Ok(Some(json!({ "unit": unit, "every": every })))
+    let mut rule = json!({ "unit": unit, "every": every });
+    // Where the rule was made: "every week at 09:00" stays 09:00 there when the
+    // clocks change. Rules without it repeat by exact days of 24 hours.
+    if let Some(tz) = raw.get("timezone").filter(|v| !v.is_null()) {
+        let tz = tz
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 64)
+            .ok_or(StoreError::Invalid("invalid_time_zone"))?;
+        rule["timezone"] = json!(tz);
+    }
+    Ok(Some(rule))
 }
 
 impl WorkspaceTx {
@@ -878,6 +888,9 @@ impl WorkspaceTx {
     ) -> Result<(), StoreError> {
         self.editable_card(board_id, card_id).await?;
         let rule = recurrence(raw)?;
+        if let Some(tz) = rule.as_ref().and_then(|r| r["timezone"].as_str()) {
+            self.require_time_zone(tz).await?;
+        }
         sqlx::query("update cards set recurrence = $2, version = version + 1, updated_at = now() where id = $1")
             .bind(card_id)
             .bind(rule.clone().map(Json))
@@ -957,15 +970,38 @@ impl WorkspaceTx {
             .unwrap_or(1)
             .clamp(1, 365);
         let unit = rule.0.get("unit").and_then(Value::as_str).unwrap_or("week");
-        let shift = |t: Option<OffsetDateTime>| t.map(|t| add_period(t, unit, every));
+        let tz = rule.0.get("timezone").and_then(Value::as_str);
         let copy = self.duplicate_card(board_id, card_id, list, &title).await?;
         self.copy_card_parts(card_id, copy.id, true, true).await?;
-        let (new_start, mut new_due) = (shift(start), shift(due));
-        if new_due.is_none() && new_start.is_none() {
-            new_due = Some(add_period(OffsetDateTime::now_utc(), unit, every));
+        // Checklist deadlines move on with the card's own dates.
+        let items: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
+            "select id, due_at from checklist_items where card_id = $1 and due_at is not null",
+        )
+        .bind(copy.id)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        for (item, due) in items {
+            sqlx::query("update checklist_items set due_at = $2 where id = $1")
+                .bind(item)
+                .bind(self.next_occurrence(due, unit, every, tz).await?)
+                .execute(&mut *self.tx)
+                .await?;
         }
+        let new_start = match start {
+            Some(t) => Some(self.next_occurrence(t, unit, every, tz).await?),
+            None => None,
+        };
+        let new_due = match due {
+            Some(t) => Some(self.next_occurrence(t, unit, every, tz).await?),
+            None if new_start.is_none() => Some(
+                self.next_occurrence(OffsetDateTime::now_utc(), unit, every, tz)
+                    .await?,
+            ),
+            None => None,
+        };
         sqlx::query(
             "update cards set start_at = $2, due_at = $3, due_complete = false, recurrence = $4,
+                    start_has_time = (select start_has_time from cards where id = $5),
                     reminder_minutes = (select reminder_minutes from cards where id = $5)
              where id = $1",
         )
@@ -992,9 +1028,50 @@ impl WorkspaceTx {
         Ok(Some(copy.id))
     }
 
-    /// Copies labels, checklists (unticked), custom field values, priority,
-    /// estimate and location from one card to another of the same board; and
-    /// optionally assignees and link attachments.
+    /// Fails unless PostgreSQL knows this IANA time zone.
+    pub async fn require_time_zone(&mut self, tz: &str) -> Result<(), StoreError> {
+        let known: bool =
+            sqlx::query_scalar("select exists (select 1 from pg_timezone_names where name = $1)")
+                .bind(tz)
+                .fetch_one(&mut *self.tx)
+                .await?;
+        if known {
+            Ok(())
+        } else {
+            Err(StoreError::Invalid("invalid_time_zone"))
+        }
+    }
+
+    /// `t` moved on by one period: at the same local time in `tz` when the rule
+    /// has a zone (so changing clocks don't shift it), else by exact time.
+    async fn next_occurrence(
+        &mut self,
+        t: OffsetDateTime,
+        unit: &str,
+        every: i64,
+        tz: Option<&str>,
+    ) -> Result<OffsetDateTime, StoreError> {
+        let Some(tz) = tz else {
+            return Ok(add_period(t, unit, every));
+        };
+        Ok(sqlx::query_scalar(
+            "select ((($1::timestamptz at time zone $2) + make_interval(
+                        months => case when $3 = 'month' then $4::int else 0 end,
+                        weeks => case when $3 = 'week' then $4::int else 0 end,
+                        days => case when $3 = 'day' then $4::int else 0 end)) at time zone $2)",
+        )
+        .bind(t)
+        .bind(tz)
+        .bind(unit)
+        .bind(every as i32)
+        .fetch_one(&mut *self.tx)
+        .await?)
+    }
+
+    /// Copies labels, checklists (unticked, with their items' due times), custom
+    /// field values, priority, estimate and location from one card to another of
+    /// the same board; and optionally assignees (of the card and its checklist
+    /// items) and link attachments.
     pub async fn copy_card_parts(
         &mut self,
         from: Uuid,
@@ -1049,13 +1126,16 @@ impl WorkspaceTx {
             .execute(&mut *self.tx)
             .await?;
             sqlx::query(
-                "insert into checklist_items (id, checklist_id, card_id, workspace_id, text, position)
-                 select gen_random_uuid(), $2, $3, workspace_id, text, position from checklist_items
-                 where checklist_id = $1",
+                "insert into checklist_items (id, checklist_id, card_id, workspace_id, text, position, due_at, assignee_id)
+                 select gen_random_uuid(), $2, $3, i.workspace_id, i.text, i.position, i.due_at,
+                        case when $4 and tc_user_can_view_board(i.assignee_id, t.board_id) then i.assignee_id end
+                 from checklist_items i join cards t on t.id = $3
+                 where i.checklist_id = $1",
             )
             .bind(old)
             .bind(id)
             .bind(to)
+            .bind(assignees)
             .execute(&mut *self.tx)
             .await?;
         }

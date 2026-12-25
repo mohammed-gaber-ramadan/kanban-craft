@@ -285,7 +285,13 @@ pub async fn use_template(
         let title = validation::board_title(body.title.as_deref().unwrap_or(&name))?;
         let board: TemplateBoard = serde_json::from_value(payload).map_err(|_| bad())?;
         let board_id = ws
-            .apply_board_template(&board, &title, body.private, body.with_cards)
+            .apply_board_template(
+                &board,
+                &title,
+                body.private,
+                body.with_cards,
+                body.options.timezone.as_deref(),
+            )
             .await?;
         let summary = ws.board(board_id).await?;
         let v = board_json(&ws, &summary);

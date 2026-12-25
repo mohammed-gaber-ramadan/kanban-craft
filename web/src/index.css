@@ -366,8 +366,8 @@
 
 /*
  * Workspace branding: --ws-brand/--ws-brand-on/--ws-accent/--ws-accent-on are
- * set on the app shell for the open workspace. Only the navigation, the header
- * and accent marks use them; text colours come from the server's contrast check.
+ * set on the app shell for the open workspace, and on each workspace's own mark.
+ * Only the navigation, the header and the marks use them; text colours come from the server's contrast check.
  */
 [data-ws-nav="tinted"] .app-sidebar {
   background: color-mix(in oklab, var(--ws-brand) 12%, var(--rail));
@@ -380,6 +380,7 @@
   --muted-foreground: var(--ws-brand-on);
   --muted: transparent;
   --primary: var(--ws-brand-on);
+  --primary-foreground: var(--ws-brand);
   --card: var(--ws-brand-on);
   color: var(--ws-brand-on);
 }
@@ -404,10 +405,17 @@
   --border: var(--ws-brand-on);
   --accent: transparent;
   --accent-foreground: var(--ws-brand-on);
+  --primary: var(--ws-brand-on);
+  --primary-foreground: var(--ws-brand);
   background: var(--ws-brand);
   color: var(--ws-brand-on);
 }
-[data-ws-brand] .app-ws-mark {
+/* A mark carries its own workspace's colours, never those of the open workspace around it. */
+[data-ws-nav="brand"] .app-sidebar .app-ws-mark:not([data-ws-brand]) {
+  background: transparent;
+  outline: 1px solid var(--ws-brand-on);
+}
+.app-ws-mark[data-ws-brand] {
   background: var(--ws-accent, var(--ws-brand));
   color: var(--ws-accent-on, var(--ws-brand-on));
 }

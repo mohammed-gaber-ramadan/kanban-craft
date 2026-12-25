@@ -60,16 +60,15 @@ test("two people collaborate on cards in real time", async ({ page, browser }) =
   await card(page, "Ship the report").click();
   const panel = page.getByTestId("card-panel");
   await expect(panel).toBeVisible();
-  await panel.getByTestId("bar-members").click();
+  await panel.getByTestId("members-edit").click();
   await page.locator(`[data-testid="member-option"][data-email="${MATE.email}"]`).click();
   await page.keyboard.press("Escape");
   await expect(panel.locator(`[data-testid="card-assignees"] [data-email="${MATE.email}"]`)).toBeVisible();
   // ...and the teammate's board shows the avatar live.
   await expect(card(mate, "Ship the report").getByTestId("tile-assignees")).toContainText("RR", { timeout: 10_000 });
 
-  // Labels: create and apply one through the "Add to card" menu.
-  await panel.getByTestId("bar-add").click();
-  await page.getByTestId("add-labels").click();
+  // Labels: create and apply one from the labels row.
+  await panel.getByTestId("labels-edit").click();
   await page.getByTestId("label-create").click();
   await page.getByTestId("label-name").fill("Reports");
   await page.getByRole("radio", { name: "purple", exact: true }).click();
@@ -80,14 +79,14 @@ test("two people collaborate on cards in real time", async ({ page, browser }) =
   await expect(panel.getByTestId("card-labels")).toContainText("Reports");
 
   // Dates: a due date.
-  await panel.getByTestId("bar-dates").click();
-  await page.getByTestId("due-enabled").click();
-  await page.getByTestId("due-date").fill("2030-06-15");
-  await page.getByTestId("dates-save").click();
+  await panel.getByTestId("card-due").click();
+  await page.getByTestId("due-popover").getByTestId("picker-date").fill("2030-06-15");
+  await page.getByTestId("picker-save").click();
   await expect(panel.getByTestId("card-due")).toContainText("2030");
 
   // Checklist with progress.
-  await panel.getByTestId("bar-checklist").click();
+  await panel.getByTestId("bar-add").click();
+  await page.getByTestId("add-checklist").click();
   await page.getByTestId("checklist-add").click();
   await panel.getByTestId("checklist-add-item").click();
   for (const item of ["Draft", "Review"]) {
@@ -110,7 +109,8 @@ test("two people collaborate on cards in real time", async ({ page, browser }) =
   await expect(panel.getByTestId("card-description").locator("strong")).toHaveText("without names");
 
   // Attachment: a file from the computer.
-  await panel.getByTestId("bar-attachment").click();
+  await panel.getByTestId("bar-add").click();
+  await page.getByTestId("add-attachment").click();
   await page.getByTestId("attachment-file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(panel.locator('[data-testid="attachment"][data-name="notes.txt"]')).toBeVisible();
 
@@ -147,7 +147,7 @@ test("two people collaborate on cards in real time", async ({ page, browser }) =
   await mate.getByTestId("reply-editor").click();
   await mate.keyboard.type("On it");
   await mate.getByTestId("reply-editor-save").click();
-  await expect(mate.getByTestId("comment-body").filter({ hasText: "On it" })).toBeVisible();
+  await expect(mate.getByTestId("comment-body").filter({ hasText: "On it" })).toHaveText(/@Avery Admin\s+On it/);
   await expect(page.getByTestId("card-panel").getByTestId("comment-body").filter({ hasText: "On it" })).toBeVisible({ timeout: 10_000 });
   await mate.keyboard.press("Escape");
   await page.keyboard.press("Escape");

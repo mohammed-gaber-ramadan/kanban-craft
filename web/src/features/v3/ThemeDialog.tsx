@@ -1,6 +1,7 @@
 // Appearance (v0.3.0): five original application themes, each with light,
 // dark and system modes. Choosing applies at once and is remembered in this
 // browser. Workspace branding only adds its accent marks on top.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { CheckIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -51,6 +52,7 @@ export default function ThemeDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>{tt("theme.title", "Appearance")}</DialogTitle>
           <DialogDescription>{tt("theme.intro", "Pick a theme and how light or dark it is. Changes apply straight away.")}</DialogDescription>
+          <HelpLink to="themes" about={tt("theme.title", "Appearance")} className="-ms-2.5 w-fit" />
         </DialogHeader>
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-semibold">{tt("theme.mode", "Mode")}</legend>

@@ -62,6 +62,10 @@ try {
         param($o) (($o.Split("`n") | Where-Object { $_ -match 'Initial board JS|FAIL' }) | ForEach-Object { $_.Trim() }) -join '; '
     }
     Invoke-Gate 'Server release build (cargo build --release)' { cargo build --release -p tc-app }
+    # A process of its own: the script stops at its first error.
+    Invoke-Gate 'Claude Desktop extension (.mcpb) build' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\build-extension.ps1') } {
+        param($o) ([regex]::Match($o, '\(\d+ KB, SHA-256 \w{12}')).Value.TrimStart('(')
+    }
 
     Invoke-Gate 'Migrations on a clean dedicated database' {
         $db = 'tc_ci_migrate'
@@ -83,7 +87,7 @@ try {
     else {
         # TC_E2E_EXE lets the browser tests use the release build made above.
         if (-not $env:TC_E2E_EXE) { $env:TC_E2E_EXE = Join-Path $env:CARGO_TARGET_DIR 'release\kanban-craft.exe' }
-        Invoke-Gate 'End-to-end + accessibility (Playwright, Chromium desktop/phone/tablet)' { Push-Location web; npx playwright test --reporter=line; $c = $LASTEXITCODE; Pop-Location; $global:LASTEXITCODE = $c } {
+        Invoke-Gate 'End-to-end + accessibility (Playwright, Chromium desktop/phone/tablet)' { node (Join-Path $root 'scripts\e2e-parts.mjs') } {
             param($o) Get-TcPlaywrightCounts $o
         }
     }

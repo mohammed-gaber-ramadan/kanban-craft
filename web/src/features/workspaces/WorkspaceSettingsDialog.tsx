@@ -1,5 +1,5 @@
 import "@/lib/i18n-extra";
-// Workspace settings: name, description, archive / restore (owner).
+// Workspace settings: name, description, appearance, export, archive / restore (owner).
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { api, ApiError, type Workspace, type WorkspacePermissions } from "@/lib/
 import { keys } from "@/app/queries";
 import { errorMessage, fieldOf } from "@/app/errors";
 import WorkspaceAppearance from "@/features/v3/WorkspaceAppearance";
+import WorkspaceExport from "./WorkspaceExport";
 
 interface Props {
   workspace: Workspace;
@@ -113,6 +114,12 @@ export default function WorkspaceSettingsDialog({ workspace, permissions, onClos
           <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error.message}
           </p>
+        )}
+        {permissions.export_workspace && (
+          <>
+            <Separator />
+            <WorkspaceExport workspaceId={workspace.id} />
+          </>
         )}
         {permissions.archive_workspace && (
           <>

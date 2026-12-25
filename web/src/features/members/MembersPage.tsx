@@ -2,6 +2,7 @@
 // and shareable invitation links (single use, expiring, revocable; no email
 // service needed). Controls follow the approved matrix (lib/roles.ts mirrors
 // tc-core); the server re-checks every request.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,6 +34,7 @@ import { api, ApiError, type Invitation, type Member, type MembersData, type Rol
 import { Link, Navigate, useNavigate, useParams } from "@/lib/router";
 import { ASSIGNABLE_ROLES, canChangeRole, canRemoveMember, INVITATION_DAYS, invitationLink } from "@/lib/roles";
 import { formatDate } from "@/lib/i18n";
+import { copyText } from "@/lib/clipboard";
 import { keys, useMembers } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import { cn } from "@/lib/utils";
@@ -76,6 +78,7 @@ export function MembersPage() {
               {t("members.intro", { workspace: data.workspace.name })}
             </p>
           )}
+          <HelpLink to="members-and-roles" about={t("members.title")} className="-ms-2.5 w-fit" />
         </div>
         {data?.permissions.transfer_ownership && (
           <Button variant="outline" className="h-10" onClick={() => setTransferOpen(true)} data-testid="open-transfer">
@@ -428,12 +431,8 @@ function LinkDialog({ link, onClose }: { link: string; onClose: () => void }) {
   const { t } = useTranslation();
   const id = useId();
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success(t("members.copied"));
-    } catch {
-      toast.error(t("members.copyFailed"));
-    }
+    if (await copyText(link)) toast.success(t("members.copied"));
+    else toast.error(t("members.copyFailed"));
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

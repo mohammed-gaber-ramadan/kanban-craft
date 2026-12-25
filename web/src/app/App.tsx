@@ -14,9 +14,15 @@ const AuthPage = lazy(() => import("@/features/auth/AuthPage").then((m) => ({ de
 const WorkspacePage = lazy(() => import("@/features/workspaces/WorkspacePage"));
 const DashboardPage = lazy(() => import("@/features/home/DashboardPage"));
 const MyWorkPage = lazy(() => import("@/features/home/MyWorkPage"));
+const IntegrationsPage = lazy(() => import("@/features/integrations/IntegrationsPage"));
+const AuthorizePage = lazy(() => import("@/features/integrations/AuthorizePage"));
 const BoardPage = lazy(() => import("@/features/board/BoardPage"));
 const MembersPage = lazy(() => import("@/features/members/MembersPage"));
 const InvitePage = lazy(() => import("@/features/members/InvitePage"));
+const HelpPage = lazy(() => import("@/features/help/HelpPage"));
+const HelpSignedOut = lazy(() => import("@/features/help/HelpSignedOut"));
+
+const isHelp = (path: string) => /^\/help([/?]|$)/.test(path);
 
 function Splash() {
   const { t } = useTranslation();
@@ -106,12 +112,16 @@ function Routes() {
   }
   const bare = path.split("?")[0];
   if (bare === "/my-work") return <MyWorkPage />;
+  if (bare === "/integrations") return <IntegrationsPage />;
+  if (bare === "/authorize") return <AuthorizePage key={path} />;
+  if (isHelp(path)) return <HelpPage />;
   if (bare === "/") return <DashboardPage />;
   return <Navigate to="/" replace />;
 }
 
 /** Authentication gate: offline → sign-in / setup → application shell. */
 function Root() {
+  const help = isHelp(usePath());
   const instance = useInstance();
   const me = useMe();
   const offline = instance.error instanceof NetworkError || me.error instanceof NetworkError;
@@ -122,7 +132,7 @@ function Root() {
     // same page (board, card...) opens.
     return instance.data ? (
       <Suspense fallback={<Splash />}>
-        <AuthPage instance={instance.data} />
+        {help ? <HelpSignedOut /> : <AuthPage instance={instance.data} />}
       </Suspense>
     ) : (
       <OfflinePage />

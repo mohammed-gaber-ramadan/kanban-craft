@@ -6,15 +6,16 @@
 
 use crate::boards::require_board;
 use crate::collab::commit;
-use crate::session::AuthUser;
+use crate::session::{Agent, AuthUser};
 use crate::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::json;
 use tc_core::permissions::BoardAction;
+use tc_store::agents::CardQuery;
 use tc_store::productivity::{activity_kinds, BulkOp};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -39,11 +40,12 @@ pub struct SearchQuery {
 pub async fn search(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    agent: Option<Extension<Agent>>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Response, ApiError> {
     let q: String = query.q.trim().chars().take(100).collect();
     let limit = query.limit.unwrap_or(20).clamp(1, 50);
-    let results = state.db.search(user.id, &q, limit).await?;
+    let results = state.db.search(user.id, &q, limit, only(&agent)).await?;
     Ok(Json(json!({ "query": q, "results": results })).into_response())
 }
 
@@ -66,12 +68,104 @@ pub async fn board_search(
     Ok(Json(json!({ "card_ids": ids })).into_response())
 }
 
+/// Open cards and checklist items assigned to the caller.
 pub async fn my_work(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    agent: Option<Extension<Agent>>,
 ) -> Result<Response, ApiError> {
-    let cards = state.db.my_work(user.id).await?;
-    Ok(Json(json!({ "cards": cards, "me": user.id })).into_response())
+    let cards = state.db.my_work(user.id, only(&agent)).await?;
+    let items = state.db.my_items(user.id, only(&agent)).await?;
+    Ok(Json(json!({ "cards": cards, "items": items, "me": user.id })).into_response())
+}
+
+/// The workspaces a request may look into, when its token is limited to some.
+fn only(agent: &Option<Extension<Agent>>) -> Option<&[Uuid]> {
+    agent
+        .as_ref()
+        .and_then(|Extension(a)| a.workspaces.as_deref())
+}
+
+#[derive(Deserialize)]
+pub struct CardsQuery {
+    q: Option<String>,
+    board_id: Option<Uuid>,
+    list_id: Option<Uuid>,
+    label: Option<String>,
+    assignee_id: Option<Uuid>,
+    #[serde(default)]
+    unassigned: bool,
+    priority: Option<i16>,
+    completed: Option<bool>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    due_before: Option<OffsetDateTime>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    due_after: Option<OffsetDateTime>,
+    #[serde(default)]
+    archived: bool,
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+/// One page of a workspace's cards matching every given filter.
+pub async fn find_cards(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path(ws_id): Path<Uuid>,
+    Query(q): Query<CardsQuery>,
+) -> Result<Response, ApiError> {
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let offset = q.offset.unwrap_or(0).clamp(0, 10_000);
+    let query = CardQuery {
+        text: q.q.map(|t| t.trim().chars().take(100).collect()),
+        board_id: q.board_id,
+        list_id: q.list_id,
+        label: q.label,
+        assignee: q.assignee_id,
+        unassigned: q.unassigned,
+        priority: q.priority,
+        completed: q.completed,
+        due_before: q.due_before,
+        due_after: q.due_after,
+        archived: q.archived,
+    };
+    let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
+    let (cards, mut total) = ws.find_cards(&query, limit, offset).await?;
+    if cards.is_empty() && offset > 0 {
+        // Past the last match there is no row to read the count from.
+        total = ws.find_cards(&query, 1, 0).await?.1;
+    }
+    ws.commit().await?;
+    Ok(Json(json!({ "cards": cards, "total": total })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct ItemsQuery {
+    board_id: Option<Uuid>,
+    assignee_id: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339")]
+    due_before: OffsetDateTime,
+    limit: Option<i64>,
+}
+
+/// Open checklist items of a workspace with a deadline before a moment.
+pub async fn items_due(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path(ws_id): Path<Uuid>,
+    Query(q): Query<ItemsQuery>,
+) -> Result<Response, ApiError> {
+    let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
+    let items = ws
+        .items_due(
+            q.board_id,
+            q.assignee_id,
+            q.due_before,
+            q.limit.unwrap_or(100).clamp(1, 500),
+        )
+        .await?;
+    ws.commit().await?;
+    Ok(Json(json!({ "items": items })).into_response())
 }
 
 pub async fn dashboard(
@@ -79,7 +173,8 @@ pub async fn dashboard(
     AuthUser(user): AuthUser,
 ) -> Result<Response, ApiError> {
     let dashboard = state.db.dashboard(user.id).await?;
-    Ok(Json(json!({ "dashboard": dashboard, "me": user.id })).into_response())
+    let items = state.db.my_items(user.id, None).await?;
+    Ok(Json(json!({ "dashboard": dashboard, "items": items, "me": user.id })).into_response())
 }
 
 #[derive(Deserialize)]

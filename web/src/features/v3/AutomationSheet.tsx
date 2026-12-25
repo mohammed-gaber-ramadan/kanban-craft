@@ -2,6 +2,7 @@
 // and board buttons, suggestions, reports and run history, with a three-step
 // builder (trigger → conditions and actions → review and save). Everything is
 // chosen from lists; nothing typed here is ever run as code.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
+import { DateField } from "@/components/DateField";
+import { TimeField } from "@/components/TimeField";
 import type { BoardDetail } from "@/lib/api";
 import { v3, type Automation, type AutomationInput, type AutomationKind, type AutomationRun, type Schedule } from "@/lib/api-v3";
 import { errorMessage } from "@/app/errors";
@@ -31,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { actionText, conditionText, sentence, triggerText } from "./automationText";
 import { inFieldOrder } from "./fieldFormat";
 import { useText, type TT } from "./text";
+import { browserZone } from "@/lib/dates";
 
 type Obj = Record<string, unknown> & { type: string };
 type Tab = AutomationKind | "suggestions" | "reports" | "activity";
@@ -38,14 +42,13 @@ type Tab = AutomationKind | "suggestions" | "reports" | "activity";
 interface Props {
   workspaceId: string;
   board: BoardDetail;
-  /** A prepared automation to open in the builder (list and card shortcuts). */
+  /** A prepared automation to open in the builder (list and card shortcuts), or `{ tab }` to start at one of the lists. */
   draft?: unknown;
   onChanged: () => void;
   onClose: () => void;
 }
 
 const KINDS: AutomationKind[] = ["rule", "scheduled", "due_date", "card_button", "board_button"];
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 function blank(kind: AutomationKind): AutomationInput {
   const trigger: Obj =
@@ -63,7 +66,7 @@ function blank(kind: AutomationKind): AutomationInput {
     trigger,
     conditions: { op: "and", items: [] },
     actions: [],
-    schedule: kind === "scheduled" ? { freq: "weekly", time: "09:00", weekdays: [1], tz: tz() } : null,
+    schedule: kind === "scheduled" ? { freq: "weekly", time: "09:00", weekdays: [1], tz: browserZone() } : null,
   };
 }
 
@@ -80,8 +83,9 @@ const asInput = (a: Automation): AutomationInput => ({
 export default function AutomationSheet({ workspaceId, board, draft, onChanged, onClose }: Props) {
   const { t, tt } = useText();
   const qc = useQueryClient();
-  const initial = (draft ?? null) as AutomationInput | null;
-  const [tab, setTab] = useState<Tab>(initial?.kind ?? "rule");
+  const start = (draft ?? null) as AutomationInput | { tab: Tab } | null;
+  const initial = start && "kind" in start ? start : null;
+  const [tab, setTab] = useState<Tab>(initial?.kind ?? (start && "tab" in start ? start.tab : "rule"));
   const [editing, setEditing] = useState<{ id?: string; input: AutomationInput } | null>(
     initial ? { input: { ...blank(initial.kind), ...initial } } : null,
   );
@@ -126,6 +130,7 @@ export default function AutomationSheet({ workspaceId, board, draft, onChanged, 
           <ZapIcon className="size-5" aria-hidden="true" />
           <DialogTitle className="text-lg">{tt("auto.title", "Automation")}</DialogTitle>
           <DialogDescription className="sr-only">{tt("auto.intro", "Rules, schedules and buttons that do routine card work for you.")}</DialogDescription>
+          <HelpLink to="automation" about={tt("auto.title", "Automation")} className="ms-auto me-9" />
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:w-52 md:flex-col md:border-e md:border-b-0" aria-label={tt("auto.sections", "Automation sections")}>
@@ -488,7 +493,7 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
   const labels: [string, string][] = [["", tt("auto.anyLabel", "any label")], ...(board.labels ?? []).map((l) => [l.id, l.name || l.color] as [string, string])];
   const fields: [string, string][] = [["", tt("auto.anyField", "any field")], ...inFieldOrder(board.fields).map((f) => [f.id, f.name] as [string, string])];
   if (a.kind === "scheduled") {
-    const s = a.schedule ?? { freq: "weekly", time: "09:00", weekdays: [1], tz: tz() };
+    const s = a.schedule ?? { freq: "weekly", time: "09:00", weekdays: [1], tz: browserZone() };
     const setS = (p: Partial<Schedule>) => set({ schedule: { ...s, ...p } });
     const DAYS = [tt("auto.mon", "Mon"), tt("auto.tue", "Tue"), tt("auto.wed", "Wed"), tt("auto.thu", "Thu"), tt("auto.fri", "Fri"), tt("auto.sat", "Sat"), tt("auto.sun", "Sun")];
     return (
@@ -506,7 +511,7 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
           testId="auto-freq"
         />
         <Field label={tt("auto.time", "Time")}>
-          <Input type="time" value={s.time} onChange={(e) => setS({ time: e.target.value })} data-testid="auto-time" />
+          <TimeField label={tt("auto.time", "Time")} value={s.time} onChange={(time) => time && setS({ time })} data-testid="auto-time" />
         </Field>
         {s.freq === "weekly" && (
           <fieldset className="flex flex-wrap gap-2 sm:col-span-2">
@@ -852,10 +857,16 @@ function FieldValueInput({ board, fieldId, value, onChange }: { board: BoardDeta
   if (f?.kind === "dropdown")
     return <PickSelect label={tt("auto.value", "Value")} value={value ?? ""} onChange={onChange} options={[["", "—"], ...f.options.map((o) => [o.id, o.label] as [string, string])]} />;
   if (f?.kind === "checkbox") return <PickSelect label={tt("auto.value", "Value")} value={String(value === true)} onChange={(v) => onChange(v === "true")} options={[["true", "✓"], ["false", "—"]]} />;
+  if (f?.kind === "date")
+    return (
+      <Field label={tt("auto.value", "Value")}>
+        <DateField label={tt("auto.value", "Value")} value={typeof value === "string" && value ? value : null} onSave={(v) => onChange(v ?? "")} />
+      </Field>
+    );
   return (
     <Field label={tt("auto.value", "Value")}>
       <Input
-        type={f?.kind === "number" ? "number" : f?.kind === "date" ? "date" : "text"}
+        type={f?.kind === "number" ? "number" : "text"}
         value={value === undefined || value === null ? "" : String(value)}
         onChange={(e) => onChange(f?.kind === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)}
       />
@@ -1008,7 +1019,7 @@ function Suggestions({ workspaceId, board, canEdit, onUse }: { workspaceId: stri
               <p className="text-xs text-muted-foreground">{s.reason}</p>
             </div>
             {canEdit && (
-              <Button size="sm" onClick={() => onUse({ ...blank(s.draft.kind), ...s.draft, schedule: s.draft.schedule ? { ...s.draft.schedule, tz: tz() } : null })} data-testid="auto-suggestion-use">
+              <Button size="sm" onClick={() => onUse({ ...blank(s.draft.kind), ...s.draft, schedule: s.draft.schedule ? { ...s.draft.schedule, tz: browserZone() } : null })} data-testid="auto-suggestion-use">
                 {tt("auto.useSuggestion", "Set it up")}
               </Button>
             )}
@@ -1067,7 +1078,7 @@ function Reports({ workspaceId, board, canEdit, onCreate }: { workspaceId: strin
             onCreate({
               ...blank("scheduled"),
               name: tt("auto.weeklyReport", "Weekly board summary"),
-              schedule: { freq: "weekly", time: "16:00", weekdays: [5], tz: tz() },
+              schedule: { freq: "weekly", time: "16:00", weekdays: [5], tz: browserZone() },
               actions: [{ type: "report", to: "me" }],
             })
           }

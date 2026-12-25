@@ -40,6 +40,12 @@ export async function choose(trigger: Locator, option: string | { label: string 
   await expect(list).toHaveCount(0);
 }
 
+/** Picks something from the Actions menu of the open card. */
+export async function cardAction(page: Page, name: "Move…" | "Duplicate…" | "Make template…" | "Archive card") {
+  await page.getByTestId("card-panel").getByTestId("card-actions").click();
+  await page.getByTestId("card-actions-menu").getByRole("menuitem", { name }).click();
+}
+
 export function waitForMove(page: Page) {
   return page.waitForResponse((r) => r.url().includes("/move") && r.request().method() === "POST");
 }
@@ -80,6 +86,14 @@ export async function touchDrag(page: Page, source: Locator, to: { x: number; y:
 export async function clearToasts(page: Page) {
   const toasts = page.locator("[data-sonner-toast]");
   for (let i = 0; i < 12 && (await toasts.count()) > 0; i++) {
+    // One still sliding in would be missed, and the click would land behind it.
+    let before = "";
+    for (let n = 0; n < 20; n++) {
+      const now = JSON.stringify(await toasts.first().boundingBox({ timeout: 1000 }).catch(() => null));
+      if (now === before) break;
+      before = now;
+      await page.waitForTimeout(50);
+    }
     await toasts
       .first()
       .locator("[data-close-button]")
@@ -96,6 +110,27 @@ export async function screenshot(page: Page, name: string) {
   // Let hover/selection transitions (150 ms) finish so the picture shows the settled state.
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(SCREENSHOTS, name) });
+}
+
+/** What is on the clipboard, read by pasting it into an empty page. */
+export async function pasted(page: Page) {
+  const scratch = await page.context().newPage();
+  await scratch.setContent("<textarea></textarea>");
+  await scratch.locator("textarea").click();
+  await scratch.keyboard.press("ControlOrMeta+V");
+  const text = await scratch.locator("textarea").inputValue();
+  await scratch.close();
+  return text;
+}
+
+/** Copies text the way a person does: selects it on a page and presses Ctrl+C. */
+export async function copyText(page: Page, text: string) {
+  const scratch = await page.context().newPage();
+  await scratch.setContent("<textarea></textarea>");
+  await scratch.locator("textarea").fill(text);
+  await scratch.locator("textarea").selectText();
+  await scratch.keyboard.press("ControlOrMeta+C");
+  await scratch.close();
 }
 
 /** Calls the API from the page (same origin, session cookie), for test setup. */

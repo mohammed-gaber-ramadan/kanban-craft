@@ -3,6 +3,7 @@
 // ranges. They live in the address with the other filters.
 import "@/lib/i18n-extra";
 import { SelectField } from "@/components/ui/select";
+import { DateField } from "@/components/DateField";
 import type { BoardDetail } from "@/lib/api";
 import type { FieldFilter, FieldOp } from "@/lib/view-state";
 import { selectClass } from "@/features/views/shared";
@@ -68,11 +69,18 @@ export function FieldFilters({ board, value, onChange }: { board: BoardDetail; v
                     { value: "false", label: "—" },
                   ]}
                 />
+              ) : f.kind === "date" ? (
+                <DateField
+                  label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })}
+                  value={current.value || null}
+                  onSave={(v) => set({ ...current, value: v ?? "" })}
+                  data-testid="filter-field-value"
+                />
               ) : (
                 <input
                   aria-label={tt("filters.fieldValue", "Value of {{field}}", { field: f.name })}
                   className={cn(selectClass, "min-w-0")}
-                  type={f.kind === "number" ? "number" : f.kind === "date" ? "date" : "text"}
+                  type={f.kind === "number" ? "number" : "text"}
                   value={current.value ?? ""}
                   onChange={(e) => set({ ...current, value: e.target.value })}
                   data-testid="filter-field-value"

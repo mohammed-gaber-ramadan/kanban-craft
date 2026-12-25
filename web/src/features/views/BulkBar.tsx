@@ -8,12 +8,13 @@ import { toast } from "sonner";
 import { ArchiveIcon, CheckIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
+import { DateField } from "@/components/DateField";
 import { type BoardDetail, type BulkAction, type BulkOp } from "@/lib/api";
+import { WORKDAY_END } from "@/lib/calendar";
 import { pro } from "@/lib/api-productivity";
 import { PRIORITY_KEY, PRIORITY_LEVELS } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
-import { selectClass } from "./shared";
 
 interface Props {
   workspaceId: string;
@@ -25,12 +26,6 @@ interface Props {
   onDone: () => void;
 }
 
-/** A date input value ("2026-12-31") as that day at 17:00 local time. */
-export const endOfWorkday = (day: string) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y!, m! - 1, d!, 17, 0, 0).toISOString();
-};
-
 export default function BulkBar({ workspaceId, board, selected, onSelectAll, onClear, onClose, onDone }: Props) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -38,7 +33,7 @@ export default function BulkBar({ workspaceId, board, selected, onSelectAll, onC
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [person, setPerson] = useState("");
   const [label, setLabel] = useState("");
-  const [day, setDay] = useState("");
+  const [due, setDue] = useState<string | null>(null);
   const ids = [...selected];
   const count = ids.length;
   const lists = [...board.lists].sort((a, b) => (a.position < b.position ? -1 : 1));
@@ -159,8 +154,16 @@ export default function BulkBar({ workspaceId, board, selected, onSelectAll, onC
           </span>
         )}
         <span className="inline-flex items-center gap-1">
-          <input type="date" className={selectClass} aria-label={t("bulk.dueDate")} value={day} onChange={(e) => setDay(e.target.value)} data-testid="bulk-due" />
-          <Button variant="outline" size="sm" disabled={none || !day} onClick={() => act({ type: "due", due_at: endOfWorkday(day) }, "bulk.dated")} data-testid="bulk-due-set">
+          <DateField
+            withTime
+            defaultTime={WORKDAY_END}
+            label={t("bulk.dueDate")}
+            value={due}
+            onSave={setDue}
+            sunday={board.extensions?.["enhanced-calendar"]?.week_start === "sunday"}
+            data-testid="bulk-due"
+          />
+          <Button variant="outline" size="sm" disabled={none || !due} onClick={() => act({ type: "due", due_at: due }, "bulk.dated")} data-testid="bulk-due-set">
             {t("bulk.setDue")}
           </Button>
           <Button variant="outline" size="sm" disabled={none} onClick={() => act({ type: "due", due_at: null }, "bulk.undated")}>

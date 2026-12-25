@@ -269,7 +269,20 @@ async fn first_admin_registration_and_registration_policy() {
         (StatusCode::FORBIDDEN, "registration_closed")
     );
 
-    h.open_registration(&admin).await;
+    // Changing the setting answers with the complete state, like GET /instance.
+    let (s, _, changed) = h
+        .call(
+            Method::PUT,
+            "/api/admin/registration",
+            Some(json!({"open_registration": true})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, _, state) = h.call(Method::GET, "/api/instance", None, None).await;
+    assert_eq!(changed, state);
+    assert_eq!(changed["open_registration"], true);
+    assert_eq!(changed["api_version"], tc_http::auth::API_VERSION);
     let (s, cookie, b) = h.register("second@example.com").await;
     assert_eq!(s, StatusCode::CREATED);
     assert_eq!(b["user"]["is_instance_admin"], false);

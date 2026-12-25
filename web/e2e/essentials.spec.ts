@@ -2,7 +2,7 @@
 // workspace ("Ops") so the Phase 1A journey data stays as the later projects expect.
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN } from "./env";
-import { apiCall, card, cardTitles, clearToasts, lane, mouseDrag, screenshot, signIn, waitForMove } from "./helpers";
+import { apiCall, card, cardAction, cardTitles, clearToasts, lane, mouseDrag, screenshot, signIn, waitForMove } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -164,7 +164,8 @@ test("edit title and description: save, cancel and safe Markdown", async () => {
 });
 
 test("move and duplicate from the details panel", async () => {
-  const move = panel().getByTestId("move-form");
+  await cardAction(page, "Move…");
+  const move = page.getByTestId("move-form");
   await move.getByRole("combobox", { name: "Move to list" }).click();
   await page.getByRole("option", { name: "Done", exact: true }).click();
   await move.getByRole("combobox", { name: "Position" }).click();
@@ -175,7 +176,8 @@ test("move and duplicate from the details panel", async () => {
   await expect(panel().getByText("in list Done · Roadmap")).toBeVisible();
   expect(await cardTitles(page, "Done")).toEqual(["Alpha v2"]);
 
-  const dup = panel().getByTestId("duplicate-form");
+  await cardAction(page, "Duplicate…");
+  const dup = page.getByTestId("duplicate-form");
   await expect(dup.getByLabel("Title of the copy")).toHaveValue("Copy of Alpha v2");
   await dup.getByRole("combobox", { name: "Into list" }).click();
   await page.getByRole("option", { name: "Backlog", exact: true }).click();
@@ -188,7 +190,7 @@ test("move and duplicate from the details panel", async () => {
 
 test("archive with undo, and restore from archived items", async () => {
   const archived = ok("/archive");
-  await panel().getByRole("button", { name: "Archive card" }).click();
+  await cardAction(page, "Archive card");
   await archived;
   await expect(panel()).toBeHidden();
   expect(await cardTitles(page, "Done")).toEqual([]);
@@ -198,7 +200,7 @@ test("archive with undo, and restore from archived items", async () => {
   await expect.poll(() => cardTitles(page, "Done")).toEqual(["Alpha v2"]);
 
   await card(page, "Alpha v2").click();
-  await panel().getByRole("button", { name: "Archive card" }).click();
+  await cardAction(page, "Archive card");
   await expect(panel()).toBeHidden();
   // Dismiss the "Card archived / Undo" notification first: dismissing it later
   // (for the screenshot) would be a click outside the panel and close it.
@@ -285,7 +287,7 @@ test("archived items: tabs with counts, list restore with its cards, card restor
   const archiveGammaAndList = async () => {
     await card(page, "Gamma").click();
     let done = ok("/archive");
-    await panel().getByRole("button", { name: "Archive card" }).click();
+    await cardAction(page, "Archive card");
     await done;
     await expect(panel()).toBeHidden();
     await lane(page, "In progress").getByTestId("list-menu").click();
@@ -666,7 +668,8 @@ test("workspace switching, archive (read-only) and restore", async () => {
   await card(page, "Alpha v2").click();
   await expect(panel()).toBeVisible();
   await expect(panel().getByRole("button", { name: "Edit title" })).toHaveCount(0);
-  await expect(panel().getByRole("button", { name: "Archive card" })).toHaveCount(0);
+  await expect(panel().getByTestId("card-actions")).toHaveCount(0);
+  await expect(panel().getByTestId("bar-add")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "All boards" }).click();

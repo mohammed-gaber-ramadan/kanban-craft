@@ -1,0 +1,15 @@
+[package]
+name = "tc-bridge"
+description = "Kanban Craft for Claude Desktop: passes MCP messages between a local program's stdin/stdout and the server's /mcp address."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kanban-craft-mcp"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+ureq = { workspace = true }

@@ -1,9 +1,11 @@
-import { useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+const SeveralCards = lazy(() => import("./SeveralCards"));
 
 interface Props {
   openLabel: string;
@@ -17,13 +19,16 @@ interface Props {
   testId?: string;
   /** Changing this number opens the composer (e.g. "Add card" in the list menu). */
   openRequest?: number;
+  /** Pasting several lines offers to add a card for each. */
+  several?: boolean;
 }
 
 /** Inline "add" control: Enter saves and keeps the field open for the next item. */
-export function Composer({ openLabel, inputLabel, placeholder, submitLabel, maxLength, onSubmit, disabled, className, testId, openRequest }: Props) {
+export function Composer({ openLabel, inputLabel, placeholder, submitLabel, maxLength, onSubmit, disabled, className, testId, openRequest, several }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const [pasted, setPasted] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [lastRequest, setLastRequest] = useState(openRequest);
   if (openRequest !== lastRequest) {
@@ -71,6 +76,12 @@ export function Composer({ openLabel, inputLabel, placeholder, submitLabel, maxL
         dir="auto"
         className="h-10 bg-card"
         onChange={(e) => setValue(e.target.value)}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text");
+          if (!several || !/\S[^\n]*\n\s*\S/.test(text)) return;
+          e.preventDefault();
+          setPasted(text);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setOpen(false);
@@ -95,6 +106,11 @@ export function Composer({ openLabel, inputLabel, placeholder, submitLabel, maxL
           <XIcon aria-hidden="true" />
         </Button>
       </div>
+      {pasted && (
+        <Suspense fallback={null}>
+          <SeveralCards text={pasted} onAdd={onSubmit} onClose={() => setPasted("")} />
+        </Suspense>
+      )}
     </form>
   );
 }

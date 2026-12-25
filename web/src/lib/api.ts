@@ -23,7 +23,7 @@ export interface InstanceState {
 }
 
 /** The server API version this web app needs (see tc-http `API_VERSION`). */
-export const REQUIRED_API_VERSION = 6;
+export const REQUIRED_API_VERSION = 9;
 
 /** A random id for this browser tab: live updates caused by this tab are ignored. */
 export const CLIENT_ID: string =
@@ -125,6 +125,7 @@ export interface WorkspacePermissions {
   view_members?: boolean;
   manage_members?: boolean;
   transfer_ownership?: boolean;
+  export_workspace?: boolean;
 }
 
 /** A background preset id (see `lib/backgrounds.ts`); the server validates it. */
@@ -176,6 +177,8 @@ export interface Card {
   labels?: string[];
   assignees?: string[];
   start_at?: string | null;
+  /** The start is an exact moment, not only a day. */
+  start_has_time?: boolean;
   due_at?: string | null;
   due_complete?: boolean;
   has_description?: boolean;
@@ -262,6 +265,19 @@ export interface ChecklistItem {
   done: boolean;
   done_by: string | null;
   done_at: string | null;
+  /** The one person responsible for this item (someone who can see the board). */
+  assignee_id: string | null;
+  assignee_name: string | null;
+  /** The item's own deadline, as an exact moment. */
+  due_at: string | null;
+}
+
+/** Left out: unchanged. `null`: cleared. */
+export interface ItemChange {
+  text?: string;
+  done?: boolean;
+  assignee_id?: string | null;
+  due_at?: string | null;
 }
 
 export interface Checklist {
@@ -307,6 +323,8 @@ export interface Activity {
 
 export interface CardDates {
   start_at: string | null;
+  /** The start is an exact moment (true) or only a day; left out in a change, it stays as it was. */
+  start_has_time?: boolean | null;
   due_at: string | null;
   due_complete: boolean;
   reminder_minutes: number | null;
@@ -542,7 +560,7 @@ export const api = {
     request<void>("DELETE", `${b(ws, board)}/cards/${card}/checklists/${checklist}`),
   addItem: (ws: string, board: string, card: string, checklist: string, text: string) =>
     request<{ id: string }>("POST", `${b(ws, board)}/cards/${card}/checklists/${checklist}/items`, { text }),
-  updateItem: (ws: string, board: string, card: string, item: string, body: { text?: string; done?: boolean }) =>
+  updateItem: (ws: string, board: string, card: string, item: string, body: ItemChange) =>
     request<void>("PATCH", `${b(ws, board)}/cards/${card}/checklist-items/${item}`, body),
   deleteItem: (ws: string, board: string, card: string, item: string) =>
     request<void>("DELETE", `${b(ws, board)}/cards/${card}/checklist-items/${item}`),
@@ -642,10 +660,28 @@ export interface WorkCard {
   title: string;
   priority: number;
   start_at: string | null;
+  start_has_time?: boolean;
   due_at: string | null;
   due_complete: boolean;
   updated_at: string;
   labels: Label[];
+}
+
+/** An open checklist item given to me (My work). */
+export interface WorkItem {
+  id: string;
+  text: string;
+  due_at: string | null;
+  assignee_id: string | null;
+  checklist_id: string;
+  checklist_title: string;
+  card_id: string;
+  card_title: string;
+  list_title: string;
+  board_id: string;
+  board_title: string;
+  workspace_id: string;
+  workspace_name: string;
 }
 
 export interface BoardLink {

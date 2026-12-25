@@ -256,6 +256,7 @@ export const Lane = memo(function Lane({ list, cards, readOnly, onAddCard, onOpe
             disabled={temp}
             onSubmit={(title) => onAddCard(list.id, title)}
             testId="add-card"
+            several
             openRequest={composeRequest}
           />
         </div>

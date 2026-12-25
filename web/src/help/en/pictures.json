@@ -1,0 +1,114 @@
+{
+  "access.webp": [
+    448,
+    800
+  ],
+  "appearance.webp": [
+    672,
+    928
+  ],
+  "archived.webp": [
+    512,
+    420
+  ],
+  "automation.webp": [
+    1152,
+    420
+  ],
+  "board.webp": [
+    1280,
+    800
+  ],
+  "bulk.webp": [
+    1280,
+    800
+  ],
+  "calendar.webp": [
+    1280,
+    800
+  ],
+  "card.webp": [
+    1216,
+    1040
+  ],
+  "chatgpt.webp": [
+    880,
+    928
+  ],
+  "checklist.webp": [
+    759,
+    363
+  ],
+  "claude-desktop.webp": [
+    880,
+    1115
+  ],
+  "dashboard.webp": [
+    1280,
+    800
+  ],
+  "export.webp": [
+    672,
+    462
+  ],
+  "extensions.webp": [
+    576,
+    728
+  ],
+  "fields.webp": [
+    512,
+    340
+  ],
+  "filters.webp": [
+    1280,
+    800
+  ],
+  "home.webp": [
+    1280,
+    800
+  ],
+  "insights.webp": [
+    512,
+    590
+  ],
+  "map.webp": [
+    1280,
+    800
+  ],
+  "members.webp": [
+    1024,
+    760
+  ],
+  "my-work.webp": [
+    1280,
+    800
+  ],
+  "search.webp": [
+    576,
+    454
+  ],
+  "table.webp": [
+    1280,
+    800
+  ],
+  "templates.webp": [
+    896,
+    560
+  ],
+  "themes.webp": [
+    768,
+    400
+  ],
+  "timeline.webp": [
+    1280,
+    800
+  ],
+  "tokens.webp": [
+    880,
+    346
+  ],
+  "workspace.webp": [
+    1280,
+    800
+  ]
+}

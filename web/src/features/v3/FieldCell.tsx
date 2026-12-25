@@ -3,6 +3,7 @@
 import "@/lib/i18n-extra";
 import { useState } from "react";
 import { SelectField } from "@/components/ui/select";
+import { DateField } from "@/components/DateField";
 import type { CustomField, FieldValue } from "@/lib/api";
 import { selectClass } from "@/features/views/shared";
 import { fieldText, optionColors, optionOf } from "./fieldFormat";
@@ -49,12 +50,14 @@ export function FieldCell({ field, value, editable, saving, cardTitle, onSave }:
       />
     );
   }
+  if (field.kind === "date")
+    return <DateField label={label} value={typeof value === "string" ? value : null} disabled={saving} placeholder="—" onSave={(v) => void onSave(v)} data-testid="table-field" />;
   const current = value === undefined || value === null ? "" : String(value);
   const shown = draft ?? current;
   return (
     <input
       aria-label={label}
-      type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : field.kind === "link" ? "url" : "text"}
+      type={field.kind === "number" ? "number" : field.kind === "link" ? "url" : "text"}
       className={`${selectClass} w-36`}
       value={shown}
       readOnly={saving}

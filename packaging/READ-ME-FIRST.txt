@@ -46,7 +46,8 @@ Everything stays on this computer, inside this folder:
 - .env                    the database passwords made for you on first start
                           (keep it private; never share it)
 
-Nothing is sent anywhere. There is no telemetry.
+Kanban Craft has no telemetry. When you connect an AI assistant, the
+assistant's provider receives the data that you allow the assistant to read.
 
 
 Back up
@@ -68,6 +69,15 @@ Uninstall
 ---------
 Stop Kanban Craft, then delete this folder (after keeping a backup if you want
 your boards).
+
+
+Claude Desktop
+--------------
+You can manage your boards by talking to Claude. In Kanban Craft, open your
+account menu, then "Developer integrations", and follow the Claude Desktop
+section: download the extension, open it with Claude Desktop, and enter the
+server address and an access token. Nothing else needs to be installed. What
+you ask Claude to read is sent to your own Claude account.
 
 
 Other computers on your network

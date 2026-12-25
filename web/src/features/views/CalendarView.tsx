@@ -1,22 +1,25 @@
 // Scheduled cards on a month or week calendar (weeks start on Monday). Cards
-// appear on their due day (and their start day when different); overdue and
-// completed cards are marked with colour, icon and text. People who may edit
-// drag a card to another day to reschedule it (its time of day, start date
+// appear on their due day (and their start day when different) and open
+// checklist items on the day of their deadline; overdue and completed ones are
+// marked with colour, icon and text. People who may edit drag a card to another day to reschedule it (its time of day, start date
 // offset and reminder are kept), or drag an unscheduled card onto a day.
 import "@/lib/i18n-extra";
-import { useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   CheckIcon,
+  CheckSquareIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   PlayIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { api, type BoardDetail, type Card } from "@/lib/api";
+import { api, type BoardDetail, type Card, type WorkItem } from "@/lib/api";
+import { pro } from "@/lib/api-productivity";
+import { daysBetween, shiftDays } from "@/lib/calendar";
 import { dueState } from "@/lib/dates";
 import { PriorityIcon, priorityOf } from "@/lib/priority";
 import { labelColor } from "@/lib/labels";
@@ -100,6 +103,27 @@ export default function CalendarView({
     return Array.from({ length: count }, (_, i) => addDays(start, i)).filter((d) => weekends || (d.getDay() !== 0 && d.getDay() !== 6));
   }, [mode, anchor, sunday, weekends]);
 
+  // Checklist deadlines up to the last day shown (of the cards shown).
+  const until = addDays(days[days.length - 1]!, 1).toISOString();
+  const items = useQuery({
+    queryKey: ["board-items", workspaceId, board.id, until],
+    queryFn: () => pro.boardItems(workspaceId, board.id, until),
+    placeholderData: keepPreviousData,
+  }).data;
+  useEffect(() => {
+    void qc.invalidateQueries({ queryKey: ["board-items", workspaceId, board.id] });
+  }, [qc, workspaceId, board.id, board.cards]);
+  const itemsByDay = useMemo(() => {
+    const cards = new Set(board.cards.map((c) => c.id));
+    const map = new Map<string, WorkItem[]>();
+    for (const i of items ?? []) {
+      if (!i.due_at || !cards.has(i.card_id)) continue;
+      const k = dayKey(new Date(i.due_at));
+      map.set(k, [...(map.get(k) ?? []), i]);
+    }
+    return map;
+  }, [items, board.cards]);
+
   const { byDay, unscheduled } = useMemo(() => {
     const map = new Map<string, Entry[]>();
     const push = (k: string, e: Entry) =>
@@ -157,7 +181,12 @@ export default function CalendarView({
     } else {
       const next = onDay(card.due_at, day);
       if (due && start)
-        start = new Date(start.getTime() + (next.getTime() - due.getTime()));
+        start = new Date(
+          shiftDays(
+            start.toISOString(),
+            daysBetween(due.toISOString(), next.toISOString()),
+          ),
+        );
       due = next;
     }
     try {
@@ -185,6 +214,9 @@ export default function CalendarView({
     }
   }
 
+  // What is being dragged. Not read back from the drag itself: WebKit can leave
+  // out data of a type it doesn't know.
+  const dragged = useRef<{ id: string; kind: Entry["kind"] | "none" } | null>(null);
   const onDragStart = (
     e: DragEvent,
     card: Card,
@@ -195,17 +227,14 @@ export default function CalendarView({
       JSON.stringify({ id: card.id, kind }),
     );
     e.dataTransfer.effectAllowed = "move";
+    dragged.current = { id: card.id, kind };
   };
   const onDrop = (e: DragEvent, day: string) => {
     e.preventDefault();
     setDragOver(null);
-    const raw = e.dataTransfer.getData("application/x-kanban-card");
-    if (!raw) return;
-    const { id, kind } = JSON.parse(raw) as {
-      id: string;
-      kind: Entry["kind"] | "none";
-    };
-    void reschedule(id, kind, day);
+    const card = dragged.current;
+    dragged.current = null;
+    if (card) void reschedule(card.id, card.kind, day);
   };
 
   // Colour the start edge by priority or first label (Enhanced calendar).
@@ -227,6 +256,7 @@ export default function CalendarView({
         type="button"
         draggable={canEdit}
         onDragStart={(e) => onDragStart(e, card, kind)}
+        onDragEnd={() => (dragged.current = null)}
         onClick={() => onOpenCard(card.id)}
         style={stripe(card)}
         className={cn(
@@ -280,6 +310,30 @@ export default function CalendarView({
               : done
                 ? t("due.complete")
                 : t("calendar.due")}
+        </span>
+      </button>
+    );
+  };
+
+  const itemChip = (i: WorkItem) => {
+    const overdue = Date.parse(i.due_at!) < Date.now();
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenCard(i.card_id)}
+        className={cn(
+          "flex w-full min-w-0 items-center gap-1 rounded border-s-[3px] bg-muted/60 px-1.5 py-1 text-start text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+          overdue ? "border-destructive" : "border-muted-foreground/40",
+        )}
+        data-testid="calendar-item"
+        title={`${i.text} (${i.card_title})`}
+      >
+        <CheckSquareIcon className={cn("size-3 shrink-0", overdue ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />
+        <span className="truncate" dir="auto">
+          {i.text}
+        </span>
+        <span className="sr-only">
+          {t("v3.calendar.itemOn", { defaultValue: "Checklist item on {{card}}", card: i.card_title })}. {overdue ? t("due.overdue") : t("calendar.due")}
         </span>
       </button>
     );
@@ -376,7 +430,11 @@ export default function CalendarView({
           >
             {days.map((d) => {
               const key = dayKey(d);
-              const entries = byDay.get(key) ?? [];
+              // Cards first, then checklist items; a full day of the month offers the rest.
+              const entries = [
+                ...(byDay.get(key) ?? []).map((e) => ({ id: `${e.card.id}-${e.kind}`, show: () => chip(e.card, e.kind) })),
+                ...(itemsByDay.get(key) ?? []).map((i) => ({ id: i.id, show: () => itemChip(i) })),
+              ];
               const outside =
                 mode === "month" && d.getMonth() !== anchor.getMonth();
               return (
@@ -418,9 +476,7 @@ export default function CalendarView({
                   </span>
                   <ul className="grid min-w-0 grid-cols-1 gap-1">
                     {entries.slice(0, mode === "month" ? 4 : 50).map((e) => (
-                      <li key={`${e.card.id}-${e.kind}`}>
-                        {chip(e.card, e.kind)}
-                      </li>
+                      <li key={e.id}>{e.show()}</li>
                     ))}
                     {mode === "month" && entries.length > 4 && (
                       <li>

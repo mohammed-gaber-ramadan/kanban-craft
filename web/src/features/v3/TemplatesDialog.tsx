@@ -2,6 +2,7 @@
 // category. Card templates become cards in a list (members, dates and
 // attachments optional); board templates become boards. Templates can be
 // duplicated, edited and deleted by the people allowed to.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import { keys } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import { cn } from "@/lib/utils";
 import { useText } from "./text";
+import { browserZone } from "@/lib/dates";
 
 type Item = (Template | (Starter & { scope: "starter"; can_edit: false; owner_name: null })) & { starter?: boolean };
 
@@ -75,6 +77,7 @@ export default function TemplatesDialog({ workspaceId, board, listId, canEdit, k
             {tt("templates.title", "Templates")}
           </DialogTitle>
           <DialogDescription>{tt("templates.intro", "Start cards and boards from a template, or reuse your own.")}</DialogDescription>
+          <HelpLink to="templates" about={tt("templates.title", "Templates")} className="-ms-2.5 w-fit" />
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2">
           <div role="tablist" aria-label={tt("templates.kind", "Template type")} className="flex rounded-lg bg-muted p-0.5">
@@ -233,7 +236,7 @@ function UseForm({
         setBusy(true);
         try {
           if (item.kind === "card" && board) {
-            const r = await v3.useCardTemplate(workspaceId, item.id, { board_id: board.id, list_id: list, title, options: opts });
+            const r = await v3.useCardTemplate(workspaceId, item.id, { board_id: board.id, list_id: list, title, options: { ...opts, timezone: browserZone() } });
             toast.success(tt("templates.cardCreated", "Card created from “{{name}}”.", { name: item.name }));
             onDone({ card: r.card_id });
           } else {

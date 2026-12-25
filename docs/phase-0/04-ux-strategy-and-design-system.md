@@ -82,6 +82,9 @@ dragging tile tilts 2° and lifts; all motion reduced under `prefers-reduced-mot
 | Tablet 768–1023 | Horizontal lanes (256 px), touch drag | End-side panel overlaying | Collapsible rail |
 | Phone < 768 | One lane per screen, horizontal snap scrolling, lane switcher chips at top | Full-screen sheet | Bottom bar |
 
+Card Details V2 (ADR-0027, awaiting review) widens the desktop panel to at most 1216 px with two columns, and uses
+**Details** and **Activity** tabs below 1024 px. See the [card details guide](../guides/card-details.md).
+
 ## 4.5 Interaction specifications (MVP)
 
 - **Drag a card** — mouse: drag after 4 px movement; touch: long-press 250 ms, haptic hint where supported;

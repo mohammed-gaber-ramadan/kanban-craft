@@ -18,6 +18,7 @@ import {
   LayoutTemplateIcon,
   MoreHorizontalIcon,
   ZapIcon,
+  ListPlusIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -40,8 +41,10 @@ import { api, type List, type SortBy } from "@/lib/api";
 import { errorMessage } from "@/app/errors";
 import { useBoardMeta } from "./boardMeta";
 import type { BoardCommand } from "./BoardToolbar";
+import { browserZone } from "@/lib/dates";
 
 const ListActionDialog = lazy(() => import("./ListActionDialog"));
+const SeveralCards = lazy(() => import("./SeveralCards"));
 
 export type ListDialog = "copy" | "move" | "move-cards" | "archive-cards";
 
@@ -60,6 +63,7 @@ interface Props {
 export default function ListMenu({ list, workspaceId, boardId, cardCount, defaultOpen, onAddCard, onRename, onArchive, onRefresh }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<ListDialog | null>(null);
+  const [several, setSeveral] = useState(false);
 
   async function run(action: () => Promise<unknown>, success: string) {
     try {
@@ -75,7 +79,7 @@ export default function ListMenu({ list, workspaceId, boardId, cardCount, defaul
   const { extensions } = useBoardMeta();
   // Board tools live on the board page; the menu asks for them by event.
   const board = (detail: BoardCommand) => window.dispatchEvent(new CustomEvent<BoardCommand>("kc:board", { detail }));
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const tz = browserZone();
   const whenAdded = () => ({
     name: t("v3.listMenu.whenAddedName", { defaultValue: "When a card is added to {{list}}", list: list.title }),
     kind: "rule",
@@ -118,6 +122,10 @@ export default function ListMenu({ list, workspaceId, boardId, cardCount, defaul
           <DropdownMenuItem onClick={onAddCard}>
             <PlusIcon aria-hidden="true" />
             {t("listMenu.addCard")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setSeveral(true)} data-testid="list-add-several">
+            <ListPlusIcon aria-hidden="true" />
+            {t("v3.listMenu.addSeveral", { defaultValue: "Add several cards…" })}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onRename}>
             <PencilIcon aria-hidden="true" />
@@ -211,6 +219,11 @@ export default function ListMenu({ list, workspaceId, boardId, cardCount, defaul
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {several && (
+        <Suspense fallback={null}>
+          <SeveralCards onAdd={(title) => api.createCard(workspaceId, boardId, list.id, title)} onDone={onRefresh} onClose={() => setSeveral(false)} />
+        </Suspense>
+      )}
       {dialog && (
         <Suspense fallback={null}>
           <ListActionDialog

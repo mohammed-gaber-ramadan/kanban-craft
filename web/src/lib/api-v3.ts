@@ -12,7 +12,7 @@ export interface CardMore {
   blocking: CardLink[];
   votes: number;
   voted: boolean;
-  recurrence: { unit: "day" | "week" | "month"; every: number } | null;
+  recurrence: { unit: "day" | "week" | "month"; every: number; timezone?: string | null } | null;
   extensions: Record<string, Record<string, unknown>>;
 }
 
@@ -81,6 +81,8 @@ export interface ApplyOptions {
   assignees?: boolean;
   dates?: boolean;
   attachments?: boolean;
+  /** Copied dates keep their local time in this zone. */
+  timezone?: string;
 }
 
 export interface ExtensionSetting {

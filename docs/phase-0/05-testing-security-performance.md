@@ -24,7 +24,7 @@ reviewed.
 | API integration | `cargo test` with in-process Axum + test DB | Endpoints, auth, CSRF, rate limits, error contracts, WebSocket events | Every commit |
 | Cross-workspace isolation | Generated test matrix | Every endpoint called by a user of workspace B with ids from workspace A ⇒ 404, no data | Every commit |
 | Frontend unit | Vitest + Testing Library | Components, hooks, optimistic reducers, i18n formatting | Every commit |
-| End-to-end | Playwright (Chromium, Firefox, WebKit; desktop + mobile viewports, touch) | MVP journeys incl. drag-and-drop and two-user real-time | Every PR (Chromium), nightly (all) |
+| End-to-end | Playwright (Chromium, Firefox, WebKit; desktop + mobile viewports, touch) | MVP journeys incl. drag-and-drop and two-user real-time | Every PR (Chromium). Firefox and WebKit on request with `TC_BROWSER` since Phase 1G, not nightly |
 | Accessibility | `@axe-core/playwright` on every E2E page + manual keyboard pass per iteration | WCAG 2.2 AA checks | Every PR |
 | Migration validation | Fresh apply + upgrade from previous release snapshot + `sqlx prepare --check` | Schema drift, offline query metadata | Every PR |
 | Performance | k6, Lighthouse CI, Playwright traces, criterion | See 5.5 | Nightly + before release |

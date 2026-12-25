@@ -38,10 +38,18 @@ impl FromRequestParts<AppState> for ClientInfo {
 /// older, still-running server can say "restart to finish the update" instead of
 /// failing quietly. 2 = Phase 1B update (32 board backgrounds); 3 = Phase 1C
 /// (members, invitations, private boards); 4 = Phase 1D (card essentials and
-/// real-time collaboration).
-pub const API_VERSION: u32 = 6;
+/// real-time collaboration); 7 = Card Details V2 (checklist item assignees and
+/// due times); 8 = Phase 1G (exact start times, moving a card to another board,
+/// checklist items in "My work", access tokens for AI clients); 9 = ChatGPT
+/// sign-in and tunnel, workspace export.
+pub const API_VERSION: u32 = 9;
 
 pub async fn instance(State(state): State<AppState>) -> Result<Response, ApiError> {
+    instance_response(&state).await
+}
+
+/// The complete public state of this installation; every endpoint that returns it uses this.
+async fn instance_response(state: &AppState) -> Result<Response, ApiError> {
     let s = state.db.instance_state().await?;
     Ok(Json(json!({
         "initialized": s.initialized,
@@ -229,5 +237,5 @@ pub async fn set_registration(
         .set_open_registration(body.open_registration)
         .await?;
     tracing::info!(user_id = %user.id, open = body.open_registration, "registration policy changed");
-    Ok(Json(state.db.instance_state().await?).into_response())
+    instance_response(&state).await
 }

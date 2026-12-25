@@ -4,7 +4,9 @@ import { expect, test } from "@playwright/test";
 import { ADMIN } from "./env";
 import { apiCall, card, cardTitles, lane, signIn, touchDrag, waitForMove, screenshot, openWorkspace } from "./helpers";
 
-test("mobile: navigation, layout and touch drag and drop", async ({ page }) => {
+test("mobile: navigation, layout and touch drag and drop", async ({ page, browserName }) => {
+  // Only Chromium lets a test send real touch drags.
+  test.skip(browserName !== "chromium", "needs Chromium's touch events");
   await signIn(page, ADMIN);
   await openWorkspace(page, "Studio");
   await expect(page.getByRole("heading", { name: "Studio", level: 1 })).toBeVisible();
@@ -39,7 +41,9 @@ test("mobile: navigation, layout and touch drag and drop", async ({ page }) => {
   expect(await cardTitles(page, "To do")).toEqual([]);
 });
 
-test("mobile: full-screen card details and touch list reordering", async ({ page }) => {
+test("mobile: full-screen card details and touch list reordering", async ({ page, browserName }) => {
+  // Only Chromium lets a test send real touch drags.
+  test.skip(browserName !== "chromium", "needs Chromium's touch events");
   await signIn(page, ADMIN);
   await openWorkspace(page, "Studio");
   await page.getByRole("link", { name: /Launch/ }).click();
@@ -124,7 +128,8 @@ test("mobile: board background customisation and archived items", async ({ page 
   const panel = page.getByTestId("card-panel");
   await expect(panel.getByRole("heading", { name: "Draft" })).toBeVisible();
   const archived = page.waitForResponse((r) => r.url().includes("/archive") && r.ok());
-  await panel.getByRole("button", { name: "Archive card" }).tap();
+  await panel.getByTestId("card-actions").tap();
+  await page.getByRole("menuitem", { name: "Archive card" }).tap();
   await archived;
   await expect(panel).toBeHidden();
   await page.getByTestId("open-archived").tap();

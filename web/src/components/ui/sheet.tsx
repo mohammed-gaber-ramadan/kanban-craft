@@ -41,15 +41,18 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   overlayClassName,
+  dimNested = false,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
   overlayClassName?: string
+  /** Opened from another sheet: also dim that one. */
+  dimNested?: boolean
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay className={overlayClassName} />
+      <SheetOverlay className={overlayClassName} forceRender={dimNested} />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}

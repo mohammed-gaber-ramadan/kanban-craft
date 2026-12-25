@@ -1,0 +1,10 @@
+[
+  { "id": "start", "title": "Getting started", "summary": "Install, sign in, and make your first board" },
+  { "id": "people", "title": "Workspaces and people", "summary": "Invitations, roles, private boards, branding, export" },
+  { "id": "cards", "title": "Boards, lists and cards", "summary": "Everything about the work itself" },
+  { "id": "views", "title": "Views and productivity", "summary": "Six views, search, filters, and many cards at once" },
+  { "id": "automate", "title": "Templates, automation and extensions", "summary": "Let the board do the routine" },
+  { "id": "look", "title": "Make it yours", "summary": "Themes, backgrounds and accessibility" },
+  { "id": "ai", "title": "AI assistants", "summary": "Claude, Codex and ChatGPT with your boards" },
+  { "id": "care", "title": "Care and troubleshooting", "summary": "Backups, upgrades, and when something is wrong" }
+]

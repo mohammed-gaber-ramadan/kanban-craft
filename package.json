@@ -1,14 +1,14 @@
 {
   "name": "kanban-craft",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Kanban Craft — a fast, self-hostable visual project management tool for small teams.",
   "license": "MIT",
   "workspaces": [
     "web"
   ],
   "scripts": {
-    "build": "npm run build -w web && node scripts/build-docs.mjs",
+    "build": "npm run build -w web && node scripts/build-docs.mjs && node scripts/copy-extension.mjs",
     "build:web": "npm run build -w web",
     "build:docs": "node scripts/build-docs.mjs",
     "bundle:check": "node scripts/measure-bundle.mjs current --check",

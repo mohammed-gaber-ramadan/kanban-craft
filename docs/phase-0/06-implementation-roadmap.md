@@ -1,7 +1,8 @@
 # 6. Prioritised Implementation Roadmap
 
 Status: **Approved (Phase 0)** · I0 + I1 delivered as **Phase 1A**, I2 as **Phase 1B**, I3 as **Phase 1C**, and
-I4 + I5 + I6 + I7 (plus list actions) combined into the **Alpha milestone, Phase 1D** (see 6.5) · No calendar commitments: sizes are relative
+I4 + I5 + I6 + I7 (plus list actions) combined into the **Alpha milestone, Phase 1D** (see 6.5) · Where we are and what
+comes next: [release sequence](#release-sequence) · No calendar commitments: sizes are relative
 (S ≈ a few days of focused work, M ≈ about a week, L ≈ more than a week) and will be re-estimated after
 Iteration 1 provides real velocity data.
 
@@ -114,10 +115,12 @@ FR-PRD-01/02/03/04, command palette.
 - **AC8.3** Summary panel numbers match the board contents in tests.
 
 ### I9 — Account security and privacy (M)
-FR-AUTH-05/06/07, sessions list + revoke, FR-PRV-01..05, admin CLI, backup/restore scripts, retention jobs.
+FR-AUTH-05/06/07, sessions list + revoke, sign out everywhere (rest of FR-AUTH-02), FR-PRV-02..04, admin CLI, tested
+restore (rest of FR-PRV-05), retention jobs. Planned as **v0.5.0 Alpha**. Workspace export (FR-PRV-01) moved forward into v0.4.0; making backups
+exists since v0.1.0.
 
 - **AC9.1** Password change revokes other sessions; recovery link is single-use and expires in 30 minutes.
-- **AC9.2** Workspace export produces JSON + attachments ZIP that a test re-imports for verification.
+- **AC9.2** *Delivered early in v0.4.0:* workspace export produces JSON + attachments ZIP that a test rebuilds and compares.
 - **AC9.3** Backup and restore guide is executed in CI on a seeded instance and data matches.
 
 ### I10 — MVP hardening and release candidate (M)
@@ -165,12 +168,35 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | **v0.1.0 Alpha** | Remediation (assignments released when leaving a private board or losing admin rights; two-session drag and reconnection verified) and the first Windows package | Approved |
 | **v0.1.0 Alpha — public preparation** | Rename to Kanban Craft, public README with screenshots of sample data, rebuilt package | Published by the PO |
 | **1E — v0.2.0 Alpha** | **I8 Search, filters, summaries** expanded: global search, command palette, filters with saved filters, sorting, priorities, table and calendar views, My work, home page, board insights, board activity feed, bulk changes | Delivered; not published separately (folded into v0.3.0) |
-| **Expanded v0.3.0 Alpha** | Phase 1E plus custom fields, templates, timeline/dashboard/map views, automation, Kanban Craft Extensions, workspace theming and five app themes | Published as [v0.3.0 Alpha](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.3.0-alpha) |
-| paused | MCP server milestone (previously agreed next step) | **Paused by the PO** for v0.3.0; retained, not started |
-| paused | I9 Account security and privacy | Retained, not started |
-| paused | I10 MVP hardening and release candidate | Retained, not started |
+| **Expanded v0.3.0 Alpha** | Phase 1E plus custom fields, templates, timeline/dashboard/map views, automation, Kanban Craft Extensions, workspace theming and five app themes | Published |
+| **Card Details V2** | Responsive card, checklist items with a person and a deadline | **Accepted** with deferred UX improvements and outstanding manual acceptance verification, both moved into 1G. Included in v0.4.0 Alpha |
+| **1G — Advanced MCP, productivity and UX** | MCP server, access tokens, Developer integrations, start times, one date and time picker, Add content at the top, checklist items in My work and the calendar, moving a card to another board, adding several cards | Included in v0.4.0 Alpha |
+| **1G follow-ups** (PO requests, 2026-12-25) | **Add** in the card's header; workspace logo templates; Claude Desktop extension | Included in v0.4.0 Alpha. The extension was tried in Claude Desktop |
+| **v0.4.0 additions** (PO requests, 2026-12-25) | ChatGPT through OpenAI's Secure MCP Tunnel, with OAuth sign-in; workspace data export (from I9); Help Center | Included in v0.4.0 Alpha. ChatGPT has been tested with a stand-in |
+| **v0.5.0 Alpha** | I9 Account security and privacy, without the export | Not started |
+| **v0.9.0 Beta** | I10 MVP hardening and deployment readiness | Not started |
+| **v1.0.0** | Stable MVP | Not started |
 
-Alpha acceptance (replaces AC4–AC7 for this milestone):
+### Release sequence
+
+The v0.4.0 scope is documented in the [release notes](../releases/v0.4.0-alpha.md).
+
+| Release | What it brings | State |
+|---|---|---|
+| **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Included in this release |
+| **v0.5.0 Alpha** | The remaining account security and privacy: change and recover a password, profile, list of sessions and signing out everywhere, deleting an account, retention, security log, tested restore (I9) | Not started |
+| **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
+| **v1.0.0** | The stable MVP: every MVP requirement met or knowingly dropped by the PO | Not started |
+
+**After the MVP** (not scheduled, each needs its own decision):
+
+- *Advanced work management:* checklist deadlines with notices, reminders and automation triggers; saving a whole board
+  as a template in the app (today only through the API); importing an export or files of other tools; search in
+  comments and attachments; public API webhooks.
+- *Reach:* email notifications, Arabic with right-to-left layout, installable app and offline use, S3 storage.
+- *Larger organisations:* organisations above workspaces, single sign-on, several server instances.
+
+Alpha acceptance (replaces AC4–AC7 for this milestone; evidence in `docs/reports/phase-1d-completion-report.md`):
 
 - **AC-A1 Assignments** Several eligible people per card; people without board access are refused (API, RLS)
   and removed automatically when they lose access; avatars on tiles and details.
@@ -196,7 +222,7 @@ background job runner (reminders are created on demand), `BlobStore` trait and t
 
 ### Phase 1E — Productivity and Insights (v0.2.0 Alpha)
 
-Replaces AC8.1–AC8.3 for this milestone (ADR-0022):
+Replaces AC8.1–AC8.3 for this milestone (ADR-0022; evidence in `docs/reports/phase-1e-completion-report.md`):
 
 - **AC-E1 Search** Global search and Ctrl/Cmd+K find boards and cards by title and description with highlights;
   people never see boards they cannot open (API tests for private boards, other workspaces and removed members).
@@ -216,10 +242,10 @@ Replaces AC8.1–AC8.3 for this milestone (ADR-0022):
 
 The PO paused the agreed roadmap (including the MCP server milestone) and combined Phase 1E with the features
 below into one milestone. Every previously approved future feature stays on the roadmap and is **not**
-implemented now: the MCP server, I9, I10, Arabic translation, PWA/offline, Docker images, public API tokens and
+part of v0.3.0: the MCP server (since built in Phase 1G), I9, I10, Arabic translation, PWA/offline, Docker images, public API tokens and
 webhooks, import, email notifications, S3 storage, optional AI assistance, organisations and SSO. Decisions:
 ADR-0023 (fields, templates, views), ADR-0024 (automation and jobs), ADR-0025 (extensions), ADR-0026 (themes and
-branding).
+branding). Evidence: `docs/reports/v0.3.0-alpha-completion-report.md`.
 
 - **AC-V1 Custom fields** Seven types with create/edit/reorder/remove, defaults and card-front visibility; values
   in details, table, filters, sorting, search, templates and automation; removal needs confirmation; existing cards
@@ -239,9 +265,70 @@ branding).
 - **AC-V7 Non-functional** 15/15 quality gates; initial board JavaScript ≤ 170 KB gzip; new tables in the
   isolation tests; fresh install, upgrade from published v0.1.0 and from the local v0.2.0 schema keep all data.
 
+### Card Details V2 — responsive card and advanced checklists
+
+**Status** Included in v0.4.0 Alpha. See ADR-0027 and the [card details guide](../guides/card-details.md).
+
+- Card panel in two columns on a computer and two tabs on tablets and phones; properties edited where they are shown.
+- Checklist items with one person and one due date and time.
+- Card buttons that say what they do and what happened.
+- “+N more” for labels and members, an Add content menu, and foldable sections.
+
+Items in My work and the calendar were added in Phase 1G. Other possible steps for checklist deadlines, none of them
+started: notify the person who gets an item; reminders before the deadline; automation triggers for an assigned or
+overdue item. Each needs its own approval.
+
+### Phase 1G — Advanced MCP integration, productivity and UX
+
+**Status** Included in v0.4.0 Alpha. See ADR-0028, ADR-0029, and the [MCP tool list](../guides/mcp-tools.md).
+
+- **AC-G1 MCP** Claude Code, Codex and other clients work with cards, checklists, dates, comments and card buttons through
+  `POST /mcp`, with 51 tools that use the same rules as the web app and never exceed the person's own rights.
+- **AC-G2 Tokens** Personal access tokens with chosen permissions and an end date, shown once and stored as a hash.
+- **AC-G3 Dates** Start times, UTC storage, display in the viewer's time zone; no time invented for old starts.
+- **AC-G4 One picker** The app's own calendar and time picker in place of every browser-native date and time field.
+- **AC-G5 Add content** At the top of the card on every screen size.
+- **AC-G6 Productivity** Checklist items in My work, home and calendar; card links; one card to another board; several
+  cards at once; more starter templates.
+
+**Additional improvements in v0.4.0:**
+
+- **Add** stands in the card's header before Watch, Actions and Close; the Content heading is gone
+  (report). It replaces the place named in AC-G5.
+- Ten logo templates for workspaces; larger pictures are fitted. Start and end dates stay on one line.
+- ChatGPT through OpenAI's Secure MCP Tunnel with OAuth sign-in, ADR-0031, [guide](../guides/chatgpt.md),
+  report. Tested with OpenAI's own tunnel program and a stand-in for ChatGPT;
+  a real ChatGPT account is still to be tried by the PO.
+- An extension for Claude Desktop, ADR-0030, [guide](../guides/claude-desktop.md),
+  report. The PO tried it in Claude Desktop on 2026-12-25: works.
+
+### v0.4.0 additions — workspace export and Help Center
+
+**Status** Included in v0.4.0 Alpha. See ADR-0032 and ADR-0033.
+
+- **AC-X1 Export** Owners and admins download a workspace as ZIP (data and files) or JSON, with version, manifest and
+  checksums. Private boards stay with those who may export; other workspaces and secrets are never in it. ADR-0032,
+  [guide](../guides/workspace-export.md).
+- **AC-X2 Proof** A test rebuilds workspaces from the export alone and compares them with the database, also a large one.
+- **AC-X3 Help Center** Searchable guide in the app for everything it does, with numbered pictures of sample data, links to
+  single articles, copy buttons, and Help beside complex screens. Works without internet and before signing in. ADR-0033.
+- **AC-X4 Right by test** Links, pictures and every name of a button or screen in the articles are compared with the app.
+
+**Follow-up proposals.** None is started, and each needs its own approval:
+
+- Custom fields through MCP.
+- Mark changes made through an access token in the history.
+- Turn all old day-only starts into exact times ([three choices](../guides/database-upgrades.md#old-start-dates)).
+- Workspace rules for tokens, such as a longest lifetime or switching them off. Fits the Security & Privacy milestone.
+- A read-only connection to a code host, to show the state of a linked pull request.
+
 ## 6.6 Backlog
 
-The four updates below are implemented and approved. The “Today” paragraphs describe the app before these changes.
+The four items below were approved for implementation on 2026-12-24 and are **merged into GitHub `main`** at `d850ee8`
+with [PR #1](https://github.com/mohammed-gaber-ramadan/kanban-craft/pull/1), together with the contrast fix for the
+“Apply appearance” button and its browser test (local commits `d1fd324` and `c42c0f4`). All 46 browser tests passed in
+the pull request’s CI. These fixes ship in v0.4.0 Alpha. The “Today” paragraphs describe
+the app before the change.
 
 Evidence, 2026-12-24: the full local suite passed 15 of 15 checks (133 Rust tests with 1 ignored, 126 web unit tests,
 46 browser tests; initial board JavaScript 167.7 KB gzip). The 46 browser tests also passed on an `en_US.UTF-8`
@@ -250,9 +337,10 @@ assertion is unchanged.
 
 ### Support non-C PostgreSQL collations
 
-**Status** Implemented; awaiting a future release. Migration 9 makes the position column bytewise.
+**Status** Merged into GitHub `main` (`d850ee8`); not in a release yet. Migration 9 makes the position column bytewise.
 The failure was reproduced on `en_US.UTF-8` first. Tests: `crates/tc-store/tests/field_order.rs` (creation, reordering,
-duplicates and upgrade on both collations) and `web/src/features/v3/fieldFormat.test.ts` (browser order, card badges).
+duplicates and upgrade on both collations) and `web/src/features/v3/fieldFormat.test.ts` (browser order, card badges). Reference:
+PostgreSQL collation handoff.
 
 Make fractional position keys sort bytewise across supported PostgreSQL database collations. Custom-field
 ordering is the confirmed failure. Audit position comparisons and queries that allocate, read, or reorder keys.
@@ -284,7 +372,7 @@ wrong last key.
 
 ### Add clear tooltips to the board view switcher
 
-**Status** Implemented; awaiting a future release. Tests: `web/e2e/refinements.spec.ts`
+**Status** Merged into GitHub `main` (`d850ee8`); not in a release yet. Tests: `web/e2e/refinements.spec.ts`
 (“board views”), at 1440 and 700 px with a mouse and at 320, 390 and 820 px with touch.
 
 Users should be able to identify each board view and understand what it does before switching. Today the selected view
@@ -318,7 +406,7 @@ Suggested tooltip copy:
 
 ### Standardize dropdowns across the application
 
-**Status** Implemented; awaiting a future release. All 33 native dropdowns were replaced. Tests:
+**Status** Merged into GitHub `main` (`d850ee8`); not in a release yet. All 33 native dropdowns were replaced. Tests:
 `web/e2e/refinements.spec.ts` (“dropdowns”), light, dark and phone.
 
 **Known cost** Opening the Table view takes longer, because every row now holds the shared menus. Rough measurement on
@@ -348,8 +436,8 @@ card relations and repetition, and the text editor.
 - **Menu width** The menu may grow wider than its trigger for long titles, within the available viewport. A title that
   still does not fit wraps, so users can tell similar cards apart before selecting one. The trigger and table rows
   keep their normal widths. Today the shared menu is as wide as its trigger and shortens longer text.
-- **Date pickers** Browser-native date pickers stay as they are. A design-system date picker is a
-  [separate proposal](#separate-proposals-for-future-review).
+- **Date pickers** Browser-native date pickers stay as they are. *Superseded in Phase 1G, which the Product Owner asked to
+  replace them.*
 
 **Acceptance criteria**
 
@@ -364,7 +452,7 @@ card relations and repetition, and the text editor.
 
 ### Let users add a card location from Google Maps
 
-**Status** Implemented; awaiting a future release. Tests: `web/src/lib/map-links.test.ts` and
+**Status** Merged into GitHub `main` (`d850ee8`); not in a release yet. Tests: `web/src/lib/map-links.test.ts` and
 `web/e2e/refinements.spec.ts` (“location”). The tests use made-up links and a stand-in for the Google Maps page.
 
 Add a clear “Open Google Maps” action to the Location section in card details. The user finds a place or drops a pin,
@@ -406,8 +494,7 @@ Automatic short-link resolution, address search or autocomplete, and embedded ma
 
 Not part of the four items above. Each needs its own PO approval.
 
-- **Design-system date picker** Replace the browser-native date inputs in card dates, the table and bulk changes. The
-  design system has no date-picker component yet.
+- **Design-system date picker** Done in Phase 1G (ADR-0028).
 - **Automatic short-link resolution** Following `maps.app.goo.gl` links needs a network request to Google.
 - **Address search or autocomplete** Needs network requests and, with Google’s services, API credentials. The same
   applies to any other background lookup.

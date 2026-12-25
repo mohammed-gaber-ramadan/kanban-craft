@@ -22,14 +22,22 @@ six views, custom fields, templates, automation, built-in extensions and five th
   <a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest"><img src="https://img.shields.io/github/v/release/mohammed-gaber-ramadan/kanban-craft?sort=date&amp;display_name=tag&amp;style=for-the-badge&amp;label=Download%20for%20Windows%20x64&amp;labelColor=343B6B&amp;color=4F56D3" alt="Download the latest Kanban Craft release for Windows x64" height="40"></a>
 </p>
 
-Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
+Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 
 </div>
 
 ![A Kanban Craft board with lists, labels, due dates, checklists and assignees](docs/images/board.png)
 
-> **Alpha release.** Everything listed below works and is covered by automated tests, but expect changes and
-> keep backups (Kanban Craft makes one by itself before every upgrade).
+> **Alpha release.** Keep backups before upgrading. Kanban Craft also creates a verified backup before applying database migrations.
+
+## New in v0.4.0 Alpha
+
+- **Workspace export** downloads ZIPs with attachments or JSON with workspace data.
+- **Help Center** includes 47 searchable articles, available before sign-in and without internet access.
+- **Developer integrations** connects Claude Code, Codex, and Claude Desktop through MCP. ChatGPT is experimental.
+- **Card and board updates** include checklist assignees and deadlines, a shared date and time picker, cross-board moves, and adding several cards at once.
+
+[See the v0.4.0 Alpha release notes](docs/releases/v0.4.0-alpha.md).
 
 ## Features
 
@@ -37,11 +45,12 @@ Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
   Pin, sort and copy lists, move them to other boards, and move or archive all their cards at once.
 - **Live collaboration** — everyone on a board sees changes as they happen, across people and browser tabs.
   After a lost connection the board catches up by itself.
-- **Card details** — one *Add to card* menu for members, labels, dates, checklists and attachments:
+- **Card details** — list, priority, people, dates and labels at the top, content and conversation side by side, and
+  two tabs on phones and tablets. *Add* brings in what a card doesn't use yet:
   - **Members:** assign several people; only people who can open the board are offered.
   - **Labels:** reusable per board, searchable, 20 accessible colours plus an optional colour-blind pattern mode.
   - **Dates:** start and due date, a "done" tick and in-app reminders.
-  - **Checklists:** several per card, with progress on the card tile.
+  - **Checklists:** several per card, with progress on the card tile; each item can have one person and a due date and time.
   - **Attachments:** files up to 25 MB with image previews, and web links.
 - **Rich text** — headings, bold, italic, underline, lists, links, code and images in descriptions and comments,
   with undo and redo. Nothing unsafe is ever run.
@@ -65,9 +74,9 @@ Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
 - **Six views** — Board, Table, Calendar, **Timeline** (days, weeks or months, grouped by list or person, drag to
   reschedule), **Dashboard** (clickable charts for status, priorities, deadlines, workloads, labels, custom fields
   and checklists) and **Map** (cards with a place as pins). Every view updates live.
-- **Templates** — save a card or a whole board as a template and start new ones from it; personal or shared with
-  the workspace, in a gallery by category, with ten original starters (software, Scrum, bug tracking, projects,
-  marketing, personal planning). You choose whether people, dates and attachments are copied.
+- **Templates** — start boards and cards from ten original starters (software, Scrum, bug tracking, projects,
+  marketing, personal planning), or save your own cards as templates; personal or shared with the workspace, in a
+  gallery by category. You choose whether people, dates and attachments are copied.
 - **Automation without code** — rules (*when a card moves to Done, mark it complete*), schedules (*every Friday
   at 16:00, send me a board summary*), due-date reminders, card and board buttons, suggestions, run reports and
   history. Built step by step: trigger → conditions → actions → review. Automations act only with their author's
@@ -81,10 +90,18 @@ Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
   and a notification bell for assignments, mentions, replies, watched cards and lists, and due dates.
 - **Teams and privacy** — workspaces with owner, admin, member and viewer roles, invitation links (no email
   server needed), and private boards with their own members. Workspaces are strictly separated in the database.
+- **AI assistants** — let Claude Code, Claude Desktop or Codex read and change your
+  boards through the open MCP standard. You decide with an access token what each may do and in which workspaces, and
+  can end it at once. ChatGPT is experimental and has been tested with a stand-in.
+- **Workspace export** — owners and admins can export a workspace as a ZIP with all data and files,
+  or as JSON, with checksums. It is a copy to keep or to process, not a replacement for a backup; there is no import yet.
+- **Help Center** — a searchable guide inside the app, with numbered pictures, from the first start to
+  automation and AI assistants. It works without internet.
 - **Comfortable everywhere** — desktop, tablet and phone layouts, light and dark appearance, full keyboard use and
   screen-reader labels (WCAG 2.2 AA is the target and is checked automatically).
 - **Yours** — your data stays on your computer in its own private database. Nothing is sent anywhere (the map
-  uses no outside service unless an administrator adds one, and even then never sends card details).
+  uses no outside service unless an administrator adds one, and even then never sends card details). If you connect
+  an AI assistant, what it reads goes to that assistant's provider.
 
 ## Screenshots
 
@@ -120,16 +137,15 @@ Windows 10/11 (64-bit) · No cloud account, subscription or telemetry
 |---|---|
 | ![A workspace with starred and recent boards](docs/images/workspace.png) | <img src="docs/images/phone-board.png" alt="The board on a phone" width="195"> <img src="docs/images/phone-card.png" alt="Card details on a phone" width="195"> |
 
-| My work | Forest theme |
+| Help Center | Workspace export |
 |---|---|
-| ![Assigned cards across workspaces](docs/images/my-work.png) | ![The same board in the light Forest theme](docs/images/theme-forest.png) |
+| ![The Help Center with its categories and articles](docs/images/help-center.png) | ![Exporting a workspace as a ZIP](web/public/help/export.webp) |
 
 <sub>All screenshots show fictional sample data.</sub>
 
 ## Install on Windows
 
-1. **Download** the Windows x64 ZIP under **Assets** in the
-   [latest release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest).
+1. **Download** the Windows x64 ZIP under **Assets** in the [latest release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest).
    To verify the download, run `Get-FileHash -Algorithm SHA256` on the ZIP in PowerShell and compare it with
    the accompanying `.sha256` file.
 2. **Extract** the whole ZIP to a folder of your choice, for example `C:\KanbanCraft` or your Documents folder
@@ -162,6 +178,7 @@ keep both private.
 
 - Kanban Craft serves **this computer only** (`localhost`). Sharing it across a network needs HTTPS and is not
   part of the Alpha.
+- A forgotten password can't be reset and a password can't be changed yet. This is planned for v0.5.0.
 - Not in this version: email notifications, offline use, other languages and third-party extensions.
 - Automation runs inside Kanban Craft while it is running; scheduled automations that were missed while it was
   stopped run once on the next start (if less than a day late).
@@ -181,7 +198,7 @@ Requirements: Git, Node.js LTS and the Visual Studio C++ Build Tools (all free).
 inside the project folder by its scripts; no Docker.
 
 ```powershell
-git clone https://github.com/mohammed-gaber-ramadan/kanban-craft.git
+git clone <this repository> kanban-craft
 cd kanban-craft
 powershell -ExecutionPolicy Bypass -File scripts\install-rust.ps1   # project-local Rust toolchain
 npm ci
@@ -189,8 +206,8 @@ npm ci
 ```
 
 - **`Quick Check.bat`** — formatting, lint and unit tests (about 30 seconds).
-- **`Full Quality Check.bat`** — all 15 quality gates: Rust and web lint and tests, database and API tests,
-  production builds, the 170 KB initial JavaScript budget, migrations, start-up smoke test, browser and
+- **`Full Quality Check.bat`** — all 16 quality gates: Rust and web lint and tests, database and API tests,
+  production builds, the Claude Desktop extension, the 170 KB initial JavaScript budget, migrations, start-up smoke test, browser and
   accessibility tests, dependency audits, licence checks and a secret scan. It uses throwaway databases only.
 - **`View Test Results.bat`** — the quality dashboard with the latest results.
 - `scripts\dev.ps1` runs with hot reload; `scripts\package-release.ps1` builds the Windows ZIP (and checks that
@@ -201,7 +218,11 @@ More: [local development guide](docs/guides/local-development.md) ·
 [architecture](docs/phase-0/02-architecture-and-technology.md) ·
 [roadmap](docs/phase-0/06-implementation-roadmap.md) · [decision records](docs/adr/) ·
 [extensions guide](docs/guides/extensions.md) ·
-[latest release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/latest).
+[how to write Help Center articles](web/src/help/README.md) ·
+[MCP and access tokens](docs/guides/mcp-integration.md), [Claude Code](docs/guides/claude-code.md),
+[Claude Desktop](docs/guides/claude-desktop.md), [Codex](docs/guides/codex.md), [ChatGPT](docs/guides/chatgpt.md),
+[workspace export](docs/guides/workspace-export.md) ·
+[release notes](docs/releases/v0.4.0-alpha.md).
 
 ## Licence
 

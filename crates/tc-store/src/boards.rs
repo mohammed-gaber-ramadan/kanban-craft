@@ -80,6 +80,9 @@ pub struct BoardCard {
         skip_serializing_if = "Option::is_none"
     )]
     pub start_at: Option<OffsetDateTime>,
+    /// The start is a chosen moment, not just a day.
+    #[serde(skip_serializing_if = "is_false")]
+    pub start_has_time: bool,
     #[serde(
         with = "time::serde::rfc3339::option",
         skip_serializing_if = "Option::is_none"
@@ -503,7 +506,7 @@ impl WorkspaceTx {
         // aggregated once (hash joins), not looked up card by card.
         let cards = sqlx::query_as::<_, BoardCard>(
             "with bc as (
-                select c.id, c.list_id, c.title, c.position, c.version, c.start_at, c.due_at,
+                select c.id, c.list_id, c.title, c.position, c.version, c.start_at, c.start_has_time, c.due_at,
                        c.due_complete, c.description <> '' as has_description, c.priority, c.updated_at, c.reminder_minutes,
                        c.location_name, c.location_lat, c.location_lng, c.estimate_minutes, c.recurrence is not null as repeats,
                        c.created_at
@@ -529,7 +532,7 @@ impl WorkspaceTx {
                      join cards b on b.id = d.blocker_id where not b.due_complete and b.archived_at is null group by d.card_id)
              select bc.id, bc.list_id, bc.title, bc.position, bc.version,
                     coalesce(lab.ids, '{}') as labels, coalesce(asg.ids, '{}') as assignees,
-                    bc.start_at, bc.due_at, bc.due_complete, bc.has_description,
+                    bc.start_at, bc.start_has_time, bc.due_at, bc.due_complete, bc.has_description,
                     coalesce(chk.total, 0) as checklist_total, coalesce(chk.done, 0) as checklist_done,
                     coalesce(com.n, 0) as comments, coalesce(att.n, 0) as attachments,
                     wat.card_id is not null as watching, bc.priority, bc.updated_at, bc.reminder_minutes,

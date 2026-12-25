@@ -1497,7 +1497,7 @@ impl WorkspaceTx {
                 break;
             }
             if let Some(step) = self
-                .board_action(board_id, action, &vars, &mut out, &a.name)
+                .board_action(board_id, action, &vars, &mut out, &a.name, &tz)
                 .await?
             {
                 out.steps.push(step);
@@ -1790,6 +1790,8 @@ impl WorkspaceTx {
                     } else {
                         let dates = CardDates {
                             start_at: s,
+                            // A rule sets an exact hour; moving a day keeps it a day.
+                            start_has_time: (which == "start" && mode != "shift").then_some(true),
                             due_at: d,
                             due_complete: f.due_complete,
                             reminder_minutes: f.reminder,
@@ -1819,8 +1821,16 @@ impl WorkspaceTx {
                 .fetch_all(&mut *self.tx)
                 .await?;
                 for i in &items {
-                    self.update_checklist_item(board_id, card, *i, None, Some(*done))
-                        .await?;
+                    self.update_checklist_item(
+                        board_id,
+                        card,
+                        *i,
+                        crate::collab::ItemChange {
+                            done: Some(*done),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
                 }
                 (!items.is_empty())
                     .then(|| format!("Updated {} checklist item(s) on “{title}”", items.len()))
@@ -1831,6 +1841,7 @@ impl WorkspaceTx {
                 } else {
                     let dates = CardDates {
                         start_at: f.start_at,
+                        start_has_time: None,
                         due_at: f.due_at,
                         due_complete: *done,
                         reminder_minutes: f.reminder,
@@ -1881,6 +1892,7 @@ impl WorkspaceTx {
         vars: &HashMap<&str, String>,
         out: &mut RunOutcome,
         automation: &str,
+        tz: &str,
     ) -> Result<Option<String>, StoreError> {
         Ok(match action {
             Action::CreateCard {
@@ -1900,6 +1912,7 @@ impl WorkspaceTx {
                             assignees: true,
                             dates: true,
                             attachments: true,
+                            timezone: Some(tz.to_string()),
                         };
                         let mut t = t;
                         t.files.clear();

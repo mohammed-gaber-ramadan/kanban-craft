@@ -271,3 +271,4 @@ kanban-craft/
 | [0024](../adr/0024-automation-engine-and-job-queue.md) | Automation engine and durable job queue in PostgreSQL (v0.3.0) | Accepted, awaiting PO review |
 | [0025](../adr/0025-built-in-extensions.md) | Kanban Craft Extensions: built-in, versioned, no third-party code (v0.3.0) | Accepted, awaiting PO review |
 | [0026](../adr/0026-app-themes-and-workspace-branding.md) | App themes and workspace branding tokens (v0.3.0) | Accepted, awaiting PO review |
+| [0027](../adr/0027-card-details-v2-and-checklist-item-deadlines.md) | Card Details V2; one person and one deadline per checklist item | Proposed, awaiting PO review |

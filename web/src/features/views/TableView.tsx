@@ -12,6 +12,7 @@ import { SelectField } from "@/components/ui/select";
 import { api, type BoardDetail, type Card } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
 import { dueState, shortDate } from "@/lib/dates";
+import { formatDateTime } from "@/lib/i18n";
 import { createdAt, sortCards, type SortKey } from "@/lib/filters";
 import { labelColor } from "@/lib/labels";
 import {
@@ -24,8 +25,9 @@ import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
 import { useBoardMeta } from "@/features/board/boardMeta";
 import { cn } from "@/lib/utils";
-import { endOfWorkday } from "./BulkBar";
-import { initials, selectClass } from "./shared";
+import { DateField } from "@/components/DateField";
+import { WORKDAY_END } from "@/lib/calendar";
+import { initials } from "./shared";
 import { v3 } from "@/lib/api-v3";
 import { duration } from "@/features/v3/text";
 import { FieldCell } from "@/features/v3/FieldCell";
@@ -57,12 +59,6 @@ const SORTABLE: Partial<Record<Column, SortKey>> = {
   due: "due",
 };
 
-const dayValue = (iso: string | null | undefined) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
 export default function TableView({
   workspaceId,
   board,
@@ -73,6 +69,7 @@ export default function TableView({
   onRefresh,
 }: Props) {
   const { t } = useTranslation();
+  const sunday = board.extensions?.["enhanced-calendar"]?.week_start === "sunday";
   const qc = useQueryClient();
   const { labels, people, selecting, selected, toggleSelected } =
     useBoardMeta();
@@ -123,7 +120,7 @@ export default function TableView({
     card: Card,
     run: () => Promise<unknown>,
     message: string,
-  ) {
+  ): Promise<boolean> {
     setBusy(card.id);
     try {
       await run();
@@ -132,8 +129,10 @@ export default function TableView({
       await qc.invalidateQueries({
         queryKey: keys.board(workspaceId, board.id),
       });
+      return true;
     } catch (err) {
       toast.error(errorMessage(t, err));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -435,41 +434,40 @@ export default function TableView({
                     </span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
-                    {c.start_at ? shortDate(c.start_at) : "—"}
+                    {c.start_at ? (
+                      <span title={c.start_has_time ? formatDateTime(c.start_at) : undefined}>{shortDate(c.start_at)}</span>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <span className="inline-flex items-center gap-1">
-                      <input
-                        type="date"
+                      <DateField
+                        label={t("table.dueFor", { card: c.title })}
+                        value={c.due_at ?? null}
+                        withTime
+                        defaultTime={WORKDAY_END}
+                        disabled={disabled}
+                        sunday={sunday}
                         className={cn(
-                          selectClass,
                           due === "overdue" &&
                             "border-destructive text-destructive",
                         )}
-                        value={dayValue(c.due_at)}
-                        disabled={disabled}
-                        aria-label={t("table.dueFor", { card: c.title })}
-                        onChange={(e) => {
-                          const day = e.target.value;
-                          void edit(
+                        onSave={(iso) =>
+                          edit(
                             c,
                             () =>
                               pro.bulk(workspaceId, board.id, [
                                 {
                                   card_ids: [c.id],
-                                  action: {
-                                    type: "due",
-                                    due_at: day ? endOfWorkday(day) : null,
-                                  },
+                                  action: { type: "due", due_at: iso },
                                 },
                               ]),
-                            day
-                              ? t("table.dueSet", {
-                                  date: shortDate(endOfWorkday(day)),
-                                })
+                            iso
+                              ? t("table.dueSet", { date: shortDate(iso) })
                               : t("table.dueCleared"),
-                          );
-                        }}
+                          )
+                        }
                         data-testid="table-due"
                       />
                       {due === "overdue" && (

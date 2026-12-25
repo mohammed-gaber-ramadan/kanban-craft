@@ -2,12 +2,13 @@
 // with their board roles. Everyone who can see the board sees who has access;
 // board admins and workspace owners/admins change it. Workspace viewers can
 // only be board viewers (they are read-only everywhere).
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { GlobeIcon, Loader2Icon, LockIcon, LogOutIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
+import { GlobeIcon, LinkIcon, Loader2Icon, LockIcon, LogOutIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,8 @@ import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type BoardDetail, type BoardMember, type BoardRole, type Visibility } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
+import { boardAddress } from "@/lib/links";
 import { boardRolesFor, isManager } from "@/lib/roles";
 import { navigate } from "@/lib/router";
 import { keys, useBoardMembers, useMe } from "@/app/queries";
@@ -78,6 +81,11 @@ export default function BoardAccessSheet({ workspaceId, board, onClose }: Props)
     }
   }
 
+  async function copyLink() {
+    if (await copyText(boardAddress(workspaceId, board.id))) toast.success(t("v3.links.boardCopied", { defaultValue: "Link to this board copied." }));
+    else toast.error(t("v3.links.copyFailed", { defaultValue: "The browser didn't allow copying. Copy the address from the address bar instead." }));
+  }
+
   const visibility = data?.board.visibility ?? board.visibility ?? "workspace";
   const memberIds = new Set(data?.members.map((m) => m.user_id));
   const candidates = (data?.candidates ?? []).filter((c) => !memberIds.has(c.user_id));
@@ -93,6 +101,7 @@ export default function BoardAccessSheet({ workspaceId, board, onClose }: Props)
         <SheetHeader className="border-b pe-12">
           <SheetTitle>{t("access.title")}</SheetTitle>
           <SheetDescription dir="auto">{t("access.intro", { board: board.title })}</SheetDescription>
+          <HelpLink to="private-boards" about={t("access.title")} className="-ms-2.5 w-fit" />
         </SheetHeader>
         <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto p-4">
           {!data && !query.error && (
@@ -109,6 +118,13 @@ export default function BoardAccessSheet({ workspaceId, board, onClose }: Props)
           )}
           {data && (
             <>
+              <div className="grid justify-items-start gap-1.5">
+                <Button variant="outline" className="pointer-coarse:h-11" onClick={() => void copyLink()} data-testid="copy-board-link">
+                  <LinkIcon aria-hidden="true" />
+                  {t("v3.links.copyBoard", { defaultValue: "Copy board link" })}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t("v3.links.boardHint", { defaultValue: "The link opens the board only for people who may see it, after they sign in." })}</p>
+              </div>
               <section aria-labelledby="visibility-heading" className="grid gap-2">
                 <h3 id="visibility-heading" className="text-sm font-medium">
                   {t("access.visibility")}

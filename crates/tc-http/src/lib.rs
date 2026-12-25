@@ -10,16 +10,21 @@ mod boards;
 mod cards;
 mod collab;
 mod error;
+pub mod exports;
 mod extensions;
 mod fields;
 mod health;
+pub mod mcp;
 mod members;
+mod oauth;
 mod productivity;
 mod rate_limit;
 pub mod realtime;
 mod security;
 mod session;
 mod templates;
+mod tokens;
+pub mod tunnel;
 mod workspaces;
 
 use axum::extract::DefaultBodyLimit;
@@ -29,6 +34,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tc_store::Db;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
@@ -70,8 +76,17 @@ pub struct HttpSettings {
     pub attachment_max_bytes: u64,
     /// Total uploaded bytes allowed per workspace.
     pub workspace_storage_bytes: u64,
+    /// How long a finished workspace export waits to be downloaded.
+    pub export_keep: Duration,
     /// The automation scheduler and its limits.
     pub automation: automation::AutomationSettings,
+    /// The MCP endpoint for AI clients (`/mcp`), opened with access tokens.
+    pub mcp: bool,
+    /// Hosts whose web apps may connect with OAuth, besides programs on the
+    /// person's own computer.
+    pub oauth_hosts: Vec<String>,
+    /// OpenAI's tunnel, where this server can run it (`None`: not here).
+    pub tunnel: Option<tunnel::Setup>,
     /// Map image tiles (`https://…/{z}/{x}/{y}.png`), chosen by the administrator;
     /// `None` keeps the map view offline (no outside requests).
     pub map_tiles: Option<String>,
@@ -89,7 +104,11 @@ impl Default for HttpSettings {
             data_dir: std::env::temp_dir().join("kanban-craft-data"),
             attachment_max_bytes: 25 * 1024 * 1024,
             workspace_storage_bytes: 2 * 1024 * 1024 * 1024,
+            export_keep: exports::DEFAULT_KEEP,
             automation: automation::AutomationSettings::default(),
+            mcp: true,
+            oauth_hosts: vec!["chatgpt.com".into()],
+            tunnel: None,
             map_tiles: None,
         }
     }
@@ -102,12 +121,19 @@ pub struct AppState {
     pub limiter: Arc<RateLimiter>,
     /// Real-time event hub (WebSocket subscribers).
     pub hub: Arc<realtime::Hub>,
+    /// The program that connects ChatGPT to a server on one's own computer.
+    pub tunnel: Arc<tunnel::Tunnel>,
+    /// Workspace exports being made, and finished files.
+    pub exports: Arc<exports::Exports>,
 }
 
 impl AppState {
     pub fn new(db: Db, settings: HttpSettings) -> Self {
+        let tunnel = tunnel::Tunnel::new(settings.tunnel.clone(), &settings.data_dir);
         Self {
             db,
+            tunnel: Arc::new(tunnel),
+            exports: Arc::new(exports::Exports::new(&settings.data_dir)),
             settings: Arc::new(settings),
             limiter: Arc::new(RateLimiter::default()),
             hub: Arc::new(realtime::Hub::default()),
@@ -122,6 +148,13 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/sign-in", post(auth::sign_in))
         .route("/auth/sign-out", post(auth::sign_out))
         .route("/me", get(auth::me))
+        // Access tokens for AI clients (MCP).
+        .route("/me/tokens", get(tokens::list).post(tokens::create))
+        .route("/me/tokens/{token}/revoke", post(tokens::revoke))
+        // Approving a client that signs in with OAuth (ChatGPT).
+        .route("/oauth/review", post(oauth::review))
+        .route("/oauth/decision", post(oauth::decide))
+        .nest("/chatgpt/tunnel", tunnel::router())
         .route("/admin/registration", put(auth::set_registration))
         // Workspaces
         .route(
@@ -134,6 +167,16 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/workspaces/{ws}/archive", post(workspaces::archive))
         .route("/workspaces/{ws}/restore", post(workspaces::restore))
+        // A copy of a workspace's data
+        .route(
+            "/workspaces/{ws}/exports",
+            get(exports::list).post(exports::start),
+        )
+        .route("/workspaces/{ws}/exports/{export}", delete(exports::remove))
+        .route(
+            "/workspaces/{ws}/exports/{export}/file",
+            get(exports::download),
+        )
         // Members, invitations, ownership
         .route("/workspaces/{ws}/members", get(members::list))
         .route(
@@ -320,6 +363,11 @@ pub fn router(state: AppState) -> Router {
         .route("/search", get(productivity::search))
         .route("/my-work", get(productivity::my_work))
         .route("/dashboard", get(productivity::dashboard))
+        .route("/workspaces/{ws}/cards", get(productivity::find_cards))
+        .route(
+            "/workspaces/{ws}/checklist-items",
+            get(productivity::items_due),
+        )
         .route(
             "/workspaces/{ws}/boards/{board}/search",
             get(productivity::board_search),
@@ -483,6 +531,10 @@ pub fn router(state: AppState) -> Router {
             post(cards::move_card),
         )
         .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/transfer",
+            post(collab::transfer_card),
+        )
+        .route(
             "/workspaces/{ws}/boards/{board}/cards/{card}/duplicate",
             post(cards::duplicate),
         )
@@ -509,8 +561,10 @@ pub fn router(state: AppState) -> Router {
     let mut app = Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
-        .nest("/api", api)
-        .with_state(state.clone());
+        .nest("/api", api.clone())
+        .merge(oauth::router(&state))
+        .with_state(state.clone())
+        .merge(mcp::router(state.clone(), api.with_state(state.clone())));
 
     if let Some(dir) = &state.settings.web_dir {
         let index = dir.join("index.html");
@@ -521,6 +575,8 @@ pub fn router(state: AppState) -> Router {
         state.clone(),
         security::security_headers,
     ))
-    .layer(CompressionLayer::new().br(true).gzip(true))
+    .layer(CompressionLayer::new().br(true).gzip(true).compress_when(
+        DefaultPredicate::new().and(NotForContentType::const_new("application/zip")),
+    ))
     .layer(TraceLayer::new_for_http().make_span_with(security::make_span))
 }

@@ -7,6 +7,8 @@
 # Needs the Visual Studio C++ Build Tools (MSVC linker), which are free.
 
 $ErrorActionPreference = 'Stop'
+# See common.ps1: Windows PowerShell's own modules first, for Get-FileHash.
+if ($PSVersionTable.PSVersion.Major -le 5) { $env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + $env:PSModulePath }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $cargoHome = Join-Path $root '.tools\cargo-home'
 if (Test-Path (Join-Path $cargoHome 'bin\cargo.exe')) { Write-Host 'Project-local Rust is already installed.'; return }

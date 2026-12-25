@@ -6,12 +6,12 @@
 //! context; ids from other workspaces therefore resolve to 404. Permissions are
 //! checked here, server-side, with the pure rules in `tc_core::permissions`.
 
-use crate::session::AuthUser;
+use crate::session::{Agent, AuthUser};
 use crate::{ApiError, AppState};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tc_core::permissions::{can, Action};
@@ -41,6 +41,8 @@ pub(crate) struct WorkspacePermissions {
     /// Invite, revoke invitations, change roles and remove members.
     manage_members: bool,
     transfer_ownership: bool,
+    /// Also in an archived workspace.
+    export_workspace: bool,
 }
 
 pub(crate) fn workspace_permissions(ws: &WorkspaceTx) -> WorkspacePermissions {
@@ -53,6 +55,7 @@ pub(crate) fn workspace_permissions(ws: &WorkspaceTx) -> WorkspacePermissions {
         view_members: can(ws.role, Action::ViewMembers),
         manage_members: writable && can(ws.role, Action::ManageMembers),
         transfer_ownership: writable && can(ws.role, Action::TransferOwnership),
+        export_workspace: can(ws.role, Action::ExportWorkspace),
     }
 }
 
@@ -73,16 +76,24 @@ pub struct UpdateBody {
 pub async fn list(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    agent: Option<Extension<Agent>>,
 ) -> Result<Response, ApiError> {
-    let workspaces = state.db.list_workspaces(user.id).await?;
+    let mut workspaces = state.db.list_workspaces(user.id).await?;
+    if let Some(Extension(agent)) = agent {
+        workspaces.retain(|w| agent.allows(w.id));
+    }
     Ok(Json(json!({ "workspaces": workspaces })).into_response())
 }
 
 pub async fn create(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    agent: Option<Extension<Agent>>,
     Json(body): Json<CreateBody>,
 ) -> Result<Response, ApiError> {
+    if agent.is_some_and(|a| a.workspaces.is_some()) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "restricted_token"));
+    }
     let name = validation::workspace_name(&body.name)?;
     let description = validation::workspace_description(&body.description)?;
     let ws = state

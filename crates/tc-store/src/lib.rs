@@ -7,17 +7,20 @@
 //!   context is only established after the caller's membership is verified.
 //! * Migrations run with the schema-owner role through [`migrate`].
 
+pub mod agents;
 pub mod automation;
 pub mod boards;
 pub mod branding;
 pub mod cards;
 pub mod collab;
 pub mod error;
+pub mod export;
 pub mod extensions;
 pub mod fields;
 pub mod identity;
 pub mod list_ops;
 pub mod members;
+pub mod oauth;
 pub mod productivity;
 pub mod templates;
 #[cfg(feature = "test-support")]
@@ -104,29 +107,8 @@ impl Db {
         user_id: Uuid,
         workspace_id: Uuid,
     ) -> Result<WorkspaceTx, StoreError> {
-        let mut tx = self.begin_user(user_id).await?;
-        let row: Option<(String, bool)> = sqlx::query_as(
-            "select m.role, w.archived_at is not null from workspace_members m
-             join workspaces w on w.id = m.workspace_id
-             where m.workspace_id = $1 and m.user_id = tc_current_user()",
-        )
-        .bind(workspace_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let (role, archived) = row.ok_or(StoreError::NotFound)?;
-        let role = WorkspaceRole::parse(&role).ok_or(StoreError::NotFound)?;
-        sqlx::query("select set_config('app.workspace_id', $1, true)")
-            .bind(workspace_id.to_string())
-            .execute(&mut *tx)
-            .await?;
-        Ok(WorkspaceTx {
-            tx,
-            workspace_id,
-            user_id,
-            role,
-            archived,
-            notified: Vec::new(),
-        })
+        let tx = self.pool.begin().await?;
+        enter_workspace(tx, user_id, workspace_id).await
     }
 
     pub async fn ping(&self) -> Result<(), StoreError> {
@@ -142,6 +124,40 @@ impl Db {
                 .await?;
         Ok(applied as usize >= MIGRATOR.iter().count())
     }
+}
+
+/// Sets the tenant context of a new transaction, membership checked first.
+async fn enter_workspace(
+    mut tx: Tx,
+    user_id: Uuid,
+    workspace_id: Uuid,
+) -> Result<WorkspaceTx, StoreError> {
+    sqlx::query("select set_config('app.user_id', $1, true)")
+        .bind(user_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "select m.role, w.archived_at is not null from workspace_members m
+         join workspaces w on w.id = m.workspace_id
+         where m.workspace_id = $1 and m.user_id = tc_current_user()",
+    )
+    .bind(workspace_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (role, archived) = row.ok_or(StoreError::NotFound)?;
+    let role = WorkspaceRole::parse(&role).ok_or(StoreError::NotFound)?;
+    sqlx::query("select set_config('app.workspace_id', $1, true)")
+        .bind(workspace_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+    Ok(WorkspaceTx {
+        tx,
+        workspace_id,
+        user_id,
+        role,
+        archived,
+        notified: Vec::new(),
+    })
 }
 
 /// Applies pending migrations using the schema-owner connection string.

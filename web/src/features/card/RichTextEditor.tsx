@@ -90,10 +90,14 @@ export function RichTextEditor({
     const el = ref.current;
     if (!el) return;
     el.innerHTML = markdownToHtml(initial);
+    // A space at the end of a line isn't shown, and typing would replace it.
+    const line = el.lastElementChild;
+    const tail = line?.lastChild;
+    if (tail?.nodeType === Node.TEXT_NODE) tail.textContent = (tail.textContent ?? "").replace(/ $/, "\u00a0");
     el.focus();
-    // Caret at the end.
+    // Caret at the end, inside the last paragraph.
     const range = document.createRange();
-    range.selectNodeContents(el);
+    range.selectNodeContents(line?.tagName === "P" ? line : el);
     range.collapse(false);
     const sel = window.getSelection();
     sel?.removeAllRanges();
@@ -111,7 +115,23 @@ export function RichTextEditor({
     ? people.filter((p) => `${p.display_name} ${p.email}`.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 6)
     : [];
 
+  /**
+   * Firefox puts the caret inside a mention when it is clicked, or when the
+   * click is past the end of its line, and then drops what is typed. This puts
+   * it after the mention.
+   */
+  function leaveMention() {
+    const sel = window.getSelection();
+    const node = sel?.isCollapsed ? sel.anchorNode : null;
+    const chip = node && ref.current?.contains(node) ? (node instanceof Element ? node : node.parentElement)?.closest("[data-mention]") : null;
+    if (!sel || !chip) return;
+    const next = chip.nextSibling;
+    if (next?.nodeType === Node.TEXT_NODE) sel.collapse(next, /^[\s\u00a0]/.test(next.textContent ?? "") ? 1 : 0);
+    else sel.collapse(chip.parentNode, [...chip.parentNode!.childNodes].indexOf(chip) + 1);
+  }
+
   function remember() {
+    leaveMention();
     const sel = window.getSelection();
     if (sel && sel.rangeCount && ref.current?.contains(sel.anchorNode)) savedRange.current = sel.getRangeAt(0).cloneRange();
   }
@@ -195,6 +215,7 @@ export function RichTextEditor({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    leaveMention();
     if (mention && matches.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -422,6 +443,7 @@ export function RichTextEditor({
             onKeyDown={onKeyDown}
             onKeyUp={remember}
             onMouseUp={remember}
+            onClick={leaveMention}
             onBlur={remember}
             onPaste={(e) => {
               e.preventDefault();
