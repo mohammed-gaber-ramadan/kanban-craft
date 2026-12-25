@@ -207,7 +207,7 @@ test("dropdowns: text style keeps the selection, empty and read-only menus", asy
   await page.goto(`/#/w/${m.ws}/b/${m.b}/c/${m.cards.First}`);
   const panel = page.getByTestId("card-panel");
   await expect(panel).toBeVisible();
-  await panel.getByTestId("description-edit").or(panel.getByRole("button", { name: /description/i })).first().click();
+  await panel.getByTestId("edit-description").click();
   const editor = panel.getByRole("textbox", { name: /description/i });
   await editor.click();
   await page.keyboard.type("Heading");
@@ -229,6 +229,8 @@ test("dropdowns: text style keeps the selection, empty and read-only menus", asy
   const l = (await apiCall<{ list: { id: string } }>(page, "POST", `${S}/lists`, { title: "Only" })).list.id;
   const c = (await apiCall<{ card: { id: string } }>(page, "POST", `${S}/lists/${l}/cards`, { title: "Alone" })).card.id;
   await page.goto(`/#/w/${m.ws}/b/${solo}/c/${c}`);
+  await panel.getByTestId("bar-add").click();
+  await page.getByTestId("add-dependencies").click();
   await panel.getByTestId("card-add-blocker").click();
   await expect(page.getByRole("option", { name: "Nothing to choose from" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
@@ -340,6 +342,8 @@ test("location: import the pin of a Google Maps link, refuse the rest, keep what
     const more = await apiCall<{ location: { lat: number; lng: number; name: string } | null }>(page, "GET", `${m.B}/cards/${m.cards.First}/more`);
     return more.location && [more.location.name, more.location.lat, more.location.lng];
   };
+  await panel.getByTestId("bar-add").click();
+  await page.getByTestId("add-location").click();
   await expect(box).toBeVisible();
 
   // The pin (11.25, 21.25) wins over the middle of the map (10.5, 20.5), is
@@ -351,6 +355,10 @@ test("location: import the pin of a Google Maps link, refuse the rest, keep what
   let saved = ok(page, "/location", "PUT");
   await set.click();
   await saved;
+  // Saved: the place is shown in short; Edit brings the form back with it.
+  await expect(panel.getByTestId("card-location-box")).toContainText("Example Hall");
+  await expect(box).toHaveCount(0);
+  await panel.getByTestId("card-location-edit").click();
   await expect(box).toHaveValue("11.25000, 21.25000");
   expect(await stored()).toEqual(["Example Hall", 11.25, 21.25]);
 
@@ -378,6 +386,7 @@ test("location: import the pin of a Google Maps link, refuse the rest, keep what
   saved = ok(page, "/location", "PUT");
   await set.click();
   await saved;
+  await panel.getByTestId("card-location-edit").click();
   await expect(box).toHaveValue("-33.85680, 151.21530");
   expect(outside).toEqual([]);
 
@@ -414,6 +423,9 @@ test.describe("phone", () => {
     await page.goto(`/#/w/${m.ws}/b/${m.b}`);
     await page.getByTestId("view-table").tap();
     const list = page.locator('[data-testid="table-row"][data-card-title="First"]').getByTestId("table-list");
+    await expect(list).toBeVisible();
+    // The table scrolls inside its frame; the page itself is never wider than the phone.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await list.scrollIntoViewIfNeeded();
     await list.tap();
     await menuFits(page);
@@ -433,6 +445,7 @@ test.describe("phone", () => {
     await auto.getByTestId("auto-trigger-type").tap();
     await menuFits(page);
     await page.locator('[role="option"][data-value="card_moved"]').tap();
+    await expect(page.getByRole("listbox")).toHaveCount(0); // closed before the next one opens
     await auto.getByRole("combobox", { name: "Into list" }).tap();
     await menuFits(page);
     expect(await axe(page, "ref-phone-automation")).toEqual([]);

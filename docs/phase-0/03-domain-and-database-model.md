@@ -80,7 +80,7 @@ erDiagram
 | `card_labels` | card_id, label_id, workspace_id |
 | `card_assignees` | card_id, user_id, workspace_id, assigned_by, assigned_at |
 | `checklists` | id, workspace_id, card_id, title, position |
-| `checklist_items` | id, workspace_id, checklist_id, card_id, text, position, done_at, done_by |
+| `checklist_items` | id, workspace_id, checklist_id, card_id, text, position, done_at, done_by; since migration 10 also assignee_id and due_at (both optional, ADR-0027) |
 | `comments` | id, workspace_id, card_id, board_id, author_id, body, created_at, edited_at, deleted_at |
 | `attachments` | id, workspace_id, card_id, board_id, uploader_id, storage_key, original_name, content_type, size_bytes, sha256, created_at |
 | `card_counters` | card_id, workspace_id, checklist_total, checklist_done, comments, attachments — maintained in the same transaction for cheap board loads |

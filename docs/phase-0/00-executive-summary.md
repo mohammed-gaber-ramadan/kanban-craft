@@ -1,6 +1,6 @@
 # Kanban Craft — Phase 0 Executive Summary
 
-Status: **Approved by the Product Owner** (2026-12-22) · Phase 1A has since been implemented — see the [Phase 1A completion report](phase-1a-completion-report.md).
+Status: **Approved by the Product Owner** (2026-12-22) · Phase 1A has since been implemented — see the Phase 1A completion report.
 
 Phase 0 deliverables (consolidated as requested):
 [1 PRD & MVP scope](01-prd-and-mvp-scope.md) ·

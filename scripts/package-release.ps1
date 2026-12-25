@@ -1,5 +1,9 @@
 # Builds the distributable Windows package of Kanban Craft:
 #   release\KanbanCraft-<version>-windows-x64.zip (+ .sha256)
+#   release\KanbanCraft-<version>-claude-desktop.mcpb (+ .sha256)
+#
+# The second file is the Claude Desktop extension on its own; the same file is
+# inside the ZIP, where Developer integrations offers it for download.
 #
 # The package holds only what is needed to run: the prebuilt server, the web
 # app, the public documents, the migrations (to detect upgrades), the start/stop
@@ -10,9 +14,12 @@
 # slipped in. Builds go to target-release, so a running copy and the quality
 # gates are not disturbed.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.3.0-alpha]
+# A package that already exists may have been published, so it is never replaced
+# unless -Replace says so. -OutDir writes somewhere else, e.g. to try this script.
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.4.0-alpha] [-OutDir <folder>] [-Replace]
 
-param([string]$Version = '0.3.0-alpha', [switch]$AllowDirty)
+param([string]$Version = '0.4.0-alpha', [switch]$AllowDirty, [string]$OutDir, [switch]$Replace)
 . "$PSScriptRoot\common.ps1"
 $root = Get-TcRoot
 Set-Location $root
@@ -26,11 +33,15 @@ $cargoVersion = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^v
 if (-not $Version.StartsWith($cargoVersion)) { throw "Version $Version does not match Cargo.toml ($cargoVersion)." }
 
 $name = "KanbanCraft-$Version-windows-x64"
-$out = Join-Path $root 'release'
+$out = if ($OutDir) { [IO.Path]::GetFullPath((Join-Path $root $OutDir)) } else { Join-Path $root 'release' }
 $stage = Join-Path $out $name
 $zip = Join-Path $out "$name.zip"
+$extension = Join-Path $out "KanbanCraft-$Version-claude-desktop.mcpb"
+if (-not $Replace) {
+    foreach ($old in @($zip, $extension)) { if (Test-Path $old) { throw "$old already exists and may have been published. Use another -Version or -OutDir, or -Replace to make it again." } }
+}
 New-Item -ItemType Directory -Force $out | Out-Null
-foreach ($old in @($stage, $zip, "$zip.sha256")) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+foreach ($old in @($stage, $zip, "$zip.sha256", $extension, "$extension.sha256")) { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 # 2. Web app (production build) and the public documents.
@@ -39,7 +50,7 @@ Invoke-TcChecked 'Building the web app' { npm run build -w web }
 $dist = Join-Path $stage 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 Copy-Item (Join-Path $root 'dist\index.html'), (Join-Path $root 'dist\favicon.svg') $dist
-Copy-Item (Join-Path $root 'dist\assets') $dist -Recurse
+Copy-Item (Join-Path $root 'dist\assets'), (Join-Path $root 'dist\help') $dist -Recurse   # help: the Help Center's pictures
 $env:TC_DOCS_RELEASE = $Version
 $env:TC_DOCS_OUT = Join-Path $dist 'docs'
 try { Invoke-TcChecked 'Building the public documents' { node (Join-Path $root 'scripts\build-docs.mjs') } }
@@ -55,6 +66,13 @@ try { Invoke-TcChecked 'Building the server (release)' { cargo build --release -
 finally { $env:CARGO_ENCODED_RUSTFLAGS = '' }
 New-Item -ItemType Directory -Force (Join-Path $stage 'bin') | Out-Null
 Copy-Item (Join-Path $env:CARGO_TARGET_DIR 'release\kanban-craft.exe') (Join-Path $stage 'bin')
+
+# The Claude Desktop extension, offered for download by the web app.
+$desktopManifest = Get-Content (Join-Path $root 'packaging\claude-desktop\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($desktopManifest.version -ne $cargoVersion) { throw "The extension's version $($desktopManifest.version) does not match Cargo.toml ($cargoVersion)." }
+& (Join-Path $PSScriptRoot 'build-extension.ps1')
+New-Item -ItemType Directory -Force (Join-Path $dist 'downloads') | Out-Null
+Copy-Item (Get-TcExtensionFile) (Join-Path $dist 'downloads')
 
 # 4. Launchers, scripts, licence, configuration template. The migrations are
 #    built into the program; release.json records how many there are, so the
@@ -117,13 +135,20 @@ foreach ($f in $text) {
     # The product was renamed; the old name must not appear to users.
     if ($content.Contains('Trello Craft')) { $problems += "old product name in $($f.FullName.Substring($stage.Length + 1))" }
 }
-$exeBytes = [IO.File]::ReadAllBytes((Join-Path $stage 'bin\kanban-craft.exe'))
-$exeText = [Text.Encoding]::ASCII.GetString($exeBytes)
-foreach ($s in $secrets) { if ($exeText.Contains($s)) { $problems += 'secret value inside the server program' } }
-# (The program embeds the migrations, whose original header comments still say
+# Both programs, and the extension's own texts (they are inside an archive).
+$programs = [ordered]@{
+    'the server program'        = (Join-Path $stage 'bin\kanban-craft.exe')
+    'the extension program'     = (Join-Path $root 'target\extension\release\kanban-craft-mcp.exe')
+    "the extension's manifest"  = (Join-Path $root 'packaging\claude-desktop\manifest.json')
+}
+# (The server program embeds the migrations, whose original header comments still say
 # "Trello Craft": they are checksummed, so changing them would break upgrades.)
-foreach ($p in @($root, $env:USERNAME) + $privateWords) {
-    if ($p -and $p.Length -ge 4 -and $exeText.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $problems += "'$p' found inside the server program" }
+foreach ($what in $programs.Keys) {
+    $exeText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($programs[$what]))
+    foreach ($s in $secrets) { if ($exeText.Contains($s)) { $problems += "secret value inside $what" } }
+    foreach ($p in @($root, $env:USERNAME) + $privateWords) {
+        if ($p -and $p.Length -ge 4 -and $exeText.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $problems += "'$p' found inside $what" }
+    }
 }
 if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }; throw 'The package failed its safety checks.' }
 Write-Host "  OK: $(@($files).Count) files; no .env, data, backups, logs, test databases, secrets or personal names."
@@ -143,6 +168,12 @@ try {
 }
 $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$zip.sha256", "$sha  $name.zip`n", (New-Object Text.UTF8Encoding $false))
+# The extension as a file of its own, for people who download it from a release page.
+Copy-Item (Join-Path $dist 'downloads\kanban-craft.mcpb') $extension
+$extensionSha = (Get-FileHash $extension -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$extension.sha256", "$extensionSha  $(Split-Path $extension -Leaf)`n", (New-Object Text.UTF8Encoding $false))
 Write-Host ''
 Write-Host "Package: $zip" -ForegroundColor Green
 Write-Host "  $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB, SHA-256 $sha, commit $commit"
+Write-Host "Claude Desktop extension: $extension" -ForegroundColor Green
+Write-Host "  $([math]::Round((Get-Item $extension).Length / 1KB)) KB, SHA-256 $extensionSha"

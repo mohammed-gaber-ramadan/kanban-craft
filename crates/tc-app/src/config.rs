@@ -27,6 +27,9 @@ pub struct Config {
     pub workspace_storage_mb: u64,
     pub automation: tc_http::automation::AutomationSettings,
     pub map_tiles: Option<String>,
+    pub mcp: bool,
+    pub oauth_hosts: Vec<String>,
+    pub tunnel: Option<tc_http::tunnel::Setup>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -79,6 +82,24 @@ impl Config {
         if idle_days == 0 || absolute_days == 0 || idle_days > absolute_days {
             bail!("session lifetimes must satisfy 0 < TC_SESSION_IDLE_DAYS <= TC_SESSION_ABSOLUTE_DAYS");
         }
+        let mcp = parse("TC_MCP", true)?;
+        // OpenAI's tunnel is for a server on one's own Windows computer; one
+        // that others reach has its own address, and isn't theirs to control.
+        let tunnel = (cfg!(windows) && mcp && bind.ip().is_loopback()).then(|| {
+            let own = allowed_origins.iter().find(|o| {
+                [
+                    format!("http://localhost:{}", bind.port()),
+                    format!("http://{bind}"),
+                ]
+                .contains(o)
+            });
+            let base = own.cloned().unwrap_or_else(|| format!("http://{bind}"));
+            tc_http::tunnel::Setup {
+                mcp_url: format!("{base}/mcp"),
+                program: var("TC_TUNNEL_PROGRAM").map(|p| p.split('|').map(Into::into).collect()),
+                control_plane: var("TC_TUNNEL_SERVICE"),
+            }
+        });
         Ok(Self {
             bind,
             database_url: var("TC_DATABASE_URL").context("TC_DATABASE_URL is required")?,
@@ -114,6 +135,14 @@ impl Config {
                 },
             },
             map_tiles: var("TC_MAP_TILES"),
+            mcp,
+            tunnel,
+            oauth_hosts: var("TC_OAUTH_HOSTS")
+                .unwrap_or_else(|| "chatgpt.com".into())
+                .split(',')
+                .map(|h| h.trim().to_ascii_lowercase())
+                .filter(|h| !h.is_empty())
+                .collect(),
             env,
         })
     }
@@ -135,8 +164,12 @@ impl Config {
             data_dir: self.data_dir.clone(),
             attachment_max_bytes: self.attachment_max_mb.clamp(1, 1024) * 1024 * 1024,
             workspace_storage_bytes: self.workspace_storage_mb.max(1) * 1024 * 1024,
+            export_keep: tc_http::exports::DEFAULT_KEEP,
             automation: self.automation.clone(),
             map_tiles: self.map_tiles.clone(),
+            mcp: self.mcp,
+            oauth_hosts: self.oauth_hosts.clone(),
+            tunnel: self.tunnel.clone(),
         }
     }
 }

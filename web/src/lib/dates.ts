@@ -36,3 +36,6 @@ export function fromLocalParts(date: string, time: string): string | null {
   const v = new Date(y!, (m ?? 1) - 1, d ?? 1, hh ?? 12, mm ?? 0);
   return Number.isNaN(v.getTime()) ? null : v.toISOString();
 }
+
+/** This browser's time zone as the server understands it, e.g. "Africa/Cairo". */
+export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

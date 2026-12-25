@@ -1,6 +1,7 @@
 // Kanban Craft Extensions for a board (v0.3.0): the built-in catalogue with
 // what each extension may read or change, an on/off switch per board (board
 // managers), and its settings. Blocked extensions say so (workspace setting).
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -79,6 +80,7 @@ export default function ExtensionsSheet({ workspaceId, board, onChanged, onClose
           <SheetDescription>
             {tt("ext.intro", "Optional features built into Kanban Craft. They run inside the app: nothing is downloaded and no outside code runs.")}
           </SheetDescription>
+          <HelpLink to="extensions" about={tt("ext.title", "Extensions")} className="-ms-2.5 w-fit" />
         </SheetHeader>
         <ul className="grid gap-3 p-4">
           {q.isPending && <li className="text-sm text-muted-foreground">{t("app.loading")}</li>}

@@ -19,7 +19,7 @@ import { keys, useMe, useWorkspaces } from "@/app/queries";
 import { CreateWorkspaceForm } from "@/features/workspaces/CreateWorkspaceForm";
 import { FeedLine } from "@/features/views/ActivitySheet";
 import { cn } from "@/lib/utils";
-import { cardLink, useLiveRefresh, workGroup, WorkRow } from "./work";
+import { asWork, cardLink, facts, useLiveRefresh, workGroup, WorkRow } from "./work";
 
 function BoardTiles({ boards, testId, empty }: { boards: BoardLink[]; testId: string; empty: string }) {
   if (boards.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
@@ -46,30 +46,31 @@ export default function DashboardPage() {
   const { t } = useTranslation();
   const me = useMe().data;
   const workspaces = useWorkspaces();
-  const query = useQuery({ queryKey: keys.dashboard, queryFn: pro.dashboard, staleTime: 10_000, refetchInterval: 60_000, refetchOnWindowFocus: true });
+  const query = useQuery({ queryKey: keys.dashboard, queryFn: pro.dashboard, staleTime: 10_000, refetchInterval: 60_000, refetchOnMount: "always", refetchOnWindowFocus: true });
   useLiveRefresh([keys.dashboard, keys.myWork]);
   useEffect(() => {
     document.title = t("page.home");
   }, [t]);
 
   const d = query.data?.dashboard;
+  const items = query.data?.items;
   const summary = useMemo(() => {
     const now = new Date();
-    const work = d?.work ?? [];
-    const open = work.filter((c) => !c.due_complete);
+    const work = asWork(d?.work, items);
+    const open = work.filter((w) => !facts(w).done);
     return {
       open: open.length,
-      overdue: open.filter((c) => workGroup(c, now) === "overdue").length,
-      today: open.filter((c) => workGroup(c, now) === "today").length,
-      week: open.filter((c) => dueCategory(c.due_at, false, now) === "week").length,
+      overdue: open.filter((w) => workGroup(w, now) === "overdue").length,
+      today: open.filter((w) => workGroup(w, now) === "today").length,
+      week: open.filter((w) => dueCategory(facts(w).due_at, false, now) === "week").length,
       done: work.length - open.length,
       attention: open
-        .filter((c) => c.due_at)
-        .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))
+        .filter((w) => facts(w).due_at)
+        .sort((a, b) => Date.parse(facts(a).due_at!) - Date.parse(facts(b).due_at!))
         .slice(0, 6),
-      perWorkspace: [...open.reduce((m, c) => m.set(c.workspace_name, (m.get(c.workspace_name) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]),
+      perWorkspace: [...open.reduce((m, w) => m.set(facts(w).workspace_name, (m.get(facts(w).workspace_name) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]),
     };
-  }, [d]);
+  }, [d, items]);
 
   if (workspaces.data && workspaces.data.length === 0) {
     return (
@@ -136,8 +137,8 @@ export default function DashboardPage() {
             <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{t("home.nothingDue")}</p>
           ) : (
             <ul className="grid gap-1.5" data-testid="home-attention-list">
-              {summary.attention.map((c) => (
-                <WorkRow key={c.id} card={c} />
+              {summary.attention.map((w) => (
+                <WorkRow key={facts(w).id} work={w} />
               ))}
             </ul>
           )}

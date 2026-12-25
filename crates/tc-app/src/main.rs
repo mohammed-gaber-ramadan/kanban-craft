@@ -71,7 +71,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(&config.data_dir).context("cannot create TC_DATA_DIR")?;
 
-    // Housekeeping: drop expired sessions hourly.
+    // Housekeeping: drop expired sessions, old access tokens and remembered AI
+    // client requests hourly.
     let housekeeping = db.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
@@ -82,11 +83,16 @@ async fn serve(config: Config) -> anyhow::Result<()> {
                 Ok(_) => {}
                 Err(e) => tracing::warn!(error = %e, "session cleanup failed"),
             }
+            if let Err(e) = housekeeping.prune_agent_records().await {
+                tracing::warn!(error = %e, "access token cleanup failed");
+            }
         }
     });
 
     let state = AppState::new(db, config.http_settings());
     let hub = state.hub.clone();
+    let tunnel = state.tunnel.clone();
+    state.exports.clean_up().await;
     // The automation scheduler (scheduled, due-date and rule runs).
     if state.settings.automation.worker {
         tc_http::automation::spawn_worker(state.clone());
@@ -101,6 +107,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         web_dir = ?config.web_dir,
         "Kanban Craft is running"
     );
+    tokio::spawn(tunnel.clone().resume());
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
@@ -111,6 +118,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         hub.close();
     })
     .await?;
+    tunnel.stop().await;
     tracing::info!("stopped");
     Ok(())
 }

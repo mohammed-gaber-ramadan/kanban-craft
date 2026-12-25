@@ -2,8 +2,9 @@
 // icon, brand and accent colours, navigation and header style, the default
 // look of new boards, a live preview, save and reset; and which extensions the
 // workspace allows.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,21 +14,12 @@ import type { Workspace, WorkspaceTheme } from "@/lib/api";
 import { v3 } from "@/lib/api-v3";
 import { BACKGROUNDS } from "@/lib/backgrounds";
 import { brandStyle } from "@/lib/brand";
+import { onColor } from "@/lib/logo";
 import { keys } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import { cn } from "@/lib/utils";
 import { useText } from "./text";
-
-/** Readable text colour on a background (same rule as the server). */
-function onColor(hex: string) {
-  const ch = (i: number) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const l = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
-  const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  return contrast(l, 1) >= contrast(l, 0.0057) ? "#ffffff" : "#111111";
-}
+import { logoUrl, WorkspaceLogo } from "./WorkspaceLogo";
 
 export default function WorkspaceAppearance({ workspace }: { workspace: Workspace }) {
   const { t, tt } = useText();
@@ -36,7 +28,6 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
   const saved = workspace.theme ?? {};
   const [theme, setTheme] = useState<WorkspaceTheme>(saved);
   const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   useEffect(() => setTheme(workspace.theme ?? {}), [workspace.theme]);
   const preview = {
     ...theme,
@@ -44,7 +35,11 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
     accent_on: theme.accent ? onColor(theme.accent) : undefined,
   };
   const b = brandStyle(preview);
-  const refresh = () => void qc.invalidateQueries({ queryKey: keys.workspaces });
+  const mark = theme.icon || workspace.name.slice(0, 2);
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: keys.workspaces });
+    void qc.invalidateQueries({ queryKey: keys.boardsAll(workspace.id) });
+  };
 
   async function save(next: WorkspaceTheme) {
     setBusy(true);
@@ -59,21 +54,6 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
     }
   }
 
-  async function upload(f: File | undefined) {
-    if (!f) return;
-    if (f.size > 256 * 1024) {
-      toast.error(tt("brand.logoTooBig", "The logo can be at most 256 KB."));
-      return;
-    }
-    try {
-      await v3.setLogo(workspace.id, f);
-      toast.success(tt("brand.logoSaved", "Logo saved."));
-      refresh();
-    } catch (err) {
-      toast.error(errorMessage(t, err));
-    }
-  }
-
   return (
     <section className="grid gap-3" aria-labelledby="brand-h" data-testid="workspace-appearance">
       <h3 id="brand-h" className="text-sm font-semibold">
@@ -82,6 +62,7 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
       <p className="text-xs text-muted-foreground">
         {tt("brand.intro", "Brand the navigation, header and workspace marks. People keep their own theme and light or dark mode; board backgrounds stay as they are.")}
       </p>
+      <HelpLink to="branding" about={tt("brand.title", "Appearance")} className="-ms-2.5 w-fit" />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           {tt("brand.brand", "Brand colour")}
@@ -125,7 +106,7 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
           />
         </div>
         <label className="grid gap-1 text-sm">
-          {tt("brand.icon", "Icon (1–2 characters)")}
+          {tt("brand.icon", "Icon (1–2 characters, used without a logo)")}
           <Input value={theme.icon ?? ""} maxLength={2} onChange={(e) => setTheme({ ...theme, icon: e.target.value || undefined })} data-testid="brand-icon" />
         </label>
         <div className="grid gap-1 text-sm">
@@ -142,6 +123,7 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
           />
         </div>
       </div>
+      <WorkspaceLogo workspace={workspace} theme={theme} mark={mark} brand={b} />
       <div className="grid gap-1">
         <span className="text-sm">{tt("brand.preview", "Preview")}</span>
         <div className="overflow-hidden rounded-lg border" style={b.style} {...b.attrs} data-ws-nav={theme.nav} data-ws-header={theme.header} data-testid="brand-preview">
@@ -149,7 +131,9 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
           <div className="flex h-16">
             <div className="app-sidebar grid w-28 content-start gap-1 bg-rail p-1.5 text-xs">
               <span className="app-nav-item flex items-center gap-1.5 rounded px-1 py-0.5" aria-current="page">
-                <span className="app-ws-mark grid size-5 place-items-center rounded bg-primary/12 text-[10px] font-semibold text-primary">{theme.icon || workspace.name.slice(0, 2)}</span>
+                <span {...b.attrs} className="app-ws-mark grid size-5 shrink-0 place-items-center overflow-hidden rounded bg-primary/12 text-[10px] font-semibold text-primary">
+                  {logoUrl(workspace) ? <img src={logoUrl(workspace)} alt="" className="size-full object-cover" /> : mark}
+                </span>
                 <span className="truncate">{workspace.name}</span>
               </span>
             </div>
@@ -177,25 +161,6 @@ export default function WorkspaceAppearance({ workspace }: { workspace: Workspac
         >
           {tt("brand.reset", "Reset")}
         </Button>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" aria-label={tt("brand.logoFile", "Logo image (PNG, JPEG, WebP or GIF, up to 256 KB)")} onChange={(e) => void upload(e.target.files?.[0])} data-testid="brand-logo-file" />
-        <Button variant="outline" onClick={() => file.current?.click()}>
-          {workspace.logo_version ? tt("brand.replaceLogo", "Replace logo") : tt("brand.addLogo", "Add logo")}
-        </Button>
-        {workspace.logo_version && (
-          <Button
-            variant="ghost"
-            onClick={async () => {
-              try {
-                await v3.deleteLogo(workspace.id);
-                refresh();
-              } catch (err) {
-                toast.error(errorMessage(t, err));
-              }
-            }}
-          >
-            {tt("brand.removeLogo", "Remove logo")}
-          </Button>
-        )}
       </div>
       <WorkspaceExtensions workspaceId={workspace.id} />
     </section>

@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
-export const PORT = 8798;
+/** Which of several runs at the same time this is (scripts/e2e-parts.mjs). */
+export const PART = Number(process.env.TC_E2E_PART ?? 1);
+export const PORT = 8798 + (PART - 1);
+/** A part's own test database: kanban_craft_e2e, kanban_craft_p2_e2e, … */
+export const partDb = (name: string) => (PART > 1 ? name.replace(/_e2e$/, `_p${PART}_e2e`) : name);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 /** Reads the project's .env (written by scripts/setup-db.ps1) without extra dependencies. */

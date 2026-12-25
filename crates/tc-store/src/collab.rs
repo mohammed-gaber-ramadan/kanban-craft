@@ -41,6 +41,26 @@ pub struct ChecklistItem {
     pub done_by: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub done_at: Option<OffsetDateTime>,
+    pub assignee_id: Option<Uuid>,
+    pub assignee_name: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub due_at: Option<OffsetDateTime>,
+}
+
+/// Changes to a checklist item; what is `None` stays as it is.
+#[derive(Debug, Clone, Default)]
+pub struct ItemChange<'a> {
+    pub text: Option<&'a str>,
+    pub done: Option<bool>,
+    /// `Some(None)` removes the assignee.
+    pub assignee: Option<Option<Uuid>>,
+    /// `Some(None)` removes the due date and time.
+    pub due_at: Option<Option<OffsetDateTime>>,
+}
+
+fn rfc3339(t: OffsetDateTime) -> Option<String> {
+    t.format(&time::format_description::well_known::Rfc3339)
+        .ok()
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -111,10 +131,15 @@ pub struct Activity {
     pub automation_name: Option<String>,
 }
 
+/// A card's dates, all exact moments.
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct CardDates {
     #[serde(with = "time::serde::rfc3339::option")]
     pub start_at: Option<OffsetDateTime>,
+    /// Whether the start is a chosen moment (`true`) or stands for a whole day.
+    /// `None` in a change keeps how this card's start is meant; a start the card
+    /// didn't have before is an exact moment.
+    pub start_has_time: Option<bool>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub due_at: Option<OffsetDateTime>,
     pub due_complete: bool,
@@ -159,6 +184,16 @@ pub struct NewFile<'a> {
     pub content_type: &'a str,
     pub size: i64,
     pub sha256: &'a str,
+}
+
+/// A checklist item whose assignee lost access to the board.
+#[derive(FromRow)]
+struct ReleasedItem {
+    board_id: Uuid,
+    card_id: Uuid,
+    text: String,
+    user_id: Uuid,
+    name: String,
 }
 
 /// What a write changed, for real-time events and notifications.
@@ -362,7 +397,7 @@ impl WorkspaceTx {
     ) -> Result<CardExtras, StoreError> {
         let (list_id, _, _) = self.card_ref(board_id, card_id).await?;
         let dates = sqlx::query_as::<_, CardDates>(
-            "select start_at, due_at, due_complete, reminder_minutes from cards where id = $1",
+            "select start_at, start_has_time, due_at, due_complete, reminder_minutes from cards where id = $1",
         )
         .bind(card_id)
         .fetch_one(&mut *self.tx)
@@ -391,8 +426,10 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         let items = sqlx::query_as::<_, ChecklistItem>(
-            "select id, checklist_id, text, position, done, done_by, done_at from checklist_items
-             where card_id = $1 order by position",
+            "select i.id, i.checklist_id, i.text, i.position, i.done, i.done_by, i.done_at,
+                    i.assignee_id, u.display_name as assignee_name, i.due_at
+             from checklist_items i left join users u on u.id = i.assignee_id
+             where i.card_id = $1 order by i.position, i.id",
         )
         .bind(card_id)
         .fetch_all(&mut *self.tx)
@@ -525,7 +562,8 @@ impl WorkspaceTx {
         Ok(effects)
     }
 
-    /// Removes assignments of people who can no longer see the cards' boards
+    /// Removes assignments (of cards and checklist items) of people who can no
+    /// longer see the cards' boards
     /// (after a visibility, membership or cross-board change).
     pub async fn prune_assignees(&mut self, board_id: Uuid) -> Result<u64, StoreError> {
         let removed: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
@@ -547,7 +585,34 @@ impl WorkspaceTx {
             )
             .await?;
         }
-        Ok(removed.len() as u64)
+        let items: Vec<ReleasedItem> = sqlx::query_as(
+            "with gone as (
+                 select i.id, i.assignee_id from checklist_items i join cards c on c.id = i.card_id
+                 where c.board_id = $1 and i.assignee_id is not null
+                   and not tc_user_can_view_board(i.assignee_id, c.board_id))
+             update checklist_items i set assignee_id = null from gone, users u
+             where i.id = gone.id and u.id = gone.assignee_id
+             returning $1::uuid as board_id, i.card_id, i.text, u.id as user_id, u.display_name as name",
+        )
+        .bind(board_id)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        self.log_released_items(&items).await?;
+        Ok((removed.len() + items.len()) as u64)
+    }
+
+    async fn log_released_items(&mut self, items: &[ReleasedItem]) -> Result<(), StoreError> {
+        for i in items {
+            self.log(
+                i.board_id,
+                Some(i.card_id),
+                None,
+                "checklist_item_unassigned",
+                json!({ "text": i.text, "user_id": i.user_id, "name": i.name, "reason": "no_access" }),
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     /// Unassigns a person from private boards they are about to lose access to.
@@ -592,7 +657,28 @@ impl WorkspaceTx {
             )
             .await?;
         }
-        Ok(removed.len() as u64)
+        let items: Vec<ReleasedItem> = sqlx::query_as(
+            "update checklist_items i set assignee_id = null from cards c, boards b, users u
+             where i.card_id = c.id and c.board_id = b.id and u.id = $1
+               and i.assignee_id = $1 and i.workspace_id = $3 and b.visibility = 'private'
+               and case
+                   when $2::uuid is not null then
+                       b.id = $2 and not exists (
+                           select 1 from workspace_members m
+                           where m.workspace_id = b.workspace_id and m.user_id = $1
+                             and m.role in ('owner', 'admin'))
+                   else not exists (
+                       select 1 from board_members bm where bm.board_id = b.id and bm.user_id = $1)
+               end
+             returning c.board_id, i.card_id, i.text, u.id as user_id, u.display_name as name",
+        )
+        .bind(user_id)
+        .bind(leaving_board)
+        .bind(self.workspace_id)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        self.log_released_items(&items).await?;
+        Ok((removed.len() + items.len()) as u64)
     }
 
     // ----------------------------------------------------------------- labels
@@ -727,14 +813,18 @@ impl WorkspaceTx {
             }
         }
         let before = sqlx::query_as::<_, CardDates>(
-            "select start_at, due_at, due_complete, reminder_minutes from cards where id = $1",
+            "select start_at, start_has_time, due_at, due_complete, reminder_minutes from cards where id = $1",
         )
         .bind(card_id)
         .fetch_one(&mut *self.tx)
         .await?;
+        let start_has_time = dates.start_at.is_some()
+            && dates
+                .start_has_time
+                .unwrap_or(before.start_at.is_none() || before.start_has_time.unwrap_or(false));
         sqlx::query(
             "update cards set start_at = $2, due_at = $3, due_complete = $4, reminder_minutes = $5,
-                    version = version + 1, updated_at = now()
+                    start_has_time = $6, version = version + 1, updated_at = now()
              where id = $1",
         )
         .bind(card_id)
@@ -746,17 +836,14 @@ impl WorkspaceTx {
         } else {
             None
         })
+        .bind(start_has_time)
         .execute(&mut *self.tx)
         .await?;
         let mut effects = Effects::default();
-        let fmt = |d: Option<OffsetDateTime>| {
-            d.and_then(|d| {
-                d.format(&time::format_description::well_known::Rfc3339)
-                    .ok()
-            })
-        };
+        let fmt = |d: Option<OffsetDateTime>| d.and_then(rfc3339);
         if before.start_at != dates.start_at || before.due_at != dates.due_at {
-            let data = json!({ "start_at": fmt(dates.start_at), "due_at": fmt(dates.due_at) });
+            let data = json!({ "start_at": fmt(dates.start_at), "due_at": fmt(dates.due_at),
+                "start_has_time": start_has_time });
             self.log(board_id, Some(card_id), None, "dates_changed", data.clone())
                 .await?;
             if before.due_at != dates.due_at {
@@ -935,35 +1022,64 @@ impl WorkspaceTx {
         Ok(id)
     }
 
-    /// Edits an item's text and/or done state.
+    /// Edits an item: its text, done state, assignee (one person who can see
+    /// the board, otherwise `not_eligible`) and due date and time. Each part
+    /// changes on its own, so people editing different parts at the same time
+    /// never undo each other. The card's own members and dates stay as they are.
     pub async fn update_checklist_item(
         &mut self,
         board_id: Uuid,
         card_id: Uuid,
         item_id: Uuid,
-        text: Option<&str>,
-        done: Option<bool>,
+        change: ItemChange<'_>,
     ) -> Result<(), StoreError> {
+        let ItemChange {
+            text,
+            done,
+            assignee,
+            due_at,
+        } = change;
         self.editable_card(board_id, card_id).await?;
-        let row: Option<(String, bool)> =
-            sqlx::query_as("select text, done from checklist_items where id = $1 and card_id = $2")
-                .bind(item_id)
-                .bind(card_id)
-                .fetch_optional(&mut *self.tx)
+        #[allow(clippy::type_complexity)]
+        let row: Option<(String, bool, Option<Uuid>, Option<OffsetDateTime>)> = sqlx::query_as(
+            "select text, done, assignee_id, due_at from checklist_items
+             where id = $1 and card_id = $2 for update",
+        )
+        .bind(item_id)
+        .bind(card_id)
+        .fetch_optional(&mut *self.tx)
+        .await?;
+        let (old_text, old_done, old_assignee, old_due) = row.ok_or(StoreError::NotFound)?;
+        let assignee = assignee.filter(|a| *a != old_assignee);
+        let due_at = due_at.filter(|d| *d != old_due);
+        if let Some(Some(person)) = assignee {
+            let eligible: bool = sqlx::query_scalar("select tc_user_can_view_board($1, $2)")
+                .bind(person)
+                .bind(board_id)
+                .fetch_one(&mut *self.tx)
                 .await?;
-        let (old_text, old_done) = row.ok_or(StoreError::NotFound)?;
+            if !eligible {
+                return Err(StoreError::Invalid("not_eligible"));
+            }
+        }
         sqlx::query(
             "update checklist_items set
                 text = coalesce($2, text),
                 done = coalesce($3, done),
                 done_by = case when coalesce($3, done) then coalesce(case when done then done_by end, $4) end,
-                done_at = case when coalesce($3, done) then coalesce(case when done then done_at end, now()) end
+                done_at = case when coalesce($3, done) then coalesce(case when done then done_at end, now()) end,
+                assignee_id = case when $5 then $6 else assignee_id end,
+                due_at = case when $7 then $8 else due_at end
              where id = $1",
         )
         .bind(item_id)
         .bind(text)
         .bind(done)
         .bind(self.user_id)
+        .bind(assignee.is_some())
+        .bind(assignee.flatten())
+        .bind(due_at.is_some())
+        .bind(due_at.flatten())
         .execute(&mut *self.tx)
         .await?;
         let shown = text.unwrap_or(&old_text).to_string();
@@ -989,6 +1105,37 @@ impl WorkspaceTx {
                 None,
                 "checklist_item_edited",
                 json!({ "from": old_text, "to": t }),
+            )
+            .await?;
+        }
+        if let Some(to) = assignee {
+            let (kind, person) = match (to, old_assignee) {
+                (Some(p), _) => ("checklist_item_assigned", p),
+                (None, Some(p)) => ("checklist_item_unassigned", p),
+                (None, None) => return Ok(()),
+            };
+            let name = self.person_name(person).await?;
+            self.log(
+                board_id,
+                Some(card_id),
+                None,
+                kind,
+                json!({ "text": shown, "user_id": person, "name": name }),
+            )
+            .await?;
+        }
+        if let Some(to) = due_at {
+            let kind = if to.is_some() {
+                "checklist_item_due_set"
+            } else {
+                "checklist_item_due_cleared"
+            };
+            self.log(
+                board_id,
+                Some(card_id),
+                None,
+                kind,
+                json!({ "text": shown, "due_at": to.and_then(rfc3339) }),
             )
             .await?;
         }

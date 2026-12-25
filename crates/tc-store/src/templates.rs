@@ -142,7 +142,7 @@ pub struct TemplateInput {
 }
 
 /// What to copy besides the always-copied parts.
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct ApplyOptions {
     #[serde(default)]
     pub assignees: bool,
@@ -150,6 +150,10 @@ pub struct ApplyOptions {
     pub dates: bool,
     #[serde(default)]
     pub attachments: bool,
+    /// The IANA time zone "09:00" and "17:00" of template dates are in (the
+    /// person's own); UTC when left out.
+    #[serde(default)]
+    pub timezone: Option<String>,
 }
 
 /// A card created from a template, and the stored files still to copy for it.
@@ -716,12 +720,23 @@ impl WorkspaceTx {
             }
         }
         if opts.dates && (card.start_offset_days.is_some() || card.due_offset_days.is_some()) {
-            let today = OffsetDateTime::now_utc().replace_time(time::macros::time!(17:00));
-            let at = |d: Option<i64>| d.map(|d| today + time::Duration::days(d.clamp(0, 3650)));
+            let tz = opts.timezone.as_deref().unwrap_or("UTC");
+            self.require_time_zone(tz).await?;
+            // Start at 09:00 and end at 17:00 where the person is.
+            let (start_at, due_at): (Option<OffsetDateTime>, Option<OffsetDateTime>) =
+                sqlx::query_as(
+                    "select ((now() at time zone $1)::date + $2::int + time '09:00') at time zone $1,
+                            ((now() at time zone $1)::date + $3::int + time '17:00') at time zone $1",
+                )
+                .bind(tz)
+                .bind(card.start_offset_days.map(|d| d.clamp(0, 3650) as i32))
+                .bind(card.due_offset_days.map(|d| d.clamp(0, 3650) as i32))
+                .fetch_one(&mut *self.tx)
+                .await?;
             let dates = crate::collab::CardDates {
-                start_at: at(card.start_offset_days)
-                    .map(|t| t.replace_time(time::macros::time!(9:00))),
-                due_at: at(card.due_offset_days),
+                start_at,
+                start_has_time: Some(true),
+                due_at,
                 due_complete: false,
                 reminder_minutes: None,
             };
@@ -755,6 +770,7 @@ impl WorkspaceTx {
         title: &str,
         private: bool,
         with_cards: bool,
+        timezone: Option<&str>,
     ) -> Result<Uuid, StoreError> {
         let background = validation::board_background(&board.background)
             .unwrap_or_else(|_| validation::DEFAULT_BOARD_BACKGROUND.to_string());
@@ -780,6 +796,7 @@ impl WorkspaceTx {
                         assignees: false,
                         dates: true,
                         attachments: true,
+                        timezone: timezone.map(str::to_owned),
                     };
                     let mut c = c.clone();
                     c.files.clear();
@@ -956,11 +973,11 @@ pub fn starter_templates() -> Vec<StarterTemplate> {
             kind: "card",
             category: "Bug tracking",
             name: "Bug report",
-            description: "Steps to reproduce, expected and actual result.",
+            description: "Steps to reproduce, expected and actual result, and where it happens.",
             payload: json!({
                 "title": "Bug: ",
                 "priority": 3,
-                "description": "## Steps to reproduce\n1. \n\n## Expected\n\n## Actual\n",
+                "description": "## Steps to reproduce\n1. \n\n## Expected\n\n## Actual\n\n## Where it happens\nVersion, browser or device: \n\n## Logs or pictures\n",
                 "labels": [{"name": "Bug", "color": "red"}],
                 "checklists": [{"title": "Fix", "items": ["Reproduced", "Fixed", "Test added", "Verified"]}]
             }),
@@ -973,9 +990,48 @@ pub fn starter_templates() -> Vec<StarterTemplate> {
             description: "Who wants what, and why, with acceptance criteria.",
             payload: json!({
                 "title": "As a … I want … so that …",
-                "description": "## Acceptance criteria\n- \n",
+                "description": "## Why it matters\n\n## Out of scope\n- \n\n## Notes and links\n- \n",
                 "labels": [{"name": "Story", "color": "green"}],
-                "checklists": [{"title": "Definition of done", "items": ["Code reviewed", "Tests pass", "Documented"]}]
+                "checklists": [{"title": "Acceptance criteria", "items": ["Given … when … then …"]}, {"title": "Definition of done", "items": ["Code reviewed", "Tests pass", "Documented"]}]
+            }),
+        },
+        StarterTemplate {
+            id: "starter-card-task",
+            kind: "card",
+            category: "Software development",
+            name: "Technical task",
+            description: "What to change, how, and how to know it works.",
+            payload: json!({
+                "title": "Task: ",
+                "description": "## Goal\n\n## Approach\n\n## Files or components\n- \n\n## Risks\n- \n",
+                "labels": [{"name": "Task", "color": "blue"}],
+                "checklists": [{"title": "Steps", "items": ["Agree on the approach", "Make the change", "Add or update tests", "Update the documentation"]}]
+            }),
+        },
+        StarterTemplate {
+            id: "starter-card-review",
+            kind: "card",
+            category: "Software development",
+            name: "Code review",
+            description: "What was reviewed, the findings and the decision.",
+            payload: json!({
+                "title": "Review: ",
+                "description": "## What is reviewed\nLink to the branch, commit or pull request: \n\n## Findings\n- \n\n## Decision\n",
+                "labels": [{"name": "Review", "color": "purple"}],
+                "checklists": [{"title": "Look at", "items": ["Does what it should", "Errors and edge cases", "Security and permissions", "Tests", "Easy to read"]}]
+            }),
+        },
+        StarterTemplate {
+            id: "starter-card-qa",
+            kind: "card",
+            category: "Quality assurance",
+            name: "Test session",
+            description: "What to test, where, and what came out of it.",
+            payload: json!({
+                "title": "Test: ",
+                "description": "## What to test\n\n## Environment\nVersion, browser or device, test data: \n\n## Results\n\n## Problems found\n- \n",
+                "labels": [{"name": "QA", "color": "lime"}],
+                "checklists": [{"title": "Test cases", "items": ["The usual way", "Wrong or missing input", "Without permission", "On a phone", "By keyboard"]}]
             }),
         },
         StarterTemplate {

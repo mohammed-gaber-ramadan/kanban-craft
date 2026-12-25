@@ -216,7 +216,7 @@ export function WorkspacePage() {
             <UsersIcon aria-hidden="true" />
             {t("workspace.members")}
           </Link>
-          {(perms?.edit_workspace || perms?.archive_workspace) && (
+          {(perms?.edit_workspace || perms?.archive_workspace || perms?.export_workspace) && (
             <Button variant="outline" className="h-10" onClick={() => setSettingsOpen(true)} data-testid="open-workspace-settings">
               <Settings2Icon aria-hidden="true" />
               {t("workspace.settings")}

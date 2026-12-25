@@ -2,7 +2,11 @@
 // same JSON the server runs. Board names are looked up; unknown ids say so.
 import type { BoardDetail } from "@/lib/api";
 import type { AutomationInput } from "@/lib/api-v3";
+import i18n from "i18next";
+import { PRIORITY_KEY, priorityOf } from "@/lib/priority";
 import type { TT } from "./text";
+
+const priorityName = (level: unknown) => i18n.t(`priority.${PRIORITY_KEY[priorityOf(Number(level) || 0)]}`);
 
 type Obj = Record<string, unknown>;
 
@@ -70,7 +74,7 @@ export function triggerText(a: Pick<AutomationInput, "kind" | "trigger" | "sched
       return tr.change === "removed" ? tt("auto.t.labelRemoved", "When {{label}} is removed from a card", { label }) : tt("auto.t.labelAdded", "When {{label}} is added to a card", { label });
     }
     case "priority_changed":
-      return typeof tr.to === "number" ? tt("auto.t.priorityTo", "When a card’s priority becomes level {{p}}", { p: tr.to }) : tt("auto.t.priority", "When a card’s priority changes");
+      return typeof tr.to === "number" ? tt("auto.t.priorityTo", "When a card’s priority becomes “{{p}}”", { p: priorityName(tr.to) }) : tt("auto.t.priority", "When a card’s priority changes");
     case "field_changed":
       return tr.field_id ? tt("auto.t.fieldOne", "When {{field}} changes on a card", { field: n.field(tr.field_id) }) : tt("auto.t.field", "When a custom field changes");
     case "checklist_completed":
@@ -103,7 +107,7 @@ export function conditionText(c: Obj, tt: TT, board: BoardDetail): string {
     case "not_label":
       return tt("auto.c.noLabel", "it doesn’t have {{label}}", { label: n.label(c.label_id) });
     case "priority":
-      return tt("auto.c.priority", "its priority is {{cmp}} {{p}}", { cmp: c.cmp === "gte" ? "≥" : c.cmp === "lte" ? "≤" : "=", p: c.value });
+      return tt("auto.c.priority", "its priority is {{cmp}} “{{p}}”", { cmp: c.cmp === "gte" ? "≥" : c.cmp === "lte" ? "≤" : "=", p: priorityName(c.value) });
     case "due":
       return tt("auto.c.due", "its due date is {{state}}", { state: String(c.state).replace("_", " ") });
     case "completed":
@@ -142,7 +146,7 @@ export function actionText(a: Obj, tt: TT, board: BoardDetail): string {
     case "remove_label":
       return a.label_id ? tt("auto.a.unlabel", "remove the label {{label}}", { label: n.label(a.label_id) }) : tt("auto.a.unlabelAll", "remove every label");
     case "set_priority":
-      return tt("auto.a.priority", "set the priority to level {{p}}", { p: a.priority });
+      return tt("auto.a.priority", "set the priority to “{{p}}”", { p: priorityName(a.priority) });
     case "set_field":
       return tt("auto.a.field", "set {{field}} to {{value}}", { field: n.field(a.field_id), value: String(a.value ?? "") });
     case "set_date":

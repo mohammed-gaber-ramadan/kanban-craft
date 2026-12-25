@@ -32,6 +32,7 @@ export function WorkspaceNav({ onNavigate }: { onNavigate?: () => void }) {
         {[
           { to: "/", label: t("shell.home") },
           { to: "/my-work", label: t("shell.myWork") },
+          { to: "/help", label: t("shell.help") },
         ].map(({ to, label }) => (
           <li key={to}>
             <NavLink

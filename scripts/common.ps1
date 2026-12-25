@@ -3,6 +3,9 @@
 # Works with Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7 or an app that brings its own, Windows PowerShell finds
+# modules made for the other one first and then lacks commands such as Get-FileHash.
+if ($PSVersionTable.PSVersion.Major -le 5) { $env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + $env:PSModulePath }
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 function Get-TcRoot { return $script:Root }
@@ -195,6 +198,27 @@ function Test-TcDocsBuildNeeded {
     return ($newest -gt (Get-Item $index).LastWriteTimeUtc)
 }
 
+# The Claude Desktop extension (scripts\build-extension.ps1), offered for
+# download on the Developer integrations page.
+function Get-TcExtensionFile { return (Join-Path $script:Root 'target\extension\kanban-craft.mcpb') }
+
+function Test-TcExtensionBuildNeeded {
+    if (Test-TcRelease) { return $false }
+    $file = Get-TcExtensionFile
+    if (-not (Test-Path $file)) { return $true }
+    $sources = Get-TcLatestWrite @('crates\tc-bridge', 'packaging\claude-desktop', 'scripts\build-extension.ps1')
+    return ($sources -gt (Get-Item $file).LastWriteTimeUtc)
+}
+
+# The web build empties dist, so the extension is put back after it.
+function Copy-TcExtension {
+    $file = Get-TcExtensionFile
+    if (-not (Test-Path $file) -or -not (Test-Path (Join-Path $script:Root 'dist'))) { return }
+    $to = Join-Path $script:Root 'dist\downloads'
+    New-Item -ItemType Directory -Force $to | Out-Null
+    Copy-Item $file $to -Force
+}
+
 # Builds only what is missing or out of date (everything with -Force).
 function Invoke-TcBuild([switch]$Force) {
     if (Test-TcRelease) {
@@ -218,6 +242,13 @@ function Invoke-TcBuild([switch]$Force) {
             Invoke-TcChecked 'Building the server (release; the first build takes a few minutes)' { cargo build --release -p tc-app }
         } else {
             Write-Host 'Server is up to date.'
+        }
+        # Kanban Craft works without it, so a failure here must not stop it from starting.
+        if ($Force -or (Test-TcExtensionBuildNeeded)) {
+            try { & (Join-Path $PSScriptRoot 'build-extension.ps1') }
+            catch { Write-Warning "The Claude Desktop extension wasn't built: $_" }
+        } else {
+            Copy-TcExtension
         }
     } finally {
         Pop-Location

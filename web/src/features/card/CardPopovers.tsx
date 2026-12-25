@@ -1,23 +1,22 @@
-// The "Add to card" panels: members, labels, dates, checklist and attachment.
-// Each is a popover anchored to its button in the card's action bar; the "Add"
-// menu opens the same popovers. Changes are saved immediately (except dates and
-// new labels, which have a Save button).
+// The editing panels of card properties (members, labels, start and end date)
+// and the small forms that add a checklist or an attachment. Changes are saved
+// at once, except dates and new labels, which have a Save button.
 import "@/lib/i18n-extra";
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckIcon, Loader2Icon, PencilIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { DateTimePicker } from "@/components/DateTimePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label as FieldLabel } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SelectField } from "@/components/ui/select";
 import type { CardDates, Label, Person } from "@/lib/api";
-import { fromLocalParts, localParts } from "@/lib/dates";
+import { WORKDAY_END } from "@/lib/calendar";
 import { colorblindMode, LABEL_COLORS, labelColor, setColorblindMode } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-
-export type PanelKind = "members" | "labels" | "dates" | "checklist" | "attachment";
+import { useText } from "@/features/v3/text";
 
 interface Shell {
   open: boolean;
@@ -36,6 +35,46 @@ function Search({ value, onChange, label }: { value: string; onChange: (v: strin
 
 // ------------------------------------------------------------------ members
 
+/** Everyone who can see the board, searchable; used for the card and for checklist items. */
+export function PeoplePicker({ people, selected, onPick }: { people: Person[]; selected: Set<string>; onPick: (p: Person, on: boolean) => void }) {
+  const { t } = useTranslation();
+  const [q, setQ] = useState("");
+  const shown = people.filter((p) => `${p.display_name} ${p.email}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <Search value={q} onChange={setQ} label={t("cardx.searchMembers")} />
+      <p className="text-xs font-medium text-muted-foreground">{t("cardx.boardMembers")}</p>
+      <ul className="grid grid-cols-1 gap-0.5">
+        {shown.map((p) => {
+          const on = selected.has(p.id);
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                aria-pressed={on}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => onPick(p, !on)}
+                data-testid="member-option"
+                data-email={p.email}
+              >
+                <Avatar name={p.display_name} className="size-7 text-[10px]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{p.display_name}</span>
+                  <span className="block truncate text-xs text-muted-foreground" dir="ltr">
+                    {p.email}
+                  </span>
+                </span>
+                {on && <CheckIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+              </button>
+            </li>
+          );
+        })}
+        {shown.length === 0 && <li className="px-2 py-1 text-sm text-muted-foreground">{t("cardx.noMatches")}</li>}
+      </ul>
+    </>
+  );
+}
+
 export function MembersPopover({
   open,
   onOpenChange,
@@ -45,41 +84,11 @@ export function MembersPopover({
   onToggle,
 }: Shell & { people: Person[]; assigned: Set<string>; onToggle: (p: Person, on: boolean) => void }) {
   const { t } = useTranslation();
-  const [q, setQ] = useState("");
-  const shown = people.filter((p) => `${p.display_name} ${p.email}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger} />
       <PopoverContent title={t("cardx.members")} data-testid="members-popover">
-        <Search value={q} onChange={setQ} label={t("cardx.searchMembers")} />
-        <p className="text-xs font-medium text-muted-foreground">{t("cardx.boardMembers")}</p>
-        <ul className="grid gap-0.5">
-          {shown.map((p) => {
-            const on = assigned.has(p.id);
-            return (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => onToggle(p, !on)}
-                  data-testid="member-option"
-                  data-email={p.email}
-                >
-                  <Avatar name={p.display_name} className="size-7 text-[10px]" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{p.display_name}</span>
-                    <span className="block truncate text-xs text-muted-foreground" dir="ltr">
-                      {p.email}
-                    </span>
-                  </span>
-                  {on && <CheckIcon className="size-4 text-primary" aria-hidden="true" />}
-                </button>
-              </li>
-            );
-          })}
-          {shown.length === 0 && <li className="px-2 py-1 text-sm text-muted-foreground">{t("cardx.noMatches")}</li>}
-        </ul>
+        <PeoplePicker people={people} selected={assigned} onPick={onToggle} />
       </PopoverContent>
     </Popover>
   );
@@ -94,7 +103,7 @@ export function LabelChip({ label, className }: { label: Label; className?: stri
   return (
     <span
       data-label-color={c.id}
-      className={cn("label-chip inline-flex min-h-8 min-w-12 items-center rounded-md px-2.5 text-sm font-medium", className)}
+      className={cn("label-chip inline-flex min-h-8 max-w-full min-w-12 items-center rounded-md px-2.5 py-0.5 text-sm font-medium wrap-anywhere", className)}
       style={{ background: c.bg, color: c.fg }}
       title={t("labels.tooltip", { color: colour, name: label.name || "—" })}
     >
@@ -270,166 +279,118 @@ export function LabelsPopover({
 
 const REMINDERS = [null, 0, 5, 15, 60, 120, 1440, 2880] as const;
 
-export function DatesPopover({
-  open,
-  onOpenChange,
+/** One of the card's two dates, in the shared calendar. The other date is left as it is. */
+export function DatePopover({
+  which,
   trigger,
   dates,
+  sunday,
   onSave,
-}: Shell & { dates: CardDates; onSave: (d: CardDates) => Promise<boolean> }) {
-  const { t } = useTranslation();
-  const start0 = localParts(dates.start_at);
-  const due0 = localParts(dates.due_at);
-  const [hasStart, setHasStart] = useState(!!dates.start_at);
-  const [hasDue, setHasDue] = useState(!!dates.due_at);
-  const [startDate, setStartDate] = useState(start0.date);
-  const [dueDate, setDueDate] = useState(due0.date);
-  const [dueTime, setDueTime] = useState(due0.time || "12:00");
-  const [reminder, setReminder] = useState(String(dates.reminder_minutes ?? "none"));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const ids = { start: useId(), due: useId(), time: useId(), reminder: useId() };
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const start_at = hasStart ? fromLocalParts(startDate, "00:00") : null;
-    const due_at = hasDue ? fromLocalParts(dueDate, dueTime) : null;
-    if (start_at && due_at && start_at > due_at) {
-      setError(t("errors.start_after_due"));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const ok = await onSave({
-        start_at,
-        due_at,
-        due_complete: due_at ? dates.due_complete : false,
-        reminder_minutes: due_at && reminder !== "none" ? Number(reminder) : null,
-      });
-      if (ok) onOpenChange(false);
-    } finally {
-      setBusy(false);
-    }
-  }
-
+}: { which: "start" | "due"; trigger: ReactElement; dates: CardDates; sunday?: boolean; onSave: (d: CardDates) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const { t, tt } = useText();
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent title={t("cardx.dates")} data-testid="dates-popover">
-        <form className="grid gap-3" onSubmit={submit}>
-          <div className="grid gap-1.5">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="size-4" checked={hasStart} onChange={(e) => setHasStart(e.target.checked)} />
-              {t("dates.start")}
-            </label>
-            <Input id={ids.start} type="date" aria-label={t("dates.startDate")} value={startDate} disabled={!hasStart} onChange={(e) => setStartDate(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" className="size-4" checked={hasDue} onChange={(e) => setHasDue(e.target.checked)} data-testid="due-enabled" />
-              {t("dates.due")}
-            </label>
-            <div className="grid grid-cols-[1fr_7rem] gap-2">
-              <Input id={ids.due} type="date" aria-label={t("dates.dueDate")} value={dueDate} disabled={!hasDue} onChange={(e) => setDueDate(e.target.value)} data-testid="due-date" />
-              <Input id={ids.time} type="time" aria-label={t("dates.dueTime")} value={dueTime} disabled={!hasDue} onChange={(e) => setDueTime(e.target.value)} />
-            </div>
-          </div>
-          <div className="grid gap-1.5">
-            <FieldLabel htmlFor={ids.reminder}>{t("dates.reminder")}</FieldLabel>
-            <SelectField
-              id={ids.reminder}
-              value={reminder}
-              disabled={!hasDue}
-              onValueChange={setReminder}
-              options={REMINDERS.map((m) => ({ value: m === null ? "none" : String(m), label: t(`dates.reminders.${m === null ? "none" : m}`) }))}
-            />
-            <p className="text-xs text-muted-foreground">{t("dates.reminderHint")}</p>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={busy || (hasDue && !dueDate) || (hasStart && !startDate)} data-testid="dates-save">
-              {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
-              {t("card.save")}
-            </Button>
-            {(dates.due_at || dates.start_at) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    if (await onSave({ start_at: null, due_at: null, due_complete: false, reminder_minutes: null })) onOpenChange(false);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {t("dates.remove")}
-              </Button>
-            )}
-          </div>
-        </form>
+      <PopoverContent title={which === "start" ? t("dates.start") : tt("card.endDate", "End date")} data-testid={`${which}-popover`}>
+        <DateForm which={which} dates={dates} sunday={sunday} onSave={onSave} onDone={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+interface DateFormProps {
+  which: "start" | "due";
+  dates: CardDates;
+  sunday?: boolean;
+  onSave: (d: CardDates) => Promise<boolean>;
+  onDone: () => void;
+}
+
+function DateForm({ which, dates, sunday, onSave, onDone }: DateFormProps) {
+  const { t, tt } = useText();
+  const due = which === "due";
+  const before = String(dates.reminder_minutes ?? "none");
+  const [reminder, setReminder] = useState(before);
+  const id = useId();
+  const other = due ? dates.start_at : dates.due_at;
+  return (
+    <DateTimePicker
+      value={due ? dates.due_at : dates.start_at}
+      wholeDay={!due && !dates.start_has_time}
+      defaultTime={due ? WORKDAY_END : "09:00"}
+      sunday={sunday}
+      clearLabel={tt("card.removeDate", "Remove date")}
+      changed={due && reminder !== before}
+      check={(iso) => {
+        const [start, end] = due ? [other, iso] : [iso, other];
+        return start && end && Date.parse(start) > Date.parse(end) ? t("errors.start_after_due") : null;
+      }}
+      onSave={(iso, hasTime) =>
+        onSave(
+          due
+            ? { ...dates, due_at: iso, due_complete: iso ? dates.due_complete : false, reminder_minutes: iso && reminder !== "none" ? Number(reminder) : null }
+            : { ...dates, start_at: iso, start_has_time: hasTime },
+        )
+      }
+      onDone={onDone}
+    >
+      {due && (
+        <div className="grid gap-1.5">
+          <FieldLabel htmlFor={id}>{t("dates.reminder")}</FieldLabel>
+          <SelectField
+            id={id}
+            className="pointer-coarse:data-[size=default]:h-11"
+            value={reminder}
+            onValueChange={setReminder}
+            options={REMINDERS.map((m) => ({ value: m === null ? "none" : String(m), label: t(`dates.reminders.${m === null ? "none" : m}`) }))}
+          />
+          <p className="text-xs text-muted-foreground">{t("dates.reminderHint")}</p>
+        </div>
+      )}
+    </DateTimePicker>
   );
 }
 
 // ---------------------------------------------------------------- checklist
 
-export function ChecklistPopover({ open, onOpenChange, trigger, onAdd }: Shell & { onAdd: (title: string) => Promise<boolean> }) {
+export function ChecklistForm({ onAdd, onDone }: { onAdd: (title: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState(t("checklist.defaultTitle"));
   const [busy, setBusy] = useState(false);
   const id = useId();
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent title={t("cardx.checklist")} data-testid="checklist-popover">
-        <form
-          className="grid gap-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            try {
-              if (await onAdd(title.trim())) {
-                setTitle(t("checklist.defaultTitle"));
-                onOpenChange(false);
-              }
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <div className="grid gap-1.5">
-            <FieldLabel htmlFor={id}>{t("checklist.title")}</FieldLabel>
-            <Input id={id} autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="checklist-title" />
-          </div>
-          <Button type="submit" size="sm" className="justify-self-start" disabled={busy || !title.trim()} data-testid="checklist-add">
-            {t("checklist.add")}
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+    <form
+      className="grid gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          if (await onAdd(title.trim())) onDone();
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="grid gap-1.5">
+        <FieldLabel htmlFor={id}>{t("checklist.title")}</FieldLabel>
+        <Input id={id} autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} data-testid="checklist-title" />
+      </div>
+      <Button type="submit" size="sm" className="justify-self-start pointer-coarse:h-11" disabled={busy || !title.trim()} data-testid="checklist-add">
+        {t("checklist.add")}
+      </Button>
+    </form>
   );
 }
 
 // --------------------------------------------------------------- attachment
 
-export function AttachmentPopover({
-  open,
-  onOpenChange,
-  trigger,
+export function AttachmentForm({
   onUpload,
   onLink,
+  onDone,
   maxMb,
-}: Shell & { onUpload: (f: File) => Promise<boolean>; onLink: (url: string, name: string) => Promise<boolean>; maxMb: number }) {
+}: { onUpload: (f: File) => Promise<boolean>; onLink: (url: string, name: string) => Promise<boolean>; onDone: () => void; maxMb: number }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
@@ -438,64 +399,59 @@ export function AttachmentPopover({
   const ids = { url: useId(), name: useId() };
   const validUrl = useMemo(() => /^https?:\/\/\S+$/i.test(url.trim()), [url]);
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={trigger} />
-      <PopoverContent title={t("cardx.attachment")} data-testid="attachment-popover">
-        <div className="grid gap-2">
-          <p className="text-sm font-medium">{t("attachments.fromComputer")}</p>
-          <input
-            ref={fileRef}
-            type="file"
-            className="sr-only"
-            tabIndex={-1}
-            data-testid="attachment-file"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              setBusy(true);
-              try {
-                if (await onUpload(f)) onOpenChange(false);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
-            {t("attachments.choose")}
-          </Button>
-          <p className="text-xs text-muted-foreground">{t("attachments.limit", { mb: maxMb })}</p>
-        </div>
-        <form
-          className="grid gap-2 border-t pt-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
+    <>
+      <div className="grid gap-2">
+        <p className="text-sm font-medium">{t("attachments.fromComputer")}</p>
+        <input
+          ref={fileRef}
+          type="file"
+          className="sr-only"
+          tabIndex={-1}
+          data-testid="attachment-file"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
             setBusy(true);
             try {
-              if (await onLink(url.trim(), name.trim())) {
-                setUrl("");
-                setName("");
-                onOpenChange(false);
-              }
+              if (await onUpload(f)) onDone();
             } finally {
               setBusy(false);
             }
           }}
-        >
-          <div className="grid gap-1.5">
-            <FieldLabel htmlFor={ids.url}>{t("attachments.link")}</FieldLabel>
-            <Input id={ids.url} type="url" dir="ltr" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="attachment-url" />
-          </div>
-          <div className="grid gap-1.5">
-            <FieldLabel htmlFor={ids.name}>{t("attachments.linkName")}</FieldLabel>
-            <Input id={ids.name} maxLength={255} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <Button type="submit" size="sm" className="justify-self-start" disabled={busy || !validUrl} data-testid="attachment-link-add">
-            {t("attachments.addLink")}
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+        />
+        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy && <Loader2Icon className="animate-spin" aria-hidden="true" />}
+          {t("attachments.choose")}
+        </Button>
+        <p className="text-xs text-muted-foreground">{t("attachments.limit", { mb: maxMb })}</p>
+      </div>
+      <form
+        className="grid gap-2 border-t pt-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            if (await onLink(url.trim(), name.trim())) {
+              onDone();
+            }
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="grid gap-1.5">
+          <FieldLabel htmlFor={ids.url}>{t("attachments.link")}</FieldLabel>
+          <Input id={ids.url} type="url" dir="ltr" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="attachment-url" />
+        </div>
+        <div className="grid gap-1.5">
+          <FieldLabel htmlFor={ids.name}>{t("attachments.linkName")}</FieldLabel>
+          <Input id={ids.name} maxLength={255} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <Button type="submit" size="sm" className="justify-self-start pointer-coarse:h-11" disabled={busy || !validUrl} data-testid="attachment-link-add">
+          {t("attachments.addLink")}
+        </Button>
+      </form>
+    </>
   );
 }

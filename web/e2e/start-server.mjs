@@ -5,7 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const PORT = process.env.TC_E2E_PORT ?? "8798";
+// Several runs at the same time (scripts/e2e-parts.mjs): each has its own port,
+// database and data folder.
+const PART = Number(process.env.TC_E2E_PART ?? 1);
+if (!Number.isInteger(PART) || PART < 1 || PART > 9) throw new Error("TC_E2E_PART must be 1 to 9");
+const PORT = process.env.TC_E2E_PORT ?? String(8797 + PART);
+const ofPart = (url) => (PART > 1 ? (url ?? "").replace(/_e2e(?=$|\?)/, `_p${PART}_e2e`) : url);
 
 function loadEnv() {
   const out = {};
@@ -21,6 +26,7 @@ function loadEnv() {
 }
 
 const env = loadEnv();
+for (const name of ["TC_E2E_DATABASE_URL", "TC_E2E_DATABASE_OWNER_URL"]) env[name] = ofPart(env[name]);
 const pgBin = process.env.TC_PG_BIN ?? env.TC_PG_BIN ?? path.join(ROOT, ".tools", "pgsql", "bin");
 const psql = path.join(pgBin, process.platform === "win32" ? "psql.exe" : "psql");
 // The test database named in .env (kanban_craft_e2e for new set-ups; older
@@ -35,7 +41,8 @@ if (!/^[A-Za-z0-9_]+$/.test(e2eDb) || !e2eDb.endsWith("_e2e") || e2eDb === dbNam
 const locale = process.env.TC_E2E_LOCALE ?? "";
 if (!/^[A-Za-z0-9_.-]*$/.test(locale)) throw new Error(`TC_E2E_LOCALE is not a locale name (got "${locale}")`);
 const withLocale = locale ? ` template template0 encoding 'UTF8' locale '${locale}'` : "";
-const reset = spawnSync(
+// TC_E2E_KEEP=1 restarts on the database an earlier start made.
+const reset = process.env.TC_E2E_KEEP === "1" ? { status: 0 } : spawnSync(
   psql,
   [
     "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", env.TC_PG_PORT ?? "54329", "-U", "postgres", "-d", "postgres",
@@ -65,7 +72,10 @@ const child = spawn(exe, ["serve"], {
     TC_DATABASE_URL: env.TC_E2E_DATABASE_URL,
     TC_DATABASE_OWNER_URL: env.TC_E2E_DATABASE_OWNER_URL,
     TC_WEB_DIR: "dist",
-    TC_DATA_DIR: ".data/e2e",
+    TC_DATA_DIR: PART > 1 ? `.data/e2e-${PART}` : ".data/e2e",
+    // Never OpenAI's program or service, unless a script asks for them.
+    TC_TUNNEL_PROGRAM: process.env.TC_TUNNEL_PROGRAM ?? `${process.execPath}|${path.join(import.meta.dirname, "fake-tunnel.mjs")}`,
+    TC_TUNNEL_SERVICE: process.env.TC_TUNNEL_SERVICE ?? "http://127.0.0.1:9",
     TC_COOKIE_SECURE: "false",
     TC_LOG_FORMAT: "json",
     TC_LOG: "warn,tc_http=warn",

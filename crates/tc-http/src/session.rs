@@ -14,8 +14,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 use tc_store::identity::User;
+use uuid::Uuid;
 
 pub const COOKIE_SECURE: &str = "__Host-tc_session";
 pub const COOKIE_DEV: &str = "tc_session";
@@ -82,7 +83,72 @@ pub fn token_from_headers(headers: &HeaderMap, secure: bool) -> Option<String> {
         })
 }
 
-/// The signed-in user, resolved from the session cookie (401 otherwise).
+/// A changed board, and the card when the change stayed within one.
+type Touched = (Uuid, Option<Uuid>);
+
+/// Marks a request the server itself makes for a person's AI client (the MCP
+/// endpoint, after checking its token). Request extensions can't be set from
+/// the network, so this never comes from outside.
+#[derive(Clone)]
+pub struct Agent {
+    pub user: User,
+    /// The only workspaces its token may touch; `None` = all of the person's.
+    pub workspaces: Option<Arc<[Uuid]>>,
+    /// Boards and cards changed so far, announced together when a tool ends.
+    touched: Arc<Mutex<Vec<Touched>>>,
+}
+
+impl Agent {
+    pub fn new(user: User, workspaces: Option<Arc<[Uuid]>>) -> Self {
+        Self {
+            user,
+            workspaces,
+            touched: Arc::default(),
+        }
+    }
+
+    /// Remembers a change; `card` when it stayed within one card.
+    pub fn touch(&self, board: Uuid, card: Option<Uuid>) {
+        let mut touched = self.touched.lock().expect("touched lock");
+        if !touched.contains(&(board, card)) {
+            touched.push((board, card));
+        }
+    }
+
+    /// The boards changed since the last call, each with what changed on it.
+    pub fn take_touched(&self) -> Vec<(Uuid, Vec<Option<Uuid>>)> {
+        let mut out: Vec<(Uuid, Vec<Option<Uuid>>)> = Vec::new();
+        for (board, card) in std::mem::take(&mut *self.touched.lock().expect("touched lock")) {
+            match out.iter_mut().find(|(b, _)| *b == board) {
+                Some((_, cards)) => cards.push(card),
+                None => out.push((board, vec![card])),
+            }
+        }
+        out
+    }
+
+    pub fn allows(&self, workspace: Uuid) -> bool {
+        self.workspaces
+            .as_ref()
+            .is_none_or(|ids| ids.contains(&workspace))
+    }
+
+    /// Whether a request path stays inside the token's workspaces. Everything
+    /// about the account itself (tokens, sign-in, administration) is closed.
+    fn allows_path(&self, path: &str) -> bool {
+        match path.strip_prefix("/workspaces/") {
+            None => matches!(path, "/workspaces" | "/my-work"),
+            Some(rest) => rest
+                .split('/')
+                .next()
+                .and_then(|id| id.parse().ok())
+                .is_some_and(|id| self.allows(id)),
+        }
+    }
+}
+
+/// The signed-in user, resolved from the session cookie (401 otherwise), or the
+/// person an [`Agent`] request is made for.
 pub struct AuthUser(pub User);
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -92,6 +158,14 @@ impl FromRequestParts<AppState> for AuthUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        if let Some(agent) = parts.extensions.get::<Agent>() {
+            // Outside the token's workspaces nothing exists.
+            return if agent.allows_path(parts.uri.path()) {
+                Ok(AuthUser(agent.user.clone()))
+            } else {
+                Err(ApiError::not_found())
+            };
+        }
         let token = token_from_headers(&parts.headers, state.settings.cookie_secure)
             .ok_or_else(ApiError::unauthorized)?;
         let idle = time::Duration::try_from(state.settings.session_idle)
@@ -170,6 +244,62 @@ mod tests {
         assert_eq!(token_from_headers(&h, true), None);
         h.insert(header::COOKIE, HeaderValue::from_static("tc_session=short"));
         assert_eq!(token_from_headers(&h, false), None);
+    }
+
+    #[test]
+    fn agents_reach_their_workspaces_and_nothing_about_the_account() {
+        let user = User {
+            id: Uuid::now_v7(),
+            email: "a@example.com".into(),
+            display_name: "A".into(),
+            is_instance_admin: false,
+            locale: "en".into(),
+        };
+        let (mine, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let limited = Agent::new(user.clone(), Some(Arc::from([mine])));
+        let free = Agent::new(user, None);
+        for path in ["/workspaces", "/my-work"] {
+            assert!(limited.allows_path(path) && free.allows_path(path));
+        }
+        assert!(limited.allows_path(&format!("/workspaces/{mine}/boards")));
+        assert!(!limited.allows_path(&format!("/workspaces/{other}/boards")));
+        assert!(free.allows_path(&format!("/workspaces/{other}/boards")));
+        for path in [
+            "/me",
+            "/me/tokens",
+            "/admin/registration",
+            "/ws",
+            "/notifications",
+            "/search",
+            "/workspaces/x",
+        ] {
+            assert!(
+                !limited.allows_path(path) && !free.allows_path(path),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn changes_are_announced_once_per_board() {
+        let user = User {
+            id: Uuid::now_v7(),
+            email: "a@example.com".into(),
+            display_name: "A".into(),
+            is_instance_admin: false,
+            locale: "en".into(),
+        };
+        let agent = Agent::new(user, None);
+        let (b1, b2, c) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        agent.touch(b1, Some(c));
+        agent.clone().touch(b1, Some(c));
+        agent.touch(b2, None);
+        agent.touch(b1, None);
+        assert_eq!(
+            agent.take_touched(),
+            vec![(b1, vec![Some(c), None]), (b2, vec![None])]
+        );
+        assert!(agent.take_touched().is_empty());
     }
 
     #[tokio::test]

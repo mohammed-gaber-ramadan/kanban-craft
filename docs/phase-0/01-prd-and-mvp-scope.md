@@ -1,7 +1,7 @@
 # 1. Product Requirements Document and MVP Scope
 
 Status: **Approved by the Product Owner (Phase 0)** · Updated 2026-12-22 for the Phase 1A decisions and for the
-combined **Alpha milestone (Phase 1D)**, see 1.11
+combined **Alpha milestone (Phase 1D)**, see 1.11 · Updated 2026-12-25 with v0.4.0 (1.14) and what is still open (1.15)
 
 ## 1.1 Product summary
 
@@ -141,7 +141,7 @@ IDs are referenced by the roadmap (document 6).
 - **FR-PRD-04** "My work" view: cards assigned to me across workspaces, grouped by due state.
 
 ### Privacy and administration
-- **FR-PRV-01** Export a workspace as JSON (plus attachments as a ZIP) — owner/admin.
+- **FR-PRV-01** Export a workspace as JSON (plus attachments as a ZIP) — owner/admin. *Built for v0.4.0, see 1.14.*
 - **FR-PRV-02** Delete my account (with handling of sole-owner workspaces); anonymise authored content.
 - **FR-PRV-03** Configurable retention: purge archived items and activity older than N days (off by default).
 - **FR-PRV-04** Security log of sign-ins, password changes and role changes (visible to the user / instance admin).
@@ -162,7 +162,7 @@ IDs are referenced by the roadmap (document 6).
 
 ## 1.8 Explicit exclusions from the MVP
 
-Organisations above workspaces · SSO/OAuth/magic links · native apps, PWA, offline editing · calendar and
+Organisations above workspaces · SSO and magic links, and signing in with an outside account · native apps, PWA, offline editing · calendar and
 timeline views (calendar view added in v0.2.0, see 1.12; timeline, automation, custom fields and templates added in v0.3.0, see 1.13) · import from other tools · public REST API
 tokens and webhooks · AI features · email digests · public/shareable boards · S3 storage driver (abstraction
 only) · Arabic translation (architecture ready only) · multi-instance horizontal scaling · formal compliance
@@ -208,7 +208,7 @@ summaries (I8), account security and privacy features (I9), email notifications,
 ## 1.12 Productivity and Insights (Phase 1E, v0.2.0 Alpha): scope added and delivered
 
 Phase 1E delivers iteration I8 and expands it. Calendar view moves from the exclusions (1.8) into the product.
-Decisions: ADR-0022.
+Decisions: ADR-0022. Evidence: `docs/reports/phase-1e-completion-report.md`.
 
 | Requirement | v0.2.0 scope |
 |---|---|
@@ -234,7 +234,9 @@ in comments and attachments, timeline view.
 The Product Owner combined the Phase 1E work (v0.2.0, never published separately) with a larger feature set into
 one **v0.3.0 Alpha** milestone and **temporarily paused the previously agreed roadmap, including the MCP server
 milestone** (see the roadmap, 6.5). Timeline, automation, custom fields and templates move from the exclusions
-(1.8) and the post-MVP tiers (1.9) into the product. Decisions: ADR-0023 to ADR-0026.
+(1.8) and the post-MVP tiers (1.9) into the product. Decisions: ADR-0023 to ADR-0026. Evidence:
+`docs/reports/v0.3.0-alpha-completion-report.md`. Trello screenshots were used only as functional references;
+the look stays Kanban Craft's own.
 
 | Requirement | v0.3.0 scope |
 |---|---|
@@ -250,6 +252,42 @@ milestone** (see the roadmap, 6.5). Timeline, automation, custom fields and temp
 | New: FR-WS-05 — Workspace theming | Logo or icon, brand and accent colours, navigation style, header and sidebar styling, default board background; live preview, save and reset. Brand colours must keep readable contrast. Board backgrounds and personal accessibility preferences are preserved. |
 | New: FR-ACC-05 — App themes | Kanban Classic, Ocean, Forest, Slate and Aurora, each with Light, Dark and System appearance; one central set of colour tokens, live previews, saved per person, applied immediately. Workspace branding only overrides the designated accent tokens and never the personal theme, light/dark choice or contrast. |
 
-Not included in v0.3.0 (kept on the roadmap, not implemented): the MCP server milestone, I9 account security and
+Not included in v0.3.0 (the MCP server and personal access tokens followed in Phase 1G, see the roadmap, 6.5; the rest is
+kept on the roadmap, not implemented): the MCP server milestone, I9 account security and
 privacy, I10 MVP hardening, AI features, Arabic translation, PWA/offline, Docker images, external integrations,
 public API tokens and webhooks, import, email notifications, geocoding of addresses, third-party extensions.
+
+## 1.14 v0.4.0 Alpha scope
+
+See ADR-0027 through ADR-0033 and the [release notes](../releases/v0.4.0-alpha.md).
+
+| Requirement | v0.4.0 scope |
+|---|---|
+| New: FR-INT-01 — AI assistants (MCP) | `POST /mcp` with tools for boards, lists, cards, checklists, dates, comments, labels, people and card buttons. They follow the same rules as the web app and never exceed the rights of the person. No access to the database or to files of the computer. |
+| New: FR-INT-02 — Access tokens | Personal, with chosen permissions, workspaces and end date; shown once, stored as a hash, revocable at once. |
+| New: FR-INT-03 — Clients | Claude Code and Codex with a token; Claude Desktop with an extension (tried by the PO); ChatGPT with OAuth sign-in through OpenAI's Secure MCP Tunnel (**not yet tried with a real ChatGPT account**). |
+| FR-CRD-06 to 09, 13 (expanded) — Card details | Two columns, two tabs on small screens; checklist items with a person and a deadline, also in My work and the calendar; *Add* in the header; start times; one date and time picker; copying a link to a card. |
+| FR-LST-03, FR-CRD-03 (expanded) | Move one card to another board; add several cards from lines of text. |
+| FR-WS-05 (expanded) | Ten logo templates in the colours of the workspace; pictures are made to fit. |
+| FR-PRV-01 — Workspace export | ZIP (data and uploaded files) or JSON, for owners and admins, with format version, manifest, counts and SHA-256 checksums. Runs in the background, is kept for an hour for the person who asked, and is recorded. A portable copy of one workspace, not a backup of the installation; there is no import. |
+| New: FR-HLP-01 — Help Center | Guide inside the app with categories, full-text search, links to single articles, numbered pictures of sample data, copy buttons, and Help beside complex screens. Works without internet and before signing in. |
+
+## 1.15 What is still open for the MVP
+
+Compared with 1.6 and 1.7, on 2026-12-25. Releases as in the [roadmap](06-implementation-roadmap.md#release-sequence).
+
+| Open | Requirement | Planned |
+|---|---|---|
+| Change a password; recover a forgotten one | FR-AUTH-05, FR-AUTH-06 | v0.5.0 |
+| Change the own name, avatar, locale and time zone | FR-AUTH-07 | v0.5.0 |
+| See the own sessions, sign out everywhere | FR-AUTH-02 (part) | v0.5.0 |
+| Delete the own account | FR-PRV-02 | v0.5.0 |
+| Retention of archived items and activity | FR-PRV-03 | v0.5.0 |
+| Security log | FR-PRV-04 | v0.5.0 |
+| Restoring a backup as a documented and tested procedure (making and checking backups exists) | FR-PRV-05 (part) | v0.5.0 |
+| Email for invitations and notifications | FR-WS-02, FR-COL-04 (optional parts) | After the MVP unless the PO decides otherwise |
+| Conflict warning for small card fields such as labels and dates | FR-COL-03 (part) | After the MVP unless the PO decides otherwise |
+| Reordering checklist items | FR-CRD-09 (part) | Not scheduled |
+| Saving a whole board as a template in the app (the API can) | FR-TPL-01 (part) | Not scheduled |
+| Container image, installation guide for servers, HTTPS | 1.2 O1, 1.7 | v0.9.0 |
+| Full benchmark, accessibility and security review, other browsers and real phones | 1.7 | v0.9.0 |

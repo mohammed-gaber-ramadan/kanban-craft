@@ -162,7 +162,7 @@ impl WorkspaceTx {
     }
 
     /// Copies a list and its open cards (title, description, dates, labels,
-    /// checklists and assignees who can see the target board) to the end of
+    /// checklists, and the assignees who can see the target board) to the end of
     /// `to_board` (this board or another of the workspace).
     pub async fn copy_list(
         &mut self,
@@ -203,8 +203,8 @@ impl WorkspaceTx {
             let id = Uuid::now_v7();
             sqlx::query(
                 "insert into cards (id, workspace_id, board_id, list_id, title, description, position, created_by,
-                                    start_at, due_at, due_complete, reminder_minutes)
-                 select $1, workspace_id, $2, $3, title, description, $4, $5, start_at, due_at, due_complete, reminder_minutes
+                                    start_at, start_has_time, due_at, due_complete, reminder_minutes)
+                 select $1, workspace_id, $2, $3, title, description, $4, $5, start_at, start_has_time, due_at, due_complete, reminder_minutes
                  from cards where id = $6",
             )
             .bind(id)
@@ -242,14 +242,16 @@ impl WorkspaceTx {
                 .execute(&mut *self.tx)
                 .await?;
                 sqlx::query(
-                    "insert into checklist_items (id, workspace_id, checklist_id, card_id, text, position, done, done_by, done_at, created_by)
-                     select gen_random_uuid(), workspace_id, $1, $2, text, position, done, done_by, done_at, $3
+                    "insert into checklist_items (id, workspace_id, checklist_id, card_id, text, position, done, done_by, done_at, created_by, due_at, assignee_id)
+                     select gen_random_uuid(), workspace_id, $1, $2, text, position, done, done_by, done_at, $3, due_at,
+                            case when tc_user_can_view_board(assignee_id, $5) then assignee_id end
                      from checklist_items where checklist_id = $4",
                 )
                 .bind(new_cl)
                 .bind(id)
                 .bind(self.user_id)
                 .bind(cl)
+                .bind(to_board)
                 .execute(&mut *self.tx)
                 .await?;
             }
@@ -380,13 +382,57 @@ impl WorkspaceTx {
         if ids.is_empty() {
             return Ok(0);
         }
+        self.put_at_end(
+            &ids,
+            (board_id, &from_title),
+            (to_board, to_list, &to_title),
+        )
+        .await?;
+        Ok(ids.len())
+    }
+
+    /// Moves one open card to the end of a list of another board. Labels are
+    /// matched by name and colour (made when missing), and people who can't see
+    /// that board are unassigned, as when a list's cards move there.
+    pub async fn transfer_card(
+        &mut self,
+        board_id: Uuid,
+        card_id: Uuid,
+        to_board: Uuid,
+        to_list: Uuid,
+    ) -> Result<(), StoreError> {
+        let (list_id, _) = self.editable_card(board_id, card_id).await?;
+        self.active_board(to_board).await?;
+        if to_board == board_id {
+            return Err(StoreError::Invalid("same_board"));
+        }
+        let from_title = self.list_title(list_id).await?;
+        let to_title = self.active_list(to_board, to_list).await?;
+        self.lock_all(vec![list_lock_key(list_id), list_lock_key(to_list)])
+            .await?;
+        self.put_at_end(
+            &[card_id],
+            (board_id, &from_title),
+            (to_board, to_list, &to_title),
+        )
+        .await
+    }
+
+    /// Puts cards of one board at the end of a list, in the given order, with
+    /// their history. Both lists are locked by the caller.
+    async fn put_at_end(
+        &mut self,
+        ids: &[Uuid],
+        (board_id, from_title): (Uuid, &str),
+        (to_board, to_list, to_title): (Uuid, Uuid, &str),
+    ) -> Result<(), StoreError> {
         let mut last: Option<String> =
             sqlx::query_scalar("select max(position) from cards where list_id = $1")
                 .bind(to_list)
                 .fetch_one(&mut *self.tx)
                 .await?;
         let mut keys = Vec::with_capacity(ids.len());
-        for _ in &ids {
+        for _ in ids {
             let k = key_between(last.as_deref(), None)?;
             last = Some(k.clone());
             keys.push(k);
@@ -396,20 +442,20 @@ impl WorkspaceTx {
              from unnest($1::uuid[], $4::text[]) as v(id, position)
              where c.id = v.id",
         )
-        .bind(&ids)
+        .bind(ids)
         .bind(to_list)
         .bind(to_board)
         .bind(&keys)
         .execute(&mut *self.tx)
         .await
         .map_err(|e| map_constraint(e, "position_conflict"))?;
-        self.after_board_change(&ids, board_id, to_board).await?;
+        self.after_board_change(ids, board_id, to_board).await?;
         let mut data = json!({ "from_list": from_title, "to_list": to_title });
         if to_board != board_id {
             data["from_board"] = json!(self.board_title(board_id).await?);
             data["to_board"] = json!(self.board_title(to_board).await?);
         }
-        for id in &ids {
+        for id in ids {
             self.log(
                 to_board,
                 Some(*id),
@@ -425,7 +471,7 @@ impl WorkspaceTx {
         {
             self.rebalance_cards(to_list).await?;
         }
-        Ok(ids.len())
+        Ok(())
     }
 
     /// Sorts a list's cards once (open cards in the chosen order, archived cards

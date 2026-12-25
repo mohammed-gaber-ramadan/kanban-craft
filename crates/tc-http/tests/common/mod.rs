@@ -38,8 +38,17 @@ impl Resp {
 
 impl Harness {
     pub async fn new() -> Self {
+        Self::with(|_| {}).await
+    }
+
+    /// With a data folder of its own.
+    pub async fn in_dir(dir: std::path::PathBuf) -> Self {
+        Self::with(|s| s.data_dir = dir).await
+    }
+
+    pub async fn with(change: impl FnOnce(&mut HttpSettings)) -> Self {
         let t = TestDb::new().await;
-        let settings = HttpSettings {
+        let mut settings = HttpSettings {
             allowed_origins: vec![ORIGIN.into()],
             rate_limits: RateLimits {
                 signin_per_minute_ip: 1000,
@@ -48,6 +57,7 @@ impl Harness {
             },
             ..HttpSettings::default()
         };
+        change(&mut settings);
         let state = AppState::new(t.db.clone(), settings);
         let hub = state.hub.clone();
         let app =

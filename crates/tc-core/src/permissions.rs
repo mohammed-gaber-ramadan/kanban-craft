@@ -8,6 +8,7 @@
 //! | Edit workspace name/description              | ✓     | ✓              |                  |        |
 //! | Archive / restore workspace                  | ✓     |                |                  |        |
 //! | Invite / remove members, change roles        | ✓     | ✓ (not owners) |                  |        |
+//! | Export the workspace's data                  | ✓     | ✓              |                  |        |
 //! | Transfer ownership                           | ✓     |                |                  |        |
 //! | Create boards                                | ✓     | ✓              | ✓                |        |
 //! | See workspace-visible boards                 | ✓     | ✓              | ✓                | ✓      |
@@ -62,6 +63,8 @@ pub enum Action {
     EditWorkspace,
     /// Archive or restore the workspace.
     ArchiveWorkspace,
+    /// Take a copy of the workspace's data (also of an archived one).
+    ExportWorkspace,
     CreateBoard,
     /// See the board directory (workspace-visible boards).
     ViewBoard,
@@ -84,7 +87,7 @@ pub fn can(role: WorkspaceRole, action: Action) -> bool {
     use WorkspaceRole::*;
     match action {
         ViewWorkspace | ViewBoard | FavoriteBoard | ViewMembers => true,
-        EditWorkspace | ManageMembers => matches!(role, Owner | Admin),
+        EditWorkspace | ManageMembers | ExportWorkspace => matches!(role, Owner | Admin),
         ArchiveWorkspace | TransferOwnership => matches!(role, Owner),
         CreateBoard | EditBoardContent => matches!(role, Owner | Admin | Member),
     }
@@ -238,6 +241,7 @@ mod tests {
         expect(Action::EditWorkspace, &[Owner, Admin]);
         expect(Action::ArchiveWorkspace, &[Owner]);
         expect(Action::ManageMembers, &[Owner, Admin]);
+        expect(Action::ExportWorkspace, &[Owner, Admin]);
         expect(Action::TransferOwnership, &[Owner]);
         expect(Action::CreateBoard, &[Owner, Admin, Member]);
         expect(Action::EditBoardContent, &[Owner, Admin, Member]);

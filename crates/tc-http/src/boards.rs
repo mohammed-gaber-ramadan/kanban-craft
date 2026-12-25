@@ -2,13 +2,13 @@
 //! favourites, archive/restore, permanent deletion, archived items, and list
 //! rename/move/archive/restore.
 
-use crate::session::AuthUser;
+use crate::session::{Agent, AuthUser};
 use crate::workspaces::{require, workspace_permissions};
 use crate::{ApiError, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
+use axum::{Extension, Json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tc_core::permissions::{can_board, Action, BoardAction, BoardRole, BoardVisibility};
@@ -172,6 +172,7 @@ pub async fn create(
 pub async fn detail(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    agent: Option<Extension<Agent>>,
     Path((ws_id, board_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Response, ApiError> {
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
@@ -184,8 +185,11 @@ pub async fn detail(
     let permissions = workspace_permissions(&ws);
     let role = ws.role;
     let workspace_archived = ws.archived;
-    // "Recently viewed" on the personal dashboard.
-    ws.record_visit(board_id).await?;
+    // "Recently viewed" on the personal dashboard: what the person opened, not
+    // what their AI client read.
+    if agent.is_none() {
+        ws.record_visit(board_id).await?;
+    }
     ws.commit().await?;
     Ok(Json(json!({
         "board": v,

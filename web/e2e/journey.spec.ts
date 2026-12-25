@@ -2,8 +2,8 @@
 // → lists → cards → drag and drop (mouse + keyboard) → persistence after refresh,
 // plus rollback, sign-out, registration policy and cross-workspace denial.
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, MEMBER } from "./env";
-import { card, cardTitles, lane, mouseDrag, signIn, waitForMove, screenshot } from "./helpers";
+import { ADMIN, MEMBER, PART } from "./env";
+import { card, cardTitles, lane, mouseDrag, signIn, waitForMove, screenshot as shot } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -30,6 +30,11 @@ async function addItems(composerTestId: string, scope: ReturnType<Page["locator"
   }
   await input.press("Escape");
 }
+
+/** The journey also runs in other parts (scripts/e2e-parts.mjs); one of them takes the pictures. */
+const screenshot: typeof shot = async (...args) => {
+  if (PART === 1) await shot(...args);
+};
 
 test("first run: the first account becomes the administrator", async () => {
   await page.goto("/");
@@ -153,6 +158,9 @@ test("registration policy and cross-workspace isolation in the browser", async (
   const toggled = page.waitForResponse((r) => r.url().endsWith("/admin/registration") && r.status() === 200);
   await page.getByRole("menuitemcheckbox", { name: /Open registration/ }).click();
   await toggled;
+  // The answer must not make the page think the server is an older version.
+  await expect(page.getByText("Anyone can create an account.")).toBeVisible();
+  await expect(page.getByTestId("update-banner")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await probe.goto("/");

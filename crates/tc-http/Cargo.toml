@@ -23,6 +23,7 @@ argon2 = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
 base64 = { workspace = true }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tc-store = { workspace = true, features = ["test-support"] }

@@ -1,57 +1,42 @@
-// Card details (FR-CRD-02…12): a side panel on desktop and tablet, full screen
-// on phones; loaded the first time a card is opened.
+// Card details (FR-CRD-02…12): a side panel on desktop, the whole screen on
+// phones; loaded the first time a card is opened.
 //
-// Layout: title (with a "complete" toggle) and the "Add to card" bar (Members,
-// Labels, Dates, Checklist, Attachment); then members, labels and dates, the
-// rich-text description, checklists, attachments and the card actions (move,
-// duplicate, archive); "Comments and activity" sits beside them on wide screens.
-// Every change is saved at once, the board and this panel refresh, and other
-// people see it live.
+// Layout: a header that stays in view however long the card is (board and list,
+// completion, title, Add, Watch, Actions, Close); the properties, each changed
+// where it is shown; the content (description, checklists, attachments, card
+// buttons, location…); comments and activity beside it. Below 1024 px the last
+// two are the tabs Details and Activity. Every change is saved at once, the
+// board and this panel refresh, and other people see it live.
 import "@/lib/i18n-extra";
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  ArrowRightLeftIcon,
-  CheckIcon,
-  CheckSquareIcon,
-  ClockIcon,
-  CopyIcon,
-  EyeIcon,
-  EyeOffIcon,
-  PaperclipIcon,
-  PencilIcon,
-  PlusIcon,
-  TagIcon,
-  UserPlusIcon,
-} from "lucide-react";
-import { Avatar } from "@/components/Avatar";
+import { AlignLeftIcon, ArchiveRestoreIcon, ArrowLeftIcon, CheckIcon, EyeIcon, EyeOffIcon, FileTextIcon, MessageSquareIcon, PencilIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SelectField } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError, type Attachment, type BoardDetail, type CardData, type CardDates } from "@/lib/api";
+import { api, ApiError, type Attachment, type BoardDetail, type CardData, type CardDates, type CardExtras, type ItemChange } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
-import { dueState } from "@/lib/dates";
-import { Markdown } from "@/lib/markdown";
 import { formatDateTime } from "@/lib/i18n";
+import { Markdown } from "@/lib/markdown";
+import { useMedia } from "@/lib/media";
+import { PRIORITY_KEY, priorityOf } from "@/lib/priority";
+import { navigate } from "@/lib/router";
 import { cn } from "@/lib/utils";
-import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon, priorityOf } from "@/lib/priority";
+import { parseView, serializeView } from "@/lib/view-state";
 import { keys, useCard } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import type { BoardActions } from "@/features/board/useBoardActions";
-import CardMore from "@/features/v3/CardMore";
+import { CardButtons, newCardButton } from "@/features/v3/CardButtons";
+import { CardMore, optionalSections, useCardMore, type OptionalSection } from "@/features/v3/CardMore";
+import { useText } from "@/features/v3/text";
+import { AddContent } from "./AddContent";
+import { CardActions } from "./CardActions";
 import { CardActivity } from "./CardActivity";
-import { AttachmentPopover, ChecklistPopover, DatesPopover, LabelChip, LabelsPopover, MembersPopover, type PanelKind } from "./CardPopovers";
-import { AttachmentsSection, ChecklistSection, isImage } from "./CardSections";
+import { CardProperties } from "./CardProperties";
+import { AttachmentsSection, isImage, rememberFolded, Section } from "./CardSections";
+import { ChecklistSection } from "./Checklists";
 import { RichTextEditor, type EditorImage } from "./RichTextEditor";
 
 interface Props {
@@ -65,18 +50,18 @@ interface Props {
 }
 
 const MAX_UPLOAD_MB = 25;
+type Tab = "details" | "activity";
+const TABS: Tab[] = ["details", "activity"];
 
-const DUE_STYLE = {
-  complete: "bg-moss/15 text-emerald-900 dark:text-emerald-200",
-  overdue: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
-  soon: "bg-amber/20",
-  later: "bg-muted",
-} as const;
+/** A menu, list, small panel or window is open over the card: Escape and a click outside are meant for that. */
+const somethingOpen = () =>
+  !!document.querySelector(["popover-content", "dropdown-menu-content", "select-content", "dialog-content", "sheet-content][data-side=bottom"].map((slot) => `[data-slot=${slot}][data-open]`).join());
 
 export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, canEdit, actions, onClose }: Props) {
-  const { t } = useTranslation();
+  const { t, tt } = useText();
   const qc = useQueryClient();
   const query = useCard(workspaceId, boardId, cardId);
+  const more = useCardMore(workspaceId, boardId, cardId).data;
   const data = query.data;
   const card = data?.card;
   const extras = data?.extras;
@@ -85,27 +70,55 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
   const editable = canEdit && (data?.can_edit ?? true) && !!card && !card.archived;
   const key = keys.card(workspaceId, boardId, cardId);
 
-  const [panel, setPanel] = useState<PanelKind | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
+  // Links keep working when a card has moved to another board.
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  useEffect(() => {
+    if (!gone) return;
+    let here = true;
+    api
+      .locateCard(workspaceId, cardId)
+      .then((at) => {
+        if (here && at !== boardId) navigate(`/w/${workspaceId}/b/${at}/c/${cardId}`, { replace: true });
+      })
+      .catch(() => {}); // Not there, or not for this person: the message below says so.
+    return () => {
+      here = false;
+    };
+  }, [gone, workspaceId, boardId, cardId]);
+
+  const wide = useMedia("(min-width: 64rem)");
+  const phone = !useMedia("(min-width: 40rem)");
+  const [tab, setTab] = useState<Tab>("details");
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [editingDesc, setEditingDesc] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [moveList, setMoveList] = useState("");
-  const [movePos, setMovePos] = useState<"top" | "bottom">("bottom");
-  const [dupTitle, setDupTitle] = useState("");
-  const [dupList, setDupList] = useState("");
-  const [dupTitleEdited, setDupTitleEdited] = useState(false);
-  const ids = { title: useId(), move: useId(), pos: useId(), dupTitle: useId(), dupList: useId() };
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [opened, setOpened] = useState<OptionalSection[]>([]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef<Record<Tab, number>>({ details: 0, activity: 0 });
+  const ids = useId();
 
-  useEffect(() => {
-    if (card) {
-      setMoveList((v) => v || card.list_id);
-      setDupList((v) => v || card.list_id);
-    }
-  }, [card]);
-  useEffect(() => {
-    if (card && !dupTitleEdited) setDupTitle(t("card.copyOf", { title: card.title }));
-  }, [card?.title, dupTitleEdited, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each tab comes back where it was left.
+  useLayoutEffect(() => {
+    if (!wide && scroller.current) scroller.current.scrollTop = scrolled.current[tab];
+  }, [tab, wide]);
+
+  function choose(next: Tab) {
+    if (next === tab) return;
+    scrolled.current[tab] = scroller.current?.scrollTop ?? 0;
+    setTab(next);
+  }
+
+  /** Brings a section that was just added into view and puts the keyboard in it, unless the person already did. */
+  function reveal(section: string, focus = true, tries = 40) {
+    // Add is also there while the Activity tab is open; what it adds is under Details.
+    if (tries === 40) choose("details");
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-section="${section}"]`);
+    if (el?.getClientRects().length) {
+      el.scrollIntoView({ block: "nearest" });
+      if (focus && !el.contains(document.activeElement)) el.querySelector<HTMLElement>("[data-section-body] :is(input, button, textarea):not(:disabled)")?.focus({ preventScroll: true });
+    } else if (tries > 0) window.setTimeout(() => reveal(section, focus, tries - 1), 50);
+  }
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: key });
@@ -126,9 +139,14 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     }
   }
 
-  /** Optimistic edit of the cached card details (rolled back by the refresh on error). */
-  function patch(fn: (d: CardData) => CardData) {
-    qc.setQueryData<CardData>(key, (old) => (old ? fn(old) : old));
+  /** Shows a change at once, then saves it; a change that fails is taken back. */
+  async function optimistic(fn: (x: CardExtras) => CardExtras, run: () => Promise<unknown>, success?: string): Promise<boolean> {
+    await qc.cancelQueries({ queryKey: key, exact: true });
+    const before = qc.getQueryData<CardData>(key);
+    qc.setQueryData<CardData>(key, (old) => (old ? { ...old, extras: fn(old.extras) } : old));
+    const ok = await change(run, success);
+    if (!ok && before) qc.setQueryData(key, before);
+    return ok;
   }
 
   async function saveFields(changes: { title?: string; description?: string }) {
@@ -136,7 +154,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     setSaving(true);
     try {
       const next = await api.updateCard(workspaceId, boardId, cardId, { ...changes, expected_version: card.version });
-      patch((d) => ({ ...d, card: next }));
+      qc.setQueryData<CardData>(key, (old) => (old ? { ...old, card: next } : old));
       actions.putCard({ id: next.id, list_id: next.list_id, title: next.title, position: next.position, version: next.version, has_description: next.description !== "" });
       toast.success(t("card.saved"));
       refresh();
@@ -160,35 +178,43 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     if (await saveFields({ title })) setTitleDraft(null);
   }
 
-  const stopEscape = (e: KeyboardEvent, cancel: () => void) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      e.preventDefault();
-      cancel();
-    }
-  };
-
-  async function move(e: FormEvent) {
-    e.preventDefault();
+  async function move(list: string, position: "top" | "bottom") {
     try {
-      const moved = await api.moveCard(workspaceId, boardId, cardId, { to_list_id: moveList, position: movePos });
+      const moved = await api.moveCard(workspaceId, boardId, cardId, { to_list_id: list, position });
       actions.putCard(moved);
-      refresh();
-      toast.success(t("card.moved", { list: lists.find((l) => l.id === moveList)?.title ?? "" }));
+      await qc.invalidateQueries({ queryKey: key, exact: true });
+      toast.success(t("card.moved", { list: lists.find((l) => l.id === list)?.title ?? "" }));
+      return true;
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) actions.refresh();
       toast.error(errorMessage(t, err));
+      return false;
+    } finally {
+      refresh();
     }
   }
 
-  async function duplicate(e: FormEvent) {
-    e.preventDefault();
+  async function transfer(to: { id: string; title: string }, list: string) {
     try {
-      const copy = await api.duplicateCard(workspaceId, boardId, cardId, dupList, dupTitle.trim());
-      actions.putCard(copy);
-      toast.success(t("card.duplicated"));
+      await pro.transferCard(workspaceId, boardId, cardId, to.id, list);
+      actions.refresh();
+      void qc.invalidateQueries({ queryKey: keys.board(workspaceId, to.id) });
+      navigate(`/w/${workspaceId}/b/${to.id}/c/${cardId}`, { replace: true });
+      toast.success(tt("card.movedBoard", "Moved to the board {{board}}.", { board: to.title }));
+      return true;
     } catch (err) {
       toast.error(errorMessage(t, err));
+      return false;
+    }
+  }
+
+  async function duplicate(list: string, title: string) {
+    try {
+      actions.putCard(await api.duplicateCard(workspaceId, boardId, cardId, list, title));
+      toast.success(t("card.duplicated"));
+      return true;
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+      return false;
     }
   }
 
@@ -200,6 +226,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
       toast.error(t("errors.file_too_large"));
       return null;
     }
+    setUploading((all) => [...all, file.name]);
     try {
       const r = await api.uploadAttachment(workspaceId, boardId, cardId, file);
       toast.success(t("attachments.uploaded", { name: file.name }));
@@ -209,526 +236,482 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
       return null;
     } finally {
       refresh();
+      setUploading((all) => {
+        const at = all.indexOf(file.name);
+        return all.filter((_, i) => i !== at);
+      });
     }
   }
+  const attach = {
+    onUpload: async (f: File) => (await upload(f)) !== null,
+    onLink: (url: string, name: string) => change(() => api.addLink(workspaceId, boardId, cardId, url, name), t("attachments.linkAdded")),
+  };
 
   const setDates = (d: CardDates) => change(() => api.setDates(workspaceId, boardId, cardId, d), t("dates.saved"));
-
-  const assigned = new Set(extras?.assignees.map((p) => p.id));
-  const selectedLabels = new Set(extras?.labels.map((l) => l.id));
-  const due = extras ? dueState(extras.dates.due_at, extras.dates.due_complete) : null;
   const people = extras?.people ?? board.people ?? [];
 
-  const bar = (kind: PanelKind, icon: ReactNode, label: string) => (
-    <Button variant="outline" size="sm" className="h-8" data-testid={`bar-${kind}`}>
-      {icon}
-      {label}
-    </Button>
-  );
-
-  const ADD_ITEMS: { kind: PanelKind; icon: ReactNode; title: string; hint: string }[] = [
-    { kind: "labels", icon: <TagIcon aria-hidden="true" />, title: t("cardx.labels"), hint: t("cardx.labelsHint") },
-    { kind: "dates", icon: <ClockIcon aria-hidden="true" />, title: t("cardx.dates"), hint: t("cardx.datesHint") },
-    { kind: "checklist", icon: <CheckSquareIcon aria-hidden="true" />, title: t("cardx.checklist"), hint: t("cardx.checklistHint") },
-    { kind: "members", icon: <UserPlusIcon aria-hidden="true" />, title: t("cardx.members"), hint: t("cardx.membersHint") },
-    { kind: "attachment", icon: <PaperclipIcon aria-hidden="true" />, title: t("cardx.attachment"), hint: t("cardx.attachmentHint") },
-  ];
-  const openPanel = (kind: PanelKind) => {
-    setAddOpen(false);
-    window.setTimeout(() => setPanel(kind), 0);
+  /** One checklist item: shown at once, saved, and taken back if that fails. */
+  const setItem = (item: string, c: ItemChange) => {
+    const named = "assignee_id" in c ? { ...c, assignee_name: people.find((p) => p.id === c.assignee_id)?.display_name ?? null } : c;
+    return optimistic(
+      (x) => ({ ...x, checklists: x.checklists.map((l) => (l.items.some((i) => i.id === item) ? { ...l, items: l.items.map((i) => (i.id === item ? { ...i, ...named } : i)) } : l)) }),
+      () => api.updateItem(workspaceId, boardId, cardId, item, c),
+    );
   };
-  const shell = (kind: PanelKind) => ({ open: panel === kind, onOpenChange: (o: boolean) => setPanel(o ? kind : null) });
+
+  const watch = () => void change(() => api.watchCard(workspaceId, boardId, cardId, !extras?.watching), extras?.watching ? t("cardx.unwatched") : t("cardx.watched"));
+
+  async function restore() {
+    if (await actions.restoreCard(cardId)) refresh();
+  }
+
+  /** The board's own Map view, with the filters it had; the browser's Back returns to the card. */
+  function openMap() {
+    const hash = window.location.hash;
+    const view = parseView(hash.includes("?") ? hash.slice(hash.indexOf("?")) : "");
+    navigate(`/w/${workspaceId}/b/${boardId}${serializeView({ ...view, view: "map" })}`);
+  }
+
+  const stopEscape = (e: KeyboardEvent, cancel: () => void) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    e.preventDefault();
+    cancel();
+  };
+
+  const complete = extras?.dates.due_complete ?? false;
+  const completeName = complete ? t("cardx.markIncomplete") : t("cardx.markComplete");
+  const sunday = board.extensions?.["enhanced-calendar"]?.week_start === "sunday";
+  const tabProps = (id: Tab) => (wide ? {} : { role: "tabpanel", id: `${ids}-${id}`, "aria-labelledby": `${ids}-${id}-tab` });
+  const WatchIcon = extras?.watching ? EyeOffIcon : EyeIcon;
 
   return (
-    <Sheet open onOpenChange={(open) => !open && panel === null && !addOpen && onClose()}>
+    <Sheet open onOpenChange={(open) => !open && !somethingOpen() && onClose()}>
       <SheetContent
         side={rtl ? "left" : "right"}
-        className="w-full gap-0 overflow-y-auto p-0 data-[side=left]:w-full data-[side=right]:w-full sm:max-w-[min(62rem,100vw)] data-[side=left]:sm:max-w-[min(62rem,100vw)] data-[side=right]:sm:max-w-[min(62rem,100vw)]"
+        showCloseButton={false}
+        className="w-full gap-0 overflow-hidden p-0 data-[side=left]:w-full data-[side=right]:w-full sm:max-w-[min(76rem,100vw)] data-[side=left]:sm:max-w-[min(76rem,100vw)] data-[side=right]:sm:max-w-[min(76rem,100vw)] [@media(max-height:28rem)]:overflow-y-auto"
         data-testid="card-panel"
       >
-        <SheetHeader className="gap-2 border-b px-5 pt-5 pb-4 pe-12">
-          <SheetDescription className="text-xs">
-            {card ? t("card.inList", { list: card.list_title, board: card.board_title }) : t("card.details")}
-          </SheetDescription>
-          {card && titleDraft === null && (
-            <div className="flex items-start gap-2">
-              {extras && (
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={extras.dates.due_complete}
-                  aria-label={extras.dates.due_complete ? t("cardx.markIncomplete") : t("cardx.markComplete")}
-                  title={extras.dates.due_complete ? t("cardx.markIncomplete") : t("cardx.markComplete")}
-                  disabled={!editable}
-                  className={cn(
-                    "mt-1 grid size-5 shrink-0 place-items-center rounded-full border-2 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-                    extras.dates.due_complete ? "border-moss bg-moss text-white" : "border-muted-foreground/50 hover:border-moss",
-                  )}
-                  onClick={() => void setDates({ ...extras.dates, due_complete: !extras.dates.due_complete })}
-                  data-testid="card-complete"
-                >
-                  {extras.dates.due_complete && <CheckIcon className="size-3" aria-hidden="true" />}
-                </button>
-              )}
-              <SheetTitle className={cn("min-w-0 flex-1 text-xl leading-snug font-semibold break-words", extras?.dates.due_complete && "text-muted-foreground")} dir="auto">
-                {card.title}
-              </SheetTitle>
-              {editable && (
-                <Button variant="ghost" size="icon-sm" aria-label={t("card.editTitle")} onClick={() => setTitleDraft(card.title)}>
-                  <PencilIcon aria-hidden="true" />
+        <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 border-b px-4 pt-1 pb-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-4 sm:px-6 sm:pt-4">
+          {phone && (
+            <SheetClose
+              render={
+                <Button variant="ghost" size="icon" className="-ms-3 size-11" aria-label={t("card.close")}>
+                  <ArrowLeftIcon className="size-5 rtl:rotate-180" aria-hidden="true" />
                 </Button>
-              )}
-              {extras && (
-                <Button
-                  variant={extras.watching ? "secondary" : "ghost"}
-                  size="sm"
-                  aria-pressed={extras.watching}
-                  onClick={() =>
-                    void change(
-                      () => api.watchCard(workspaceId, boardId, cardId, !extras.watching),
-                      extras.watching ? t("cardx.unwatched") : t("cardx.watched"),
-                    )
-                  }
-                  data-testid="card-watch"
-                >
-                  {extras.watching ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
-                  {extras.watching ? t("cardx.watching") : t("cardx.watch")}
-                </Button>
-              )}
-            </div>
+              }
+            />
           )}
-          {card && titleDraft !== null && (
-            <form className="grid gap-2" onSubmit={saveTitle}>
-              <SheetTitle className="sr-only">{card.title}</SheetTitle>
-              <Label htmlFor={ids.title}>{t("card.title")}</Label>
-              <Textarea
-                id={ids.title}
-                autoFocus
-                rows={2}
-                maxLength={512}
-                dir="auto"
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void saveTitle();
-                  }
-                  stopEscape(e, () => setTitleDraft(null));
+          <SheetDescription className="sr-only">{card ? t("card.inList", { list: card.list_title, board: card.board_title }) : t("card.details")}</SheetDescription>
+          <p className="flex min-w-0 items-center gap-1.5 text-sm" aria-hidden="true">
+            {card ? (
+              <>
+                <span className="min-w-0 truncate font-medium" dir="auto">
+                  {card.board_title}
+                </span>
+                <span className="text-muted-foreground">/</span>
+                <span className="min-w-0 truncate font-medium text-primary" dir="auto">
+                  {card.list_title}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">{t("card.details")}</span>
+            )}
+          </p>
+          <div className="-me-3 flex shrink-0 items-center gap-2 sm:col-start-2 sm:row-start-1 sm:me-0 sm:self-start lg:row-span-2">
+            {editable && extras && (
+              <AddContent
+                compact={phone}
+                sections={optionalSections(more)
+                  .filter((x) => !x.used && !opened.includes(x.id))
+                  .map((x) => x.id)}
+                maxMb={MAX_UPLOAD_MB}
+                onUpload={async (f) => (await attach.onUpload(f)) && (reveal("attachments", false), true)}
+                onLink={async (url, name) => (await attach.onLink(url, name)) && (reveal("attachments", false), true)}
+                onSection={(s) => {
+                  rememberFolded(s, false);
+                  setOpened((all) => [...all, s]);
+                  reveal(s);
                 }}
-              />
-              <div className="flex gap-2">
-                <Button type="submit" size="sm" disabled={saving || titleDraft.trim() === ""}>
-                  {t("card.save")}
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setTitleDraft(null)}>
-                  {t("card.cancel")}
-                </Button>
-              </div>
-            </form>
-          )}
-          {editable && extras && (
-            <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label={t("cardx.addToCard")} data-testid="card-bar">
-              <Popover open={addOpen} onOpenChange={setAddOpen}>
-                <PopoverTrigger
-                  render={
-                    <Button variant="secondary" size="sm" className="h-8" data-testid="bar-add">
-                      <PlusIcon aria-hidden="true" />
-                      {t("cardx.add")}
-                    </Button>
-                  }
-                />
-                <PopoverContent title={t("cardx.addToCard")} data-testid="add-menu">
-                  <ul className="grid gap-1">
-                    {ADD_ITEMS.map((it) => (
-                      <li key={it.kind}>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-3 rounded-lg p-2 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                          onClick={() => openPanel(it.kind)}
-                          data-testid={`add-${it.kind}`}
-                        >
-                          <span className="grid size-9 shrink-0 place-items-center rounded-md border [&_svg]:size-4">{it.icon}</span>
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium">{it.title}</span>
-                            <span className="block text-xs text-muted-foreground">{it.hint}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </PopoverContent>
-              </Popover>
-              <LabelsPopover
-                {...shell("labels")}
-                trigger={bar("labels", <TagIcon aria-hidden="true" />, t("cardx.labels"))}
-                labels={extras.board_labels}
-                selected={selectedLabels}
-                onToggle={(l, on) => {
-                  patch((d) => ({
-                    ...d,
-                    extras: { ...d.extras, labels: on ? [...d.extras.labels, l] : d.extras.labels.filter((x) => x.id !== l.id) },
-                  }));
-                  void change(() => api.setCardLabel(workspaceId, boardId, cardId, l.id, on));
-                }}
-                onSave={(id, name, color) =>
-                  change(
-                    () => (id ? api.updateLabel(workspaceId, boardId, id, name, color) : api.createLabel(workspaceId, boardId, name, color)),
-                    id ? t("labels.saved") : t("labels.created"),
-                  )
-                }
-                onDelete={(id) =>
-                  window.confirm(t("labels.confirmDelete")) ? change(() => api.deleteLabel(workspaceId, boardId, id), t("labels.deleted")) : Promise.resolve(false)
+                onCardButton={newCardButton}
+                onChecklist={(title) =>
+                  change(async () => {
+                    const { id } = await api.addChecklist(workspaceId, boardId, cardId, title);
+                    reveal(`checklist:${id}`);
+                  })
                 }
               />
-              <DatesPopover
-                key={`${extras.dates.start_at}-${extras.dates.due_at}-${extras.dates.reminder_minutes}`}
-                {...shell("dates")}
-                trigger={bar("dates", <ClockIcon aria-hidden="true" />, t("cardx.dates"))}
-                dates={extras.dates}
-                onSave={setDates}
+            )}
+            {extras && !phone && (
+              <Button variant="outline" size="lg" className={cn("pointer-coarse:h-11", extras.watching && "border-primary/50 bg-primary/10")} aria-pressed={extras.watching} onClick={watch} data-testid="card-watch">
+                <WatchIcon aria-hidden="true" />
+                {extras.watching ? t("cardx.watching") : t("cardx.watch")}
+              </Button>
+            )}
+            {card && extras && (
+              <CardActions
+                workspaceId={workspaceId}
+                card={card}
+                lists={lists}
+                compact={phone}
+                editable={editable}
+                canRestore={canEdit && card.archived}
+                watching={extras.watching}
+                onWatch={watch}
+                onMove={move}
+                onTransfer={transfer}
+                onDuplicate={duplicate}
+                onArchive={async () => {
+                  if (await actions.archiveCard(cardId)) onClose();
+                }}
+                onRestore={() => void restore()}
               />
-              <ChecklistPopover
-                {...shell("checklist")}
-                trigger={bar("checklist", <CheckSquareIcon aria-hidden="true" />, t("cardx.checklist"))}
-                onAdd={(title) => change(() => api.addChecklist(workspaceId, boardId, cardId, title))}
+            )}
+            {!phone && (
+              <SheetClose
+                render={
+                  <Button variant="ghost" size="icon-lg" className="pointer-coarse:size-11">
+                    <XIcon className="size-5" aria-hidden="true" />
+                    <span className="sr-only">{t("app.close")}</span>
+                  </Button>
+                }
               />
-              <MembersPopover
-                {...shell("members")}
-                trigger={bar("members", <UserPlusIcon aria-hidden="true" />, t("cardx.members"))}
-                people={people}
-                assigned={assigned}
-                onToggle={(p, on) => {
-                  patch((d) => ({
-                    ...d,
-                    extras: { ...d.extras, assignees: on ? [...d.extras.assignees, p] : d.extras.assignees.filter((x) => x.id !== p.id) },
-                  }));
-                  void change(
-                    () => api.assign(workspaceId, boardId, cardId, p.id, on),
-                    on ? t("cardx.assigned", { name: p.display_name }) : t("cardx.unassigned", { name: p.display_name }),
+            )}
+          </div>
+
+          <div className="col-span-full flex min-w-0 items-start gap-3 sm:pt-1.5 lg:col-span-1">
+            {card && extras && (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={complete}
+                aria-label={completeName}
+                title={completeName}
+                disabled={!editable}
+                className={cn(
+                  "relative mt-1 grid size-6 shrink-0 place-items-center rounded-md border-2 outline-none after:absolute after:-inset-2.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover disabled:opacity-60",
+                  complete ? "border-moss bg-moss text-white" : "border-muted-foreground/60 hover:border-moss",
+                )}
+                onClick={() => {
+                  const next = { ...extras.dates, due_complete: !complete };
+                  void optimistic(
+                    (x) => ({ ...x, dates: next }),
+                    () => api.setDates(workspaceId, boardId, cardId, next),
+                    t("dates.saved"),
                   );
                 }}
-              />
-              <AttachmentPopover
-                {...shell("attachment")}
-                trigger={bar("attachment", <PaperclipIcon aria-hidden="true" />, t("cardx.attachment"))}
-                maxMb={MAX_UPLOAD_MB}
-                onUpload={async (f) => (await upload(f)) !== null}
-                onLink={(url, name) => change(() => api.addLink(workspaceId, boardId, cardId, url, name), t("attachments.linkAdded"))}
-              />
-            </div>
-          )}
-          {!card && (
-            <>
-              <SheetTitle className="sr-only">{t("card.details")}</SheetTitle>
-              {query.error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {t("card.notFound")}
-                </p>
-              ) : (
-                <Skeleton className="h-6 w-3/4" />
-              )}
-            </>
-          )}
-        </SheetHeader>
-
-        {card && extras && data && (
-          <div className="grid grid-cols-1 gap-6 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
-            <div className="grid min-w-0 grid-cols-1 content-start gap-5">
-              {card.archived && (
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-amber/10 px-3 py-2 text-sm">
-                  <span>{t("card.isArchived")}</span>
-                  {canEdit && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        if (await actions.restoreCard(cardId)) refresh();
-                      }}
-                    >
-                      <ArchiveRestoreIcon aria-hidden="true" />
-                      {t("card.restore")}
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              <section className="flex flex-wrap items-center gap-2" aria-labelledby="priority-h" data-testid="card-priority">
-                <h3 id="priority-h" className="text-xs font-medium text-muted-foreground">
-                  {t("priority.label")}
-                </h3>
-                <PriorityIcon priority={card.priority ?? 0} className="size-4" />
-                {editable ? (
-                  <SelectField
-                    size="sm"
-                    className="w-40"
-                    aria-labelledby="priority-h"
-                    value={String(priorityOf(card.priority))}
-                    onValueChange={(v) => {
-                      const value = Number(v);
-                      patch((d) => ({ ...d, card: { ...d.card, priority: value } }));
-                      void change(() => pro.setPriority(workspaceId, boardId, cardId, value), t("table.prioritySet", { priority: t(`priority.${PRIORITY_KEY[priorityOf(value)]}`) }));
-                    }}
-                    options={PRIORITY_LEVELS.map((p) => ({ value: String(p), label: t(`priority.${PRIORITY_KEY[p]}`) }))}
-                    data-testid="card-priority-select"
-                  />
-                ) : (
-                  <span className="text-sm">{t(`priority.${PRIORITY_KEY[priorityOf(card.priority)]}`)}</span>
+                data-testid="card-complete"
+              >
+                {complete && <CheckIcon className="size-4" strokeWidth={3} aria-hidden="true" />}
+              </button>
+            )}
+            {card && titleDraft === null && (
+              <>
+                <SheetTitle
+                  className={cn("max-h-[30dvh] min-w-0 overflow-y-auto text-xl leading-snug font-bold wrap-anywhere sm:text-2xl", complete && "text-muted-foreground", editable && "cursor-text")}
+                  dir="auto"
+                  onClick={() => {
+                    if (editable && window.getSelection()?.isCollapsed !== false) setTitleDraft(card.title);
+                  }}
+                >
+                  {card.title}
+                </SheetTitle>
+                {editable && (
+                  <Button variant="ghost" size="icon" className="mt-0.5 text-muted-foreground pointer-coarse:-my-1 pointer-coarse:size-11" aria-label={t("card.editTitle")} onClick={() => setTitleDraft(card.title)}>
+                    <PencilIcon aria-hidden="true" />
+                  </Button>
                 )}
-              </section>
-              {(extras.assignees.length > 0 || extras.labels.length > 0 || extras.dates.due_at || extras.dates.start_at) && (
-                <div className="flex flex-wrap gap-x-6 gap-y-3">
-                  {extras.assignees.length > 0 && (
-                    <section className="grid gap-1.5" aria-labelledby="members-h">
-                      <h3 id="members-h" className="text-xs font-medium text-muted-foreground">
-                        {t("cardx.members")}
-                      </h3>
-                      <ul className="flex flex-wrap items-center gap-1" data-testid="card-assignees">
-                        {extras.assignees.map((p) => (
-                          <li key={p.id} title={p.display_name} data-email={p.email}>
-                            <Avatar name={p.display_name} className="size-8" />
-                            <span className="sr-only">{p.display_name}</span>
-                          </li>
-                        ))}
-                        {editable && (
-                          <li>
-                            <Button variant="secondary" size="icon" className="rounded-full" aria-label={t("cardx.addMember")} onClick={() => setPanel("members")}>
-                              <PlusIcon aria-hidden="true" />
-                            </Button>
-                          </li>
-                        )}
-                      </ul>
-                    </section>
-                  )}
-                  {extras.labels.length > 0 && (
-                    <section className="grid gap-1.5" aria-labelledby="labels-h">
-                      <h3 id="labels-h" className="text-xs font-medium text-muted-foreground">
-                        {t("cardx.labels")}
-                      </h3>
-                      <ul className="flex flex-wrap gap-1" data-testid="card-labels">
-                        {extras.labels.map((l) => (
-                          <li key={l.id}>
-                            <LabelChip label={l} />
-                          </li>
-                        ))}
-                        {editable && (
-                          <li>
-                            <Button variant="secondary" size="icon" aria-label={t("cardx.addLabel")} onClick={() => setPanel("labels")}>
-                              <PlusIcon aria-hidden="true" />
-                            </Button>
-                          </li>
-                        )}
-                      </ul>
-                    </section>
-                  )}
-                  {(extras.dates.due_at || extras.dates.start_at) && (
-                    <section className="grid gap-1.5" aria-labelledby="dates-h">
-                      <h3 id="dates-h" className="text-xs font-medium text-muted-foreground">
-                        {extras.dates.due_at ? t("dates.due") : t("dates.start")}
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", due ? DUE_STYLE[due] : "bg-muted")}
-                          onClick={() => editable && setPanel("dates")}
-                          data-testid="card-due"
-                        >
-                          <ClockIcon className="size-4" aria-hidden="true" />
-                          {extras.dates.start_at && `${formatDateTime(extras.dates.start_at).split(",")[0]}${extras.dates.due_at ? " – " : ""}`}
-                          {extras.dates.due_at && formatDateTime(extras.dates.due_at)}
-                          {due && <span className="rounded bg-background/60 px-1 text-xs font-medium">{t(`due.${due}`)}</span>}
-                        </button>
-                      </div>
-                    </section>
-                  )}
+              </>
+            )}
+            {card && titleDraft !== null && (
+              <form className="grid min-w-0 flex-1 gap-2" onSubmit={saveTitle}>
+                <SheetTitle className="sr-only">{card.title}</SheetTitle>
+                <Textarea
+                  aria-label={t("card.title")}
+                  autoFocus
+                  rows={1}
+                  maxLength={512}
+                  dir="auto"
+                  className="max-h-[30dvh] text-lg font-semibold"
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void saveTitle();
+                    }
+                    stopEscape(e, () => setTitleDraft(null));
+                  }}
+                />
+                <div className="flex gap-2">
+                  <Button type="submit" className="pointer-coarse:h-11" disabled={saving || titleDraft.trim() === ""}>
+                    {t("card.save")}
+                  </Button>
+                  <Button type="button" variant="ghost" className="pointer-coarse:h-11" onClick={() => setTitleDraft(null)}>
+                    {t("card.cancel")}
+                  </Button>
                 </div>
-              )}
-
-              <section aria-labelledby="desc-h" className="grid gap-2">
-                <div className="flex items-center justify-between">
-                  <h3 id="desc-h" className="text-sm font-semibold">
-                    {t("card.description")}
-                  </h3>
-                  {editable && !editingDesc && (
-                    <Button variant="outline" size="sm" onClick={() => setEditingDesc(true)} data-testid="edit-description">
-                      <PencilIcon aria-hidden="true" />
-                      {card.description ? t("card.editDescription") : t("card.addDescription")}
+              </form>
+            )}
+            {!card && (
+              <>
+                <SheetTitle className="sr-only">{t("card.details")}</SheetTitle>
+                {query.error ? (
+                  <div className="grid justify-items-start gap-2 py-2">
+                    <p role="alert" className="text-sm text-destructive">
+                      {query.error instanceof ApiError && query.error.status !== 404 ? errorMessage(t, query.error) : t("card.notFound")}
+                    </p>
+                    <Button variant="outline" onClick={() => void query.refetch()}>
+                      {t("board.retry")}
                     </Button>
-                  )}
-                </div>
-                {editingDesc ? (
-                  <RichTextEditor
-                    initial={card.description}
-                    label={t("card.description")}
-                    placeholder={t("card.descriptionPlaceholder")}
-                    saveLabel={t("card.save")}
-                    cancelLabel={t("card.cancel")}
-                    people={people}
-                    images={images}
-                    uploadImage={async (f) => {
-                      const id = await upload(f);
-                      return id ? { name: f.name, src: api.attachmentUrl(workspaceId, boardId, cardId, id) } : null;
-                    }}
-                    testId="description-editor"
-                    onCancel={() => setEditingDesc(false)}
-                    onSave={async (md) => {
-                      if (md === card.description) {
-                        setEditingDesc(false);
-                        return true;
-                      }
-                      const ok = await saveFields({ description: md });
-                      if (ok) setEditingDesc(false);
-                      return ok;
-                    }}
-                  />
-                ) : card.description ? (
-                  <div data-testid="card-description" className="rich-text">
-                    <Markdown source={card.description} />
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">{t("card.noDescription")}</p>
+                  <Skeleton className="h-8 w-3/4" />
                 )}
-              </section>
+              </>
+            )}
+          </div>
+        </header>
 
-              {extras.checklists.map((cl) => (
-                <ChecklistSection
-                  key={cl.id}
-                  checklist={cl}
-                  editable={editable}
-                  onRename={(title) => change(() => api.renameChecklist(workspaceId, boardId, cardId, cl.id, title))}
-                  onDelete={() => {
-                    if (window.confirm(t("checklist.confirmDelete", { title: cl.title }))) void change(() => api.deleteChecklist(workspaceId, boardId, cardId, cl.id));
-                  }}
-                  onAddItem={(text) => change(() => api.addItem(workspaceId, boardId, cardId, cl.id, text))}
-                  onToggle={(itemId, done) => {
-                    patch((d) => ({
-                      ...d,
-                      extras: {
-                        ...d.extras,
-                        checklists: d.extras.checklists.map((c) =>
-                          c.id === cl.id ? { ...c, items: c.items.map((i) => (i.id === itemId ? { ...i, done } : i)) } : c,
-                        ),
-                      },
-                    }));
-                    void change(() => api.updateItem(workspaceId, boardId, cardId, itemId, { done }));
-                  }}
-                  onEditItem={(itemId, text) => change(() => api.updateItem(workspaceId, boardId, cardId, itemId, { text }))}
-                  onDeleteItem={(itemId) => void change(() => api.deleteItem(workspaceId, boardId, cardId, itemId))}
-                />
-              ))}
+        {!card && !query.error && (
+          <div className="grid gap-4 p-6" aria-hidden="true">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-28 w-full lg:w-2/3" />
+            <Skeleton className="h-28 w-full lg:w-2/3" />
+          </div>
+        )}
 
-              <AttachmentsSection
-                attachments={extras.attachments}
-                editable={editable}
-                fileUrl={fileUrl}
-                onDelete={(a) => {
-                  if (window.confirm(t("attachments.confirmRemove", { name: a.name })))
-                    void change(() => api.deleteAttachment(workspaceId, boardId, cardId, a.id), t("attachments.removed"));
-                }}
-              />
-
-              <CardMore workspaceId={workspaceId} board={board} cardId={cardId} cardTitle={card.title} editable={editable} />
-
-              {editable && (
-                <>
-                  <Separator />
-                  <section className="grid gap-4 sm:grid-cols-2" aria-label={t("card.actions")}>
-                    <form className="grid content-start gap-2" onSubmit={move} data-testid="move-form">
-                      <h3 className="flex items-center gap-2 text-sm font-semibold">
-                        <ArrowRightLeftIcon className="size-4" aria-hidden="true" />
-                        {t("card.move")}
-                      </h3>
-                      <div className="grid grid-cols-[1fr_auto] gap-2">
-                        <div className="grid gap-1">
-                          <Label htmlFor={ids.move} className="text-xs">
-                            {t("card.moveTo")}
-                          </Label>
-                          <SelectField id={ids.move} value={moveList} onValueChange={setMoveList} options={lists.map((l) => ({ value: l.id, label: l.title }))} />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label htmlFor={ids.pos} className="text-xs">
-                            {t("card.position")}
-                          </Label>
-                          <SelectField
-                            id={ids.pos}
-                            className="min-w-28"
-                            value={movePos}
-                            onValueChange={(v) => setMovePos(v as "top" | "bottom")}
-                            options={[
-                              { value: "top", label: t("card.top") },
-                              { value: "bottom", label: t("card.bottom") },
-                            ]}
-                          />
-                        </div>
-                      </div>
-                      <Button type="submit" variant="secondary" size="sm" className="justify-self-start">
-                        {t("card.move")}
-                      </Button>
-                    </form>
-                    <form className="grid content-start gap-2" onSubmit={duplicate} data-testid="duplicate-form">
-                      <h3 className="flex items-center gap-2 text-sm font-semibold">
-                        <CopyIcon className="size-4" aria-hidden="true" />
-                        {t("card.duplicate")}
-                      </h3>
-                      <div className="grid gap-1">
-                        <Label htmlFor={ids.dupTitle} className="text-xs">
-                          {t("card.duplicateTitle")}
-                        </Label>
-                        <Input
-                          id={ids.dupTitle}
-                          value={dupTitle}
-                          maxLength={512}
-                          dir="auto"
-                          onChange={(e) => {
-                            setDupTitleEdited(true);
-                            setDupTitle(e.target.value);
-                          }}
-                        />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor={ids.dupList} className="text-xs">
-                          {t("card.duplicateList")}
-                        </Label>
-                        <SelectField id={ids.dupList} value={dupList} onValueChange={setDupList} options={lists.map((l) => ({ value: l.id, label: l.title }))} />
-                      </div>
-                      <Button type="submit" variant="secondary" size="sm" className="justify-self-start" disabled={dupTitle.trim() === ""}>
-                        {t("card.duplicate")}
-                      </Button>
-                    </form>
-                  </section>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="justify-self-start"
-                    onClick={async () => {
-                      if (await actions.archiveCard(cardId)) onClose();
+        {card && extras && data && (
+          <>
+            {!wide && (
+              <div role="tablist" aria-label={t("card.details")} className="grid shrink-0 grid-cols-2 border-b">
+                {TABS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    id={`${ids}-${id}-tab`}
+                    aria-selected={tab === id}
+                    aria-controls={`${ids}-${id}`}
+                    tabIndex={tab === id ? 0 : -1}
+                    className={cn(
+                      "flex min-h-12 items-center justify-center gap-2 border-b-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4",
+                      tab === id ? "border-primary bg-primary/10 font-semibold text-foreground" : "border-transparent font-medium text-muted-foreground hover:text-foreground",
+                    )}
+                    onClick={() => choose(id)}
+                    onKeyDown={(e) => {
+                      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+                      e.preventDefault();
+                      const next = e.key === "Home" ? "details" : e.key === "End" ? "activity" : id === "details" ? "activity" : "details";
+                      choose(next);
+                      document.getElementById(`${ids}-${next}-tab`)?.focus();
                     }}
+                    data-testid={`card-tab-${id}`}
                   >
-                    <ArchiveIcon aria-hidden="true" />
-                    {t("card.archive")}
-                  </Button>
-                </>
-              )}
+                    {id === "details" ? <FileTextIcon aria-hidden="true" /> : <MessageSquareIcon aria-hidden="true" />}
+                    {id === "details" ? tt("card.tabDetails", "Details") : tt("card.tabActivity", "Activity")}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div
+              ref={scroller}
+              className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] lg:grid-rows-[auto_1fr_auto] lg:gap-x-6 [@media(max-height:28rem)]:flex-none [@media(max-height:28rem)]:overflow-visible"
+              data-testid="card-scroll"
+            >
+              <div {...tabProps("details")} className={cn("min-w-0 lg:contents", !wide && (tab === "details" ? "grid grid-cols-1 content-start gap-4 pb-6" : "hidden"))} data-testid="card-details">
+                <div className="grid min-w-0 grid-cols-1 gap-3 border-b pt-1 lg:col-span-2 lg:py-4">
+                  {card.archived && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber/10 px-3 py-2 text-sm lg:mt-0">
+                      <span>{t("card.isArchived")}</span>
+                      {canEdit && (
+                        <Button variant="outline" className="pointer-coarse:h-11" onClick={() => void restore()}>
+                          <ArchiveRestoreIcon aria-hidden="true" />
+                          {t("card.restore")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  <CardProperties
+                    extras={extras}
+                    people={people}
+                    lists={lists}
+                    listId={card.list_id}
+                    listTitle={card.list_title}
+                    priority={card.priority}
+                    editable={editable}
+                    sunday={sunday}
+                    onList={(id) => move(id, "bottom")}
+                    onPriority={(level) => {
+                      qc.setQueryData<CardData>(key, (old) => (old ? { ...old, card: { ...old.card, priority: level } } : old));
+                      void change(() => pro.setPriority(workspaceId, boardId, cardId, level), t("table.prioritySet", { priority: t(`priority.${PRIORITY_KEY[priorityOf(level)]}`) }));
+                    }}
+                    onMember={(p, on) =>
+                      void optimistic(
+                        (x) => ({ ...x, assignees: on ? [...x.assignees, p] : x.assignees.filter((a) => a.id !== p.id) }),
+                        () => api.assign(workspaceId, boardId, cardId, p.id, on),
+                        on ? t("cardx.assigned", { name: p.display_name }) : t("cardx.unassigned", { name: p.display_name }),
+                      )
+                    }
+                    onDates={setDates}
+                    onLabel={(l, on) =>
+                      void optimistic(
+                        (x) => ({ ...x, labels: on ? [...x.labels, l] : x.labels.filter((y) => y.id !== l.id) }),
+                        () => api.setCardLabel(workspaceId, boardId, cardId, l.id, on),
+                      )
+                    }
+                    onLabelSave={(id, name, color) =>
+                      change(
+                        () => (id ? api.updateLabel(workspaceId, boardId, id, name, color) : api.createLabel(workspaceId, boardId, name, color)),
+                        id ? t("labels.saved") : t("labels.created"),
+                      )
+                    }
+                    onLabelDelete={(id) =>
+                      window.confirm(t("labels.confirmDelete")) ? change(() => api.deleteLabel(workspaceId, boardId, id), t("labels.deleted")) : Promise.resolve(false)
+                    }
+                  />
+                </div>
 
-              <div className="grid gap-1 text-xs text-muted-foreground">
-                <p>{t("card.created", { date: formatDateTime(card.created_at) })}</p>
-                <p>{t("card.updated", { date: formatDateTime(card.updated_at) })}</p>
+                <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:col-start-1 lg:row-start-2 lg:py-5 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0 lg:[&>section:first-child>div:first-child]:min-h-8.5 lg:pointer-coarse:[&>section:first-child>div:first-child]:min-h-11.5">
+                  <Section
+                    id="description"
+                    testId="card-description-section"
+                    icon={<AlignLeftIcon />}
+                    title={t("card.description")}
+                    actions={
+                      editable &&
+                      !editingDesc &&
+                      card.description !== "" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 text-primary pointer-coarse:h-11"
+                          onClick={() => {
+                            rememberFolded("description", false);
+                            setEditingDesc(true);
+                          }}
+                          data-testid="edit-description"
+                        >
+                          <PencilIcon aria-hidden="true" />
+                          {t("card.editDescription")}
+                        </Button>
+                      )
+                    }
+                  >
+                    {editingDesc ? (
+                      <RichTextEditor
+                        initial={card.description}
+                        label={t("card.description")}
+                        placeholder={t("card.descriptionPlaceholder")}
+                        saveLabel={t("card.save")}
+                        cancelLabel={t("card.cancel")}
+                        people={people}
+                        images={images}
+                        uploadImage={async (f) => {
+                          const id = await upload(f);
+                          return id ? { name: f.name, src: api.attachmentUrl(workspaceId, boardId, cardId, id) } : null;
+                        }}
+                        testId="description-editor"
+                        onCancel={() => setEditingDesc(false)}
+                        onSave={async (md) => {
+                          if (md === card.description) {
+                            setEditingDesc(false);
+                            return true;
+                          }
+                          const ok = await saveFields({ description: md });
+                          if (ok) setEditingDesc(false);
+                          return ok;
+                        }}
+                      />
+                    ) : card.description ? (
+                      <div data-testid="card-description" className="rich-text min-w-0 rounded-lg border px-3 py-2.5 wrap-anywhere">
+                        <Markdown source={card.description} />
+                      </div>
+                    ) : editable ? (
+                      <button
+                        type="button"
+                        className="min-h-16 rounded-lg border border-dashed px-3 py-2.5 text-start text-sm text-muted-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => setEditingDesc(true)}
+                        data-testid="edit-description"
+                      >
+                        {t("card.addDescription")}
+                      </button>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">{t("card.noDescription")}</p>
+                    )}
+                  </Section>
+
+                  {extras.checklists.map((cl) => (
+                    <ChecklistSection
+                      key={cl.id}
+                      checklist={cl}
+                      people={people}
+                      editable={editable}
+                      sunday={sunday}
+                      onRename={(title) => change(() => api.renameChecklist(workspaceId, boardId, cardId, cl.id, title))}
+                      onDelete={() => {
+                        if (window.confirm(t("checklist.confirmDelete", { title: cl.title }))) void change(() => api.deleteChecklist(workspaceId, boardId, cardId, cl.id));
+                      }}
+                      onAddItem={(text) => change(() => api.addItem(workspaceId, boardId, cardId, cl.id, text))}
+                      onItem={setItem}
+                      onDeleteItem={(item) => void change(() => api.deleteItem(workspaceId, boardId, cardId, item))}
+                    />
+                  ))}
+
+                  <AttachmentsSection
+                    attachments={extras.attachments}
+                    uploading={uploading}
+                    editable={editable}
+                    maxMb={MAX_UPLOAD_MB}
+                    fileUrl={fileUrl}
+                    {...attach}
+                    onDelete={(a) => {
+                      if (window.confirm(t("attachments.confirmRemove", { name: a.name })))
+                        void change(() => api.deleteAttachment(workspaceId, boardId, cardId, a.id), t("attachments.removed"));
+                    }}
+                  />
+
+                  <CardButtons workspaceId={workspaceId} board={board} cardId={cardId} editable={editable} onRan={refresh} />
+
+                  <CardMore
+                    workspaceId={workspaceId}
+                    board={board}
+                    cardId={cardId}
+                    more={more}
+                    editable={editable}
+                    opened={opened}
+                    onDismiss={(s) => setOpened((all) => all.filter((x) => x !== s))}
+                    change={change}
+                    onOpenMap={openMap}
+                  />
+                </div>
+
+                <p className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground lg:col-span-2 lg:row-start-3 lg:pb-3">
+                  <span>{t("card.created", { date: formatDateTime(card.created_at) })}</span>
+                  <span>{t("card.updated", { date: formatDateTime(card.updated_at) })}</span>
+                </p>
+              </div>
+
+              <div
+                {...tabProps("activity")}
+                className={cn("min-w-0 lg:col-start-2 lg:row-start-2 lg:border-s lg:py-5 lg:ps-6", !wide && (tab === "activity" ? "flex flex-1 flex-col pt-4" : "hidden"))}
+                data-testid="card-activity-panel"
+              >
+                <CardActivity
+                  data={data}
+                  tab={!wide}
+                  people={people}
+                  editable={editable}
+                  api={{
+                    add: (body, parent) => change(() => api.addComment(workspaceId, boardId, cardId, body, parent), t("comments.added")),
+                    edit: (id, body) => change(() => api.editComment(workspaceId, boardId, cardId, id, body), t("comments.saved")),
+                    remove: (id) => change(() => api.deleteComment(workspaceId, boardId, cardId, id), t("comments.removed")),
+                  }}
+                />
               </div>
             </div>
-
-            <div className="min-w-0 lg:border-s lg:ps-5">
-              <CardActivity
-                data={data}
-                people={people}
-                editable={editable}
-                api={{
-                  add: (body, parent) => change(() => api.addComment(workspaceId, boardId, cardId, body, parent), t("comments.added")),
-                  edit: (id, body) => change(() => api.editComment(workspaceId, boardId, cardId, id, body), t("comments.saved")),
-                  remove: (id) => change(() => api.deleteComment(workspaceId, boardId, cardId, id), t("comments.removed")),
-                }}
-              />
-            </div>
-          </div>
+          </>
         )}
       </SheetContent>
     </Sheet>

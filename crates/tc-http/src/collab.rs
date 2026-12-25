@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use tc_core::permissions::BoardAction;
 use tc_core::validation;
-use tc_store::collab::{CardDates, NewFile};
+use tc_store::collab::{CardDates, ItemChange, NewFile};
 use tc_store::list_ops::SortBy;
 use tc_store::WorkspaceTx;
 use time::OffsetDateTime;
@@ -208,6 +208,10 @@ pub async fn remove_card_label(
 pub struct DatesBody {
     #[serde(default, with = "time::serde::rfc3339::option")]
     start_at: Option<OffsetDateTime>,
+    /// `true`: the start is an exact moment; `false`: it stands for a whole day.
+    /// Left out: as this card's start was (new starts are exact).
+    #[serde(default)]
+    start_has_time: Option<bool>,
     #[serde(default, with = "time::serde::rfc3339::option")]
     due_at: Option<OffsetDateTime>,
     #[serde(default)]
@@ -229,6 +233,7 @@ pub async fn set_dates(
         card_id,
         &CardDates {
             start_at: body.start_at,
+            start_has_time: body.start_has_time,
             due_at: body.due_at,
             due_complete: body.due_complete,
             reminder_minutes: reminder,
@@ -255,6 +260,28 @@ pub struct ItemBody {
 pub struct ItemUpdate {
     text: Option<String>,
     done: Option<bool>,
+    /// A person's id, or `null` to remove the assignee; left out: unchanged.
+    #[serde(default, deserialize_with = "nullable")]
+    assignee_id: Option<Option<String>>,
+    /// An RFC 3339 moment (`2026-12-24T14:30:00Z`), or `null` to clear it.
+    #[serde(default, deserialize_with = "nullable")]
+    due_at: Option<Option<String>>,
+}
+
+/// Tells `null` (clear it) from a missing field (leave it alone).
+fn nullable<'de, D>(d: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::deserialize(d)?))
+}
+
+/// An exact moment with its offset; dates alone and unlikely years are refused.
+fn moment(raw: &str) -> Result<OffsetDateTime, ApiError> {
+    OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339)
+        .ok()
+        .filter(|t| (1970..=9999).contains(&t.year()))
+        .ok_or(invalid("invalid_date", "due_at"))
 }
 
 pub async fn add_checklist(
@@ -321,9 +348,32 @@ pub async fn update_item(
         .as_deref()
         .map(validation::checklist_item)
         .transpose()?;
+    let assignee = match &body.assignee_id {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(id)) => Some(Some(
+            id.parse::<Uuid>()
+                .map_err(|_| invalid("not_eligible", "assignee_id"))?,
+        )),
+    };
+    let due_at = match &body.due_at {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(raw)) => Some(Some(moment(raw)?)),
+    };
     let mut ws = edit_tx(&state, user.id, ws_id, board_id).await?;
-    ws.update_checklist_item(board_id, card_id, item, text.as_deref(), body.done)
-        .await?;
+    ws.update_checklist_item(
+        board_id,
+        card_id,
+        item,
+        ItemChange {
+            text: text.as_deref(),
+            done: body.done,
+            assignee,
+            due_at,
+        },
+    )
+    .await?;
     ws.commit().await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -520,6 +570,31 @@ pub async fn add_link(
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))).into_response())
 }
 
+/// A `Content-Disposition` that keeps a file's name in any language.
+pub(crate) fn disposition(kind: &str, name: &str) -> String {
+    let ascii: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || ".-_ ()".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let encoded: String = name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b".-_".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    format!("{kind}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
+}
+
 #[derive(Deserialize, Default)]
 pub struct DownloadQuery {
     #[serde(default)]
@@ -551,34 +626,7 @@ pub async fn download(
     } else {
         "application/octet-stream"
     };
-    let ascii: String = file
-        .name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || ".-_ ()".contains(c) {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let encoded: String = file
-        .name
-        .bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b".-_".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect();
-    let disposition = format!(
-        "{}; filename=\"{}\"; filename*=UTF-8''{}",
-        if inline { "inline" } else { "attachment" },
-        ascii,
-        encoded
-    );
+    let disposition = disposition(if inline { "inline" } else { "attachment" }, &file.name);
     let mut res = Response::new(Body::from(bytes));
     let h = res.headers_mut();
     h.insert(
@@ -839,6 +887,34 @@ pub async fn move_all_cards(
         );
     }
     Ok(Json(json!({ "moved": moved })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct TransferCardBody {
+    to_board_id: Uuid,
+    to_list_id: Uuid,
+}
+
+/// Moves one card to the end of a list of another board of the workspace.
+pub async fn transfer_card(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    headers: HeaderMap,
+    Path((ws_id, board_id, card_id)): Path<Ids3>,
+    Json(body): Json<TransferCardBody>,
+) -> Result<Response, ApiError> {
+    let to = body.to_board_id;
+    let mut ws = two_boards(&state, user.id, ws_id, board_id, to).await?;
+    ws.transfer_card(board_id, card_id, to, body.to_list_id)
+        .await?;
+    commit(&state, ws).await?;
+    state.hub.board(
+        to,
+        "card",
+        Some(card_id),
+        crate::realtime::client_id(&headers).as_deref(),
+    );
+    Ok(Json(json!({ "board_id": to, "list_id": body.to_list_id })).into_response())
 }
 
 #[derive(Deserialize)]

@@ -20,6 +20,8 @@ import {
   ChartGanttIcon,
   FormInputIcon,
   LayoutDashboardIcon,
+  LinkIcon,
+  PlugIcon,
   LayoutTemplateIcon,
   MapIcon,
   PuzzleIcon,
@@ -27,6 +29,7 @@ import {
   ChartColumnIcon,
   FolderIcon,
   HouseIcon,
+  LifeBuoyIcon,
   LayoutGridIcon,
   ListChecksIcon,
   ListFilterIcon,
@@ -45,6 +48,8 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { api, type BoardData, type SearchResults } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
+import { copyText } from "@/lib/clipboard";
+import { boardAddress, cardAddress } from "@/lib/links";
 import { matchPath, navigate, usePath } from "@/lib/router";
 import { useTheme } from "@/lib/theme";
 import { errorMessage } from "@/app/errors";
@@ -146,6 +151,22 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: icon(ListTodoIcon),
         run: () => go("/my-work"),
       },
+      {
+        id: "integrations",
+        group: t("palette.goTo"),
+        label: t("v3.dev.title", { defaultValue: "Developer integrations" }),
+        text: `${t("v3.dev.title", { defaultValue: "Developer integrations" })} MCP API token`,
+        icon: icon(PlugIcon),
+        run: () => go("/integrations"),
+      },
+      {
+        id: "help",
+        group: t("palette.goTo"),
+        label: t("shell.help"),
+        text: `${t("shell.help")} guide documentation support`,
+        icon: icon(LifeBuoyIcon),
+        run: () => go("/help"),
+      },
       ...workspaces.map((w) => ({
         id: `ws-${w.id}`,
         group: t("palette.goTo"),
@@ -193,6 +214,20 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
             text: t("toolbar.activity"),
             icon: icon(ScrollTextIcon),
             run: cmd({ action: "activity" }),
+          },
+          {
+            id: "copy-link",
+            group: t("palette.board"),
+            label: onBoard.cardId ? t("v3.links.copyCard", { defaultValue: "Copy card link" }) : t("v3.links.copyBoard", { defaultValue: "Copy board link" }),
+            text: "copy link share",
+            icon: icon(LinkIcon),
+            run: async () => {
+              const { workspaceId: w, boardId: b, cardId: c } = onBoard;
+              const ok = await copyText(c ? cardAddress(w!, b!, c) : boardAddress(w!, b!));
+              onClose();
+              if (!ok) toast.error(t("v3.links.copyFailed", { defaultValue: "The browser didn't allow copying. Copy the address from the address bar instead." }));
+              else toast.success(c ? t("v3.links.cardCopied", { defaultValue: "Link to this card copied." }) : t("v3.links.boardCopied", { defaultValue: "Link to this board copied." }));
+            },
           },
           ...(canEditBoard
             ? [
@@ -382,6 +417,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     search.data,
     workspaces,
     onBoard?.boardId,
+    onBoard?.cardId,
     wsId,
     canEditBoard,
     boardData,

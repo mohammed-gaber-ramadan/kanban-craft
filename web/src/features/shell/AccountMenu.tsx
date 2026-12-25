@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { lazy, Suspense, useState } from "react";
-import { LogOutIcon, PaletteIcon } from "lucide-react";
+import { LifeBuoyIcon, LogOutIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,9 +17,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { api, type User } from "@/lib/api";
+import { api, type InstanceState, type User } from "@/lib/api";
 import { keys, useInstance } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
+import { navigate } from "@/lib/router";
 import { useTheme, type ThemePreference } from "@/lib/theme";
 import { setLanguage, type AppLanguage } from "@/lib/i18n";
 import { AccountTriggerContent } from "./AccountButton";
@@ -48,7 +49,8 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
   async function toggleRegistration(open: boolean) {
     try {
       const state = await api.setOpenRegistration(open);
-      qc.setQueryData(keys.instance, state);
+      // Merge: an answer without the server's version must not look like an old server.
+      qc.setQueryData<InstanceState>(keys.instance, (known) => ({ ...known, ...state }));
     } catch (err) {
       toast.error(errorMessage(t, err));
     }
@@ -117,6 +119,14 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
           </>
         )}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => navigate("/integrations")} data-testid="open-integrations">
+          <PlugZapIcon aria-hidden="true" />
+          {t("v3.dev.title", { defaultValue: "Developer integrations" })}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate("/help")} data-testid="open-help">
+          <LifeBuoyIcon aria-hidden="true" />
+          {t("shell.help")}
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void signOut()}>
           <LogOutIcon aria-hidden="true" />
           {t("auth.signOut")}

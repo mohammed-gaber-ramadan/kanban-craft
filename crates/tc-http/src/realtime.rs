@@ -16,7 +16,7 @@
 //! * Events carry a global sequence number. A slow client that falls behind gets
 //!   `resync` and reloads; a reconnecting client always reloads.
 
-use crate::session::AuthUser;
+use crate::session::{Agent, AuthUser};
 use crate::{ApiError, AppState};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{Request, State};
@@ -136,6 +136,9 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request, next: N
     let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let path = req.uri().path().to_owned();
     let client = client_id(req.headers());
+    // An AI client's tool makes many small changes: it announces them itself,
+    // together, when it is done.
+    let agent = req.extensions().get::<Agent>().cloned();
     let res = next.run(req).await;
     if write && res.status().is_success() {
         if let Some((board, rest)) = board_path(&path) {
@@ -152,7 +155,9 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request, next: N
                 Some("cards") => ("card", parts.get(1).and_then(|c| c.parse().ok())),
                 Some(_) => ("board", None),
             };
-            if kind == "access" {
+            if let Some(agent) = agent.filter(|_| kind != "access") {
+                agent.touch(board, card);
+            } else if kind == "access" {
                 state.hub.publish(
                     Topic::Board(board),
                     json!({ "kind": "access", "board_id": board }),

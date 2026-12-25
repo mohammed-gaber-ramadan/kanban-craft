@@ -1,6 +1,7 @@
 // Custom fields of a board (v0.3.0): add, edit, reorder and remove field
 // definitions, set defaults and whether they show on cards. Removing a field
 // that cards use asks first and says how many cards lose a value.
+import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon, XIcon } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
+import { DateField } from "@/components/DateField";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { BoardDetail, CustomField, FieldKind, FieldOption, FieldValue } from "@/lib/api";
 import { v3 } from "@/lib/api-v3";
@@ -109,6 +111,7 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
         <SheetHeader className="border-b">
           <SheetTitle>{tt("fields.title", "Custom fields")}</SheetTitle>
           <SheetDescription>{tt("fields.intro", "Extra details every card on this board can have. They appear in card details, the table, filters and sorting.")}</SheetDescription>
+          <HelpLink to="people-labels-fields?at=custom-fields" about={tt("fields.title", "Custom fields")} className="-ms-2.5 w-fit" />
         </SheetHeader>
         <div className="grid gap-4 p-4">
           {fields.length === 0 && !draft && <p className="text-sm text-muted-foreground">{tt("fields.empty", "No custom fields yet.")}</p>}
@@ -306,11 +309,13 @@ function DefaultInput({ draft, onChange }: { draft: Draft; onChange: (v: FieldVa
       );
     case "long_text":
       return <textarea aria-label={label} className="min-h-16 rounded-md border border-input bg-background p-2 text-sm" value={typeof v === "string" ? v : ""} onChange={(e) => onChange(e.target.value || null)} />;
+    case "date":
+      return <DateField label={label} value={typeof v === "string" ? v : null} onSave={onChange} placeholder={tt("fields.noDefault", "No default")} />;
     default:
       return (
         <Input
           aria-label={label}
-          type={draft.kind === "number" ? "number" : draft.kind === "date" ? "date" : draft.kind === "link" ? "url" : "text"}
+          type={draft.kind === "number" ? "number" : draft.kind === "link" ? "url" : "text"}
           value={v === null || v === undefined ? "" : String(v)}
           onChange={(e) => onChange(e.target.value === "" ? null : draft.kind === "number" ? Number(e.target.value) : e.target.value)}
         />

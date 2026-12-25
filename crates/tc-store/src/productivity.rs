@@ -87,6 +87,7 @@ pub struct WorkCard {
     pub priority: i16,
     #[serde(with = "time::serde::rfc3339::option")]
     pub start_at: Option<OffsetDateTime>,
+    pub start_has_time: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     pub due_at: Option<OffsetDateTime>,
     pub due_complete: bool,
@@ -220,6 +221,10 @@ pub fn activity_kinds(filter: &str) -> Option<&'static [&'static str]> {
             "checklist_item_reopened",
             "checklist_item_edited",
             "checklist_item_removed",
+            "checklist_item_assigned",
+            "checklist_item_unassigned",
+            "checklist_item_due_set",
+            "checklist_item_due_cleared",
         ],
         "lists" => &[
             "list_created",
@@ -262,8 +267,8 @@ pub fn contains_pattern(q: &str) -> String {
     out
 }
 
-const WORK_COLUMNS: &str = "c.id, c.workspace_id, c.board_id, b.title as board_title, c.list_id,
-    l.title as list_title, c.title, c.priority, c.start_at, c.due_at, c.due_complete, c.updated_at,
+pub(crate) const WORK_COLUMNS: &str = "c.id, c.workspace_id, c.board_id, b.title as board_title, c.list_id,
+    l.title as list_title, c.title, c.priority, c.start_at, c.start_has_time, c.due_at, c.due_complete, c.updated_at,
     coalesce((select json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color)
                               order by lb.created_at, lb.id)
               from card_labels cl join labels lb on lb.id = cl.label_id
@@ -776,6 +781,7 @@ impl WorkspaceTx {
                         }
                         let dates = CardDates {
                             start_at: *start_at,
+                            start_has_time: None,
                             due_at: *due_at,
                             due_complete: *complete,
                             reminder_minutes: *reminder,
@@ -799,6 +805,7 @@ impl WorkspaceTx {
                         }
                         let dates = CardDates {
                             start_at: *start_at,
+                            start_has_time: None,
                             due_at: *due_at,
                             due_complete: *done,
                             reminder_minutes: *reminder,
@@ -856,12 +863,14 @@ fn sort_work(cards: &mut [WorkCard]) {
 }
 
 impl Db {
-    /// Workspaces, boards and cards the user can see that match `q`.
+    /// Workspaces, boards and cards the user can see that match `q` (only in the
+    /// workspaces of `only`, when given).
     pub async fn search(
         &self,
         user_id: Uuid,
         q: &str,
         limit: i64,
+        only: Option<&[Uuid]>,
     ) -> Result<SearchResults, StoreError> {
         let q = q.trim();
         let mut out = SearchResults::default();
@@ -870,6 +879,9 @@ impl Db {
         }
         let needle = q.to_lowercase();
         for ws in self.list_workspaces(user_id).await? {
+            if only.is_some_and(|ids| !ids.contains(&ws.id)) {
+                continue;
+            }
             if ws.name.to_lowercase().contains(&needle) {
                 out.workspaces.push(SearchWorkspace {
                     id: ws.id,
@@ -898,10 +910,17 @@ impl Db {
         Ok(out)
     }
 
-    /// Open cards assigned to the user in every workspace.
-    pub async fn my_work(&self, user_id: Uuid) -> Result<Vec<WorkCard>, StoreError> {
+    /// Open cards assigned to the user in every workspace (or only in `only`).
+    pub async fn my_work(
+        &self,
+        user_id: Uuid,
+        only: Option<&[Uuid]>,
+    ) -> Result<Vec<WorkCard>, StoreError> {
         let mut out = Vec::new();
         for ws in self.list_workspaces(user_id).await? {
+            if only.is_some_and(|ids| !ids.contains(&ws.id)) {
+                continue;
+            }
             let mut tx = self.begin_workspace(user_id, ws.id).await?;
             let cards = tx.my_work().await?;
             tx.commit().await?;

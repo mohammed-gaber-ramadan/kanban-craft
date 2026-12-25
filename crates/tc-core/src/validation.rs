@@ -287,6 +287,11 @@ pub fn checklist_item(raw: &str) -> Result<String, ValidationError> {
     validate_text("text", raw, 500)
 }
 
+/// What a person calls an access token ("Claude Code on my laptop").
+pub fn token_name(raw: &str) -> Result<String, ValidationError> {
+    validate_text("name", raw, 80)
+}
+
 /// Comment body (Markdown subset, like descriptions). Must not be empty.
 pub fn comment_body(raw: &str) -> Result<String, ValidationError> {
     let value = validate_long_text("body", raw, 10_000)?;
