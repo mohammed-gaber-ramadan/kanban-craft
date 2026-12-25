@@ -79,7 +79,7 @@ export function OverflowList<T>({ items, id, render, sizeKey, rows, gap, moreWid
             type="button"
             variant="outline"
             size="sm"
-            className="h-7 rounded-full px-2.5 text-xs text-primary pointer-coarse:h-9"
+            className="h-7 rounded-full px-2.5 text-xs text-foreground pointer-coarse:h-9"
             aria-expanded={open}
             aria-label={open ? tt("card.showLessOf", "{{what}}: show less", { what: label }) : tt("card.showMoreOf", "{{what}}: show {{n}} more", { what: label, n: hidden })}
             onClick={() => setOpen((v) => !v)}
