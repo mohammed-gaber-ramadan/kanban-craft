@@ -1,7 +1,7 @@
 // The card's properties, each changed where it is shown: list, priority,
 // members, start date, end date and labels. One row on a wide panel (the dates
 // get a column wide enough for a date with its time), three columns on a
-// tablet, one line per property on a phone.
+// tablet and stacked date controls on the narrowest phones.
 import "@/lib/i18n-extra";
 import { useId, useState, type ReactNode } from "react";
 import { CalendarIcon, CircleAlertIcon, CircleCheckIcon, ClockAlertIcon, KanbanIcon, PlusIcon, TagIcon, UsersIcon } from "lucide-react";
@@ -26,7 +26,7 @@ const DUE_STYLE = {
 const DUE_ICON = { complete: CircleCheckIcon, overdue: CircleAlertIcon, soon: ClockAlertIcon, later: CalendarIcon } as const;
 
 /** Icon and caption, then the control: beside it on a phone, under it elsewhere. */
-function Property({ icon, title, wide, children, testId }: { icon: ReactNode; title: string; wide?: boolean; children: ReactNode; testId: string }) {
+function Property({ icon, title, wide, children, testId, className }: { icon: ReactNode; title: string; wide?: boolean; children: ReactNode; testId: string; className?: string }) {
   const id = useId();
   return (
     <div
@@ -38,6 +38,7 @@ function Property({ icon, title, wide, children, testId }: { icon: ReactNode; ti
         wide
           ? "items-start @[44rem]:col-span-3 @[60rem]:col-span-5 @[60rem]:border-t @[60rem]:pt-4"
           : "items-center @[44rem]:grid-cols-1 @[44rem]:content-start @[44rem]:gap-y-1.5 @[60rem]:border-e @[60rem]:border-b-0 @[60rem]:pe-4 @[60rem]:nth-5:border-e-0 @[60rem]:nth-5:pe-0",
+        className,
       )}
     >
       <span id={id} className={cn("flex min-w-0 items-center gap-2 text-sm font-medium text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0", wide && "min-h-8")}>
@@ -50,6 +51,7 @@ function Property({ icon, title, wide, children, testId }: { icon: ReactNode; ti
 }
 
 const ADD = "h-8 rounded-full px-2 text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11";
+const DATE_PROPERTY = "@max-[24rem]:grid-cols-1 @max-[24rem]:gap-y-1.5";
 
 interface Props {
   extras: CardExtras;
@@ -88,10 +90,10 @@ export function CardProperties(props: Props) {
     const value = at ? (
       <>
         <Icon aria-hidden="true" />
-        {/* The date and its state each stay whole; only a narrow phone puts the state on a second line. */}
+        {/* Move the status to its own line before wrapping a date that cannot fit. */}
         <span className="flex min-w-0 flex-wrap gap-x-1 text-start">
-          <span className="whitespace-nowrap">{which === "start" && !dates.start_has_time ? formatDate(at) : formatDateTime(at)}</span>
-          {state && state !== "later" && <span className="font-semibold whitespace-nowrap">· {t(`due.${state}`)}</span>}
+          <span className="min-w-0 max-w-full wrap-anywhere">{which === "start" && !dates.start_has_time ? formatDate(at) : formatDateTime(at)}</span>
+          {state && state !== "later" && <span className="min-w-0 max-w-full font-semibold wrap-anywhere">· {t(`due.${state}`)}</span>}
         </span>
       </>
     ) : null;
@@ -241,10 +243,10 @@ export function CardProperties(props: Props) {
           )}
         </Property>
 
-        <Property icon={<CalendarIcon aria-hidden="true" />} title={t("dates.start")} testId="card-start-property">
+        <Property icon={<CalendarIcon aria-hidden="true" />} title={t("dates.start")} testId="card-start-property" className={DATE_PROPERTY}>
           {date("start")}
         </Property>
-        <Property icon={<CalendarIcon aria-hidden="true" />} title={tt("card.endDate", "End date")} testId="card-due-property">
+        <Property icon={<CalendarIcon aria-hidden="true" />} title={tt("card.endDate", "End date")} testId="card-due-property" className={DATE_PROPERTY}>
           {date("due")}
         </Property>
 
