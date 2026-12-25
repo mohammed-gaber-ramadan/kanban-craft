@@ -7,7 +7,7 @@ use axum::extract::ConnectInfo;
 use axum::http::{Method, StatusCode};
 use axum::{Extension, Router};
 use common::*;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::net::SocketAddr;
 use tc_http::{router, AppState};
 
@@ -84,7 +84,7 @@ async fn settings_are_checked_and_the_key_stays_secret() {
     let folder = std::env::temp_dir().join(format!("kc-tunnel-{}", uuid::Uuid::new_v4()));
     h.app = with_tunnel(&h, &folder, [127, 0, 0, 1]);
     let s = &h;
-    let save = |body: Value| s.call(Method::PUT, PATH, Some(body), Some(&admin));
+    let save = |body: serde_json::Value| s.call(Method::PUT, PATH, Some(body), Some(&admin));
     for (body, code) in [
         (
             json!({ "tunnel_id": "tunnel_1", "api_key": "sk-x" }),
