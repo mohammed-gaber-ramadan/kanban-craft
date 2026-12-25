@@ -229,6 +229,7 @@ test("ChatGPT: before the download, on a public server, and for those who can't 
   for (const [reason, text] of [
     ["elsewhere", "on the computer Kanban Craft runs on"],
     ["server", "public https address"],
+    ["admin", "only its administrator can switch on"],
   ]) {
     await answer({ available: false, reason, public_url: null });
     await page.reload();
@@ -245,7 +246,10 @@ test("ChatGPT: before the download, on a public server, and for those who can't 
   await apiCall(theirs, "POST", "/api/auth/register", { email: other.email, display_name: other.name, password: other.password });
   await theirs.goto(`${BASE_URL}/#/integrations`);
   await theirs.reload();
-  await expect(theirs.getByTestId("gpt-unavailable")).toContainText("only its administrator can switch on");
+  const unavailable = process.platform === "win32" ? "only its administrator can switch on" : "public https address";
+  await expect(theirs.getByTestId("gpt-unavailable")).toContainText(unavailable);
+  await expect(theirs.getByTestId("gpt-install")).toHaveCount(0);
+  await expect(theirs.getByTestId("gpt-start")).toHaveCount(0);
   await context.close();
   await apiCall(page, "PUT", "/api/admin/registration", { open_registration: false });
 });
