@@ -7,6 +7,8 @@ export const PART = Number(process.env.TC_E2E_PART ?? 1);
 export const PORT = 8798 + (PART - 1);
 /** A part's own test database: kanban_craft_e2e, kanban_craft_p2_e2e, … */
 export const partDb = (name: string) => (PART > 1 ? name.replace(/_e2e$/, `_p${PART}_e2e`) : name);
+/** Where the test server sends recovery emails; only account.spec.ts listens there. */
+export const MAIL_PORT = 8825 + (PART - 1);
 export const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 /** Reads the project's .env (written by scripts/setup-db.ps1) without extra dependencies. */

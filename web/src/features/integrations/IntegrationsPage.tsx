@@ -9,7 +9,7 @@ import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CircleAlertIcon, CircleCheckIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, PlusIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { errorMessage } from "@/app/errors";
 import { useWorkspaces } from "@/app/queries";

@@ -6,7 +6,7 @@
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tc_store::fields::{CustomField, FieldInput};
-use tc_store::identity::NewUser;
+use tc_store::templates::TemplateContent;
 use tc_store::testing::TestDb;
 use tc_store::{Db, WorkspaceTx};
 use uuid::Uuid;
@@ -25,15 +25,7 @@ impl Fixture {
     async fn new(locale: &str, up_to: Option<usize>) -> Self {
         let t = TestDb::with_locale(locale, up_to).await;
         assert_eq!(database_collation(&t).await, locale);
-        let user =
-            t.db.register_user(NewUser {
-                email: "owner@example.com",
-                display_name: "Owner",
-                password_hash: "$argon2id$x",
-            })
-            .await
-            .unwrap()
-            .id;
+        let user = t.first_user("owner@example.com", "Owner").await;
         let ws =
             t.db.create_workspace(user, "Northwind", "")
                 .await
@@ -113,7 +105,10 @@ impl Fixture {
         let card = tx.card_as_template(self.board, self.card).await.unwrap();
         let from_card: Vec<&str> = card.fields.iter().map(|f| f.field.name.as_str()).collect();
         assert_eq!(from_card, names, "a card template follows the fields panel");
-        let whole = tx.board_as_template(self.board, false).await.unwrap();
+        let (whole, _) = tx
+            .board_as_template(self.board, &TemplateContent::structure())
+            .await
+            .unwrap();
         let from_board: Vec<&str> = whole.fields.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(from_board, names, "a board template keeps the order");
         tx.commit().await.unwrap();

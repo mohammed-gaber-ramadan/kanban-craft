@@ -7,6 +7,7 @@
 import "@/lib/i18n-extra";
 import { useMemo, type ReactNode } from "react";
 import type { BoardDetail, Card, CustomField } from "@/lib/api";
+import { formatLocale, wall } from "@/lib/dates";
 import { dueCategory, type BoardViewState } from "@/lib/filters";
 import { labelColor } from "@/lib/labels";
 import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon, priorityOf } from "@/lib/priority";
@@ -221,15 +222,15 @@ export default function DashboardView({ board, me, onFilter }: Props) {
       return x.getTime();
     };
     const out = Array.from({ length: 8 }, (_, i) => {
-      const start = monday(new Date(Date.now() - (7 - i) * 7 * 86_400_000));
+      const start = monday(wall(Date.now() - (7 - i) * 7 * 86_400_000));
       return { start, created: 0, finished: 0 };
     });
     for (const c of cards) {
-      const created = c.created_at ? monday(new Date(c.created_at)) : null;
+      const created = c.created_at ? monday(wall(c.created_at)) : null;
       const w = out.find((x) => x.start === created);
       if (w) w.created += 1;
       if (c.due_complete && c.updated_at) {
-        const f = out.find((x) => x.start === monday(new Date(c.updated_at!)));
+        const f = out.find((x) => x.start === monday(wall(c.updated_at!)));
         if (f) f.finished += 1;
       }
     }
@@ -323,7 +324,7 @@ export default function DashboardView({ board, me, onFilter }: Props) {
                     ].map(([k, v]) => (
                       <div key={String(k)} className="rounded-lg bg-muted p-2">
                         <dt className="text-xs text-muted-foreground">{k}</dt>
-                        <dd className="text-lg font-semibold tabular-nums">{Number(v).toLocaleString()}</dd>
+                        <dd className="text-lg font-semibold tabular-nums">{Number(v).toLocaleString(formatLocale())}</dd>
                       </div>
                     ))}
                   </dl>
@@ -354,7 +355,7 @@ export default function DashboardView({ board, me, onFilter }: Props) {
                 <tbody>
                   {weeks.slice(-4).map((w) => (
                     <tr key={w.start}>
-                      <td>{new Date(w.start).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</td>
+                      <td>{new Date(w.start).toLocaleDateString(formatLocale(), { day: "numeric", month: "short" })}</td>
                       <td className="text-end tabular-nums">{w.created}</td>
                       <td className="text-end tabular-nums">{w.finished}</td>
                     </tr>

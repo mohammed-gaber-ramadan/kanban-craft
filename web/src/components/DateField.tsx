@@ -7,6 +7,7 @@ import { CalendarIcon } from "lucide-react";
 import { DatePicker, DateTimePicker } from "@/components/DateTimePicker";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { showDay } from "@/lib/calendar";
+import { formatLocale } from "@/lib/dates";
 import { formatDateTime } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
@@ -32,7 +33,7 @@ export function DateField({ id, label, value, withTime, defaultTime, onSave, sun
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const locale = i18n.language === "en-XA" ? "en" : i18n.language;
+  const locale = formatLocale(i18n.language)!;
   const shown = value ? (withTime ? formatDateTime(value) : showDay(value, locale)) : (placeholder ?? tt("card.setDate", "Set date"));
   const picker = { sunday, clearLabel: tt("card.removeDate", "Remove date"), onDone: () => setOpen(false) };
   return (

@@ -116,6 +116,30 @@ const config = defineConfig({
       dependencies: ["export"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
+    {
+      name: "account",
+      testMatch: /account\.spec\.ts/,
+      dependencies: ["help"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "smarter",
+      testMatch: /smarter\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "imports",
+      testMatch: /imports\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "widths",
+      testMatch: /widths\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
     // README screenshots from sample data on a fresh database; opt-in only:
     //   TC_README_SHOTS=1 npx playwright test --project=readme
     ...(process.env.TC_README_SHOTS === "1"

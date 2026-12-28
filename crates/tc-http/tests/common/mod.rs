@@ -2,6 +2,8 @@
 //! database accessed through the restricted `tc_app` role.
 #![allow(dead_code)]
 
+pub mod exporting;
+
 use axum::body::Body;
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{header, HeaderMap, Method, Request, StatusCode};
@@ -54,6 +56,8 @@ impl Harness {
                 signin_per_minute_ip: 1000,
                 signin_per_minute_account: 1000,
                 register_per_hour_ip: 1000,
+                reset_per_hour_ip: 1000,
+                reset_per_hour_account: 1000,
             },
             ..HttpSettings::default()
         };

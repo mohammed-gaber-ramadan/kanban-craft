@@ -10,18 +10,37 @@ export interface CardMore {
   time_entries: { id: string; user_id: string | null; user_name: string | null; minutes: number; note: string; spent_on: string }[];
   blocked_by: CardLink[];
   blocking: CardLink[];
+  // v0.6.0
+  related: CardLink[];
+  duplicate_of: CardLink | null;
+  duplicates: CardLink[];
+  /** Cards that had this one as a checklist item. */
+  item_of: CardLink[];
   votes: number;
   voted: boolean;
   recurrence: { unit: "day" | "week" | "month"; every: number; timezone?: string | null } | null;
   extensions: Record<string, Record<string, unknown>>;
 }
 
+/** Another card, as far as the caller may see it. */
 export interface CardLink {
   id: string;
   title: string;
+  board_id: string;
+  board_title: string;
   list_title: string;
   due_complete: boolean;
   archived: boolean;
+  start_at: string | null;
+  due_at: string | null;
+  priority: number;
+  assignees: { id: string; name: string; avatar?: string | null }[];
+}
+
+/** What waits for what on a board; `elsewhere` describes the cards that aren't open cards of it. */
+export interface BoardDependencies {
+  edges: { card_id: string; blocker_id: string }[];
+  elsewhere: CardLink[];
 }
 
 export interface FieldInput {
@@ -42,6 +61,8 @@ export interface Template {
   owner_id: string;
   owner_name: string | null;
   payload: TemplatePayload;
+  /** Board templates in the gallery: this instead of their content. */
+  preview?: BoardPreview;
   can_edit: boolean;
   updated_at: string;
 }
@@ -53,6 +74,50 @@ export interface Starter {
   name: string;
   description: string;
   payload: TemplatePayload;
+  preview?: BoardPreview;
+}
+
+/** What the gallery shows of a board template. */
+export interface BoardPreview {
+  background: string;
+  description: string;
+  /** `cards` in each list, and the titles of the first few. */
+  lists: { title: string; cards: number; titles: string[] }[];
+  cards: number;
+  checklists: number;
+  items: number;
+  labels: { name: string; color: string }[];
+  fields: { name: string; kind: string }[];
+  extensions: string[];
+  relations: number;
+  assignees: boolean;
+  dates: boolean;
+  attachments: boolean;
+}
+
+/** What of a board goes into a template. */
+export interface TemplateContent {
+  cards: boolean;
+  descriptions: boolean;
+  checklists: boolean;
+  labels: boolean;
+  priorities: boolean;
+  fields: boolean;
+  field_values: boolean;
+  appearance: boolean;
+  settings: boolean;
+  relations: boolean;
+  assignees: boolean;
+  dates: boolean;
+  attachments: boolean;
+}
+
+/** What a new board couldn't take from its template. */
+export interface TemplateSkipped {
+  members: number;
+  files: number;
+  relations: number;
+  extensions: string[];
 }
 
 export interface TemplateCardPayload {
@@ -219,6 +284,25 @@ export const v3 = {
   deleteTime: (ws: string, board: string, card: string, entry: string) => request<void>("DELETE", `${b(ws, board)}/cards/${card}/time/${entry}`),
   setBlocker: (ws: string, board: string, card: string, blocker: string, on: boolean) =>
     request<void>(on ? "PUT" : "DELETE", `${b(ws, board)}/cards/${card}/blockers/${blocker}`),
+  linkCard: (ws: string, board: string, card: string, kind: "related" | "duplicate_of", other: string) =>
+    request<void>("POST", `${b(ws, board)}/cards/${card}/links`, { kind, card_id: other }),
+  unlinkCard: (ws: string, board: string, card: string, other: string) => request<void>("DELETE", `${b(ws, board)}/cards/${card}/links/${other}`),
+  cardPreview: (ws: string, card: string) => request<CardLink & { excerpt: string }>("GET", `${w(ws)}/cards/${card}/preview`),
+  /** Open cards of every board the caller can see, latest changed first. */
+  findCards: (ws: string, q: string, limit: number) =>
+    request<{ cards: { id: string; title: string; board_id: string; board_title: string; list_title: string; due_complete: boolean }[] }>(
+      "GET",
+      `${w(ws)}/cards?${new URLSearchParams({ ...(q ? { q } : {}), limit: String(limit) })}`,
+    ).then((r) => r.cards),
+  dependencies: (ws: string, board: string) => request<BoardDependencies>("GET", `${b(ws, board)}/dependencies`),
+  /** Makes a card of a checklist item, which stays in its checklist as a link to it. */
+  itemToCard: (
+    ws: string,
+    board: string,
+    card: string,
+    item: string,
+    body: { title: string; list_id: string; keep_assignee: boolean; keep_due: boolean; keep_done: boolean },
+  ) => request<{ id: string }>("POST", `${b(ws, board)}/cards/${card}/checklist-items/${item}/card`, body),
   setVote: (ws: string, board: string, card: string, on: boolean) => request<void>(on ? "PUT" : "DELETE", `${b(ws, board)}/cards/${card}/vote`),
   setRecurrence: (ws: string, board: string, card: string, rule: CardMore["recurrence"]) =>
     request<void>("PUT", `${b(ws, board)}/cards/${card}/recurrence`, { rule }),
@@ -227,6 +311,12 @@ export const v3 = {
   // Templates
   templates: (ws: string, kind?: "card" | "board") =>
     request<{ templates: Template[]; starters: Starter[] }>("GET", `${w(ws)}/templates${kind ? `?kind=${kind}` : ""}`),
+  /** Everything the gallery shows; board templates come as previews. */
+  gallery: (ws: string) => request<{ templates: Template[]; starters: Starter[] }>("GET", `${w(ws)}/templates?view=preview`),
+  saveBoardTemplate: (
+    ws: string,
+    body: Pick<Template, "name" | "category" | "description" | "scope"> & { from_board: { board_id: string; with_cards: boolean; include?: TemplateContent } },
+  ) => request<{ template: Template; cards_left_out: number }>("POST", `${w(ws)}/templates`, body),
   createTemplate: (
     ws: string,
     body: {
@@ -237,7 +327,6 @@ export const v3 = {
       kind?: "card" | "board";
       payload?: unknown;
       from_card?: { board_id: string; card_id: string };
-      from_board?: { board_id: string; with_cards: boolean };
     },
   ) => request<{ template: Template }>("POST", `${w(ws)}/templates`, body).then((r) => r.template),
   updateTemplate: (ws: string, id: string, body: Partial<Pick<Template, "name" | "category" | "description" | "scope">> & { payload?: unknown }) =>
@@ -247,8 +336,8 @@ export const v3 = {
     request<{ template: Template }>("POST", `${w(ws)}/templates/${encodeURIComponent(id)}/duplicate`, {}).then((r) => r.template),
   useCardTemplate: (ws: string, id: string, body: { board_id: string; list_id: string; title?: string; options: ApplyOptions }) =>
     request<{ card_id: string; board_id: string }>("POST", `${w(ws)}/templates/${encodeURIComponent(id)}/use`, body),
-  useBoardTemplate: (ws: string, id: string, body: { title: string; private?: boolean; with_cards: boolean }) =>
-    request<{ board: { id: string } }>("POST", `${w(ws)}/templates/${encodeURIComponent(id)}/use`, body).then((r) => r.board),
+  useBoardTemplate: (ws: string, id: string, body: { title: string; private?: boolean; with_cards: boolean; options?: ApplyOptions }) =>
+    request<{ board: { id: string }; skipped: TemplateSkipped }>("POST", `${w(ws)}/templates/${encodeURIComponent(id)}/use`, body),
 
   // Extensions
   boardExtensions: (ws: string, board: string) =>

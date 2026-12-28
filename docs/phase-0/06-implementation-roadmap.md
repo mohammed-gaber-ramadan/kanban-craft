@@ -116,12 +116,13 @@ FR-PRD-01/02/03/04, command palette.
 
 ### I9 — Account security and privacy (M)
 FR-AUTH-05/06/07, sessions list + revoke, sign out everywhere (rest of FR-AUTH-02), FR-PRV-02..04, admin CLI, tested
-restore (rest of FR-PRV-05), retention jobs. Planned as **v0.5.0 Alpha**. Workspace export (FR-PRV-01) moved forward into v0.4.0; making backups
+restore (rest of FR-PRV-05), retention jobs. **Implemented — release candidate v0.5.0 Alpha** (PRD 1.15), not published yet. Workspace export (FR-PRV-01) moved forward into v0.4.0; making backups
 exists since v0.1.0.
 
-- **AC9.1** Password change revokes other sessions; recovery link is single-use and expires in 30 minutes.
+- **AC9.1** Password change revokes other sessions; recovery link is single-use and expires in 30 minutes. *Met; tested against the API and in the browser.*
 - **AC9.2** *Delivered early in v0.4.0:* workspace export produces JSON + attachments ZIP that a test rebuilds and compares.
-- **AC9.3** Backup and restore guide is executed in CI on a seeded instance and data matches.
+- **AC9.3** Backup and restore guide is executed in CI on a seeded instance and data matches. *Met in the local quality check; the job on GitHub
+  runs for the first time when the changes are pushed.*
 
 ### I10 — MVP hardening and release candidate (M)
 Docker image and Docker Compose (subject to Product Owner approval), full benchmark run and results published, accessibility audit, cross-browser E2E, self-hosting guide, upgrade
@@ -173,26 +174,37 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | **1G — Advanced MCP, productivity and UX** | MCP server, access tokens, Developer integrations, start times, one date and time picker, Add content at the top, checklist items in My work and the calendar, moving a card to another board, adding several cards | Included in v0.4.0 Alpha |
 | **1G follow-ups** (PO requests, 2026-12-25) | **Add** in the card's header; workspace logo templates; Claude Desktop extension | Included in v0.4.0 Alpha. The extension was tried in Claude Desktop |
 | **v0.4.0 additions** (PO requests, 2026-12-25) | ChatGPT through OpenAI's Secure MCP Tunnel, with OAuth sign-in; workspace data export (from I9); Help Center | Included in v0.4.0 Alpha. ChatGPT has been tested with a stand-in |
-| **v0.5.0 Alpha** | I9 Account security and privacy, without the export | Not started |
+| **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
 | **v0.9.0 Beta** | I10 MVP hardening and deployment readiness | Not started |
 | **v1.0.0** | Stable MVP | Not started |
 
 ### Release sequence
 
-The v0.4.0 scope is documented in the [release notes](../releases/v0.4.0-alpha.md).
+See the [v0.5.0 release notes](../releases/v0.5.0-alpha.md). Later milestones remain proposals.
 
 | Release | What it brings | State |
 |---|---|---|
-| **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Included in this release |
-| **v0.5.0 Alpha** | The remaining account security and privacy: change and recover a password, profile, list of sessions and signing out everywhere, deleting an account, retention, security log, tested restore (I9) | Not started |
+| **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Published |
+| **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
+| **v0.7.0 — Flexible project management** | *Proposal.* Optional child cards, milestones and approvals; more only with the PO's approval | Needs approval |
+| **v0.8.0 — AI Project Agent** | *Proposal.* Optional assistance that knows the board, acts only after approval, analyses projects and breaks tasks down | Needs approval |
 | **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
 | **v1.0.0** | The stable MVP: every MVP requirement met or knowingly dropped by the PO | Not started |
 
 **After the MVP** (not scheduled, each needs its own decision):
 
-- *Advanced work management:* checklist deadlines with notices, reminders and automation triggers; saving a whole board
-  as a template in the app (today only through the API); importing an export or files of other tools; search in
-  comments and attachments; public API webhooks.
+### AI assistant capabilities and import follow-up
+
+The product goal is for authorized AI assistants to handle the same work available to a person using the website, subject to the user's permissions. Review each website workflow against the MCP tools and document supported, partial and missing capabilities. Prioritize reading, creating and removing related and duplicate card links, followed by the remaining gaps in search, checklist reminders and automation, templates, shared filters, and workspace and CSV import. Include permission isolation, confirmation for consequential actions, activity history and automated parity tests. Verify real Claude and ChatGPT workflows where accounts are available. This work remains planned, with implementation scope to be prioritized.
+
+Workspace imports in v0.5.0 create a new workspace and leave imported automations disabled for review. A future merge into an existing workspace requires conflict handling, permission mapping, preview and explicit confirmation. Review the remaining import limitations in the workspace import guide before planning that work.
+
+- Imported people are represented as names and assignments must be restored manually. JSON exports do not contain attachment files.
+- CSV import creates cards, supports UTF-8 files up to 20 MB and 5,000 rows, and does not accept XLSX or files from other applications.
+- Templates support up to 500 cards. Search does not index attachment contents. Checklist notifications do not include email.
+- Verification remains for real phones, Safari, Firefox, a screen reader, real SMTP delivery, real ChatGPT and other AI clients. The Windows package is unsigned. Two-factor authentication and scheduled, encrypted backups remain future work.
+
+- *Advanced work management:* importing files of other tools; search in the contents of attached files; public API webhooks.
 - *Reach:* email notifications, Arabic with right-to-left layout, installable app and offline use, S3 storage.
 - *Larger organisations:* organisations above workspaces, single sign-on, several server instances.
 

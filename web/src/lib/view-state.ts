@@ -5,6 +5,8 @@
 
 export type DueFilter = "overdue" | "today" | "week" | "upcoming" | "none";
 export type StatusFilter = "open" | "done";
+/** How a card relates to others: waits, holds up others, linked, a duplicate, any of these, none. */
+export type RelationFilter = "blocked" | "blocking" | "related" | "duplicate" | "any" | "none";
 /** Built-in sorts, or `field:<id>` to sort by a custom field (v0.3.0). */
 export type SortKey = "manual" | "priority" | "due" | "created" | "updated" | "title" | "votes" | `field:${string}`;
 export type ViewKind = "board" | "table" | "calendar" | "timeline" | "dashboard" | "map";
@@ -27,6 +29,7 @@ export interface BoardFilters {
   mine: boolean;
   status: StatusFilter | null;
   fields: FieldFilter[];
+  relations: RelationFilter[];
 }
 
 export interface BoardViewState extends BoardFilters {
@@ -35,6 +38,7 @@ export interface BoardViewState extends BoardFilters {
 }
 
 export const DUE_FILTERS: DueFilter[] = ["overdue", "today", "week", "upcoming", "none"];
+export const RELATION_FILTERS: RelationFilter[] = ["blocked", "blocking", "related", "duplicate", "any", "none"];
 export const SORT_KEYS: SortKey[] = ["manual", "priority", "due", "created", "updated", "title", "votes"];
 export const VIEWS: ViewKind[] = ["board", "table", "calendar", "timeline", "dashboard", "map"];
 const FIELD_OPS: FieldOp[] = ["has", "none", "is", "gt", "lt"];
@@ -49,6 +53,7 @@ export const EMPTY_FILTERS: BoardFilters = {
   mine: false,
   status: null,
   fields: [],
+  relations: [],
 };
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -92,6 +97,7 @@ export function parseView(search: string): BoardViewState {
     mine: p.get("mine") === "1",
     status: status === "open" || status === "done" ? status : null,
     fields: parseFields(p.get("cf")),
+    relations: RELATION_FILTERS.filter((r) => list(p.get("r")).includes(r)),
     sort: validSort(sort) ? sort : "manual",
     view: view && VIEWS.includes(view) ? view : "board",
   };
@@ -110,6 +116,7 @@ export function filterQuery(f: BoardFilters): string {
   if (f.status) p.set("s", f.status);
   const fields = f.fields ?? [];
   if (fields.length) p.set("cf", fields.map((x) => `${x.id}:${x.op}${x.value !== undefined ? `:${encodeURIComponent(x.value)}` : ""}`).join(","));
+  if (f.relations.length) p.set("r", f.relations.join(","));
   return p.toString();
 }
 
@@ -132,6 +139,7 @@ export function activeFilterCount(f: BoardFilters): number {
     Number(f.due.length > 0) +
     Number(f.mine) +
     Number(!!f.status) +
-    Number((f.fields ?? []).length > 0)
+    Number((f.fields ?? []).length > 0) +
+    Number(f.relations.length > 0)
   );
 }

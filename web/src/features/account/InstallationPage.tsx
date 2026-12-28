@@ -1,0 +1,184 @@
+// "Instance administration": what the administrator of an installation can see
+// and decide. Making reset links and restoring backups happens on the server's
+// own computer, never over the network, so here it is only explained.
+import { useId, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
+import { ArchiveIcon, HistoryIcon, KeyRoundIcon } from "lucide-react";
+import { errorMessage } from "@/app/errors";
+import { useMe } from "@/app/queries";
+import { FormField } from "@/components/FormField";
+import { Button } from "@/components/ui/button";
+import { HelpLink } from "@/features/help/HelpLink";
+import { useText } from "@/features/v3/text";
+import { installation, type Installation } from "@/lib/api-account";
+import { Busy, Facts, Failed, Loading, Panel, SettingsPages } from "./parts";
+import { SecurityLog } from "./SecurityLog";
+
+const KEY = ["installation"];
+
+export default function InstallationPage() {
+  const { tt } = useText();
+  const me = useMe().data;
+  const title = tt("admin.title", "Instance administration");
+  if (!me?.is_instance_admin)
+    return (
+      <div className="mx-auto grid w-full max-w-xl gap-2 p-6 text-center" data-testid="admin-only">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="text-sm text-muted-foreground">{tt("admin.only", "Only administrators of this installation can open this page.")}</p>
+      </div>
+    );
+  return (
+    <SettingsPages
+      base="/admin"
+      title={title}
+      intro={tt("admin.intro", "For everyone on this installation of Kanban Craft. Only its administrators see these pages.")}
+      sections={[
+        {
+          id: "activity",
+          title: tt("account.activity", "Security activity"),
+          icon: <HistoryIcon aria-hidden="true" />,
+          page: () => (
+            <>
+              <SecurityLog
+                name="all"
+                load={installation.events}
+                intro={tt("log.everyone", "Signing in, passwords, access and integrations of every account, newest first. Names of workspaces you are not a member of are left out.")}
+              />
+              <KeepLog />
+            </>
+          ),
+        },
+        { id: "recovery", title: tt("admin.recovery", "Password recovery"), icon: <KeyRoundIcon aria-hidden="true" />, page: () => <Recovery /> },
+        { id: "data", title: tt("admin.data", "Backups and retention"), icon: <ArchiveIcon aria-hidden="true" />, page: () => <DataCare /> },
+      ]}
+    />
+  );
+}
+
+const useInstallation = () => useQuery({ queryKey: KEY, queryFn: installation.show });
+
+function KeepLog() {
+  const query = useInstallation();
+  if (query.isPending) return <Loading />;
+  if (query.error) return <Failed error={query.error} onRetry={() => void query.refetch()} />;
+  return <KeepLogForm data={query.data} />;
+}
+
+function KeepLogForm({ data }: { data: Installation }) {
+  const { t, tt } = useText();
+  const qc = useQueryClient();
+  const [days, setDays] = useState(String(data.security_log_days));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [min, max] = data.security_log_range;
+  const n = Number(days);
+  const valid = Number.isInteger(n) && n >= min && n <= max;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (n < data.security_log_days && !window.confirm(tt("admin.shorter", "Entries older than {{n}} days are deleted for good within an hour. Continue?", { n }))) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      qc.setQueryData(KEY, await installation.save(n));
+      void qc.invalidateQueries({ queryKey: ["security-events"] });
+      toast.success(tt("admin.saved", "Saved."));
+    } catch (err) {
+      setError(errorMessage(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel title={tt("admin.keepLog", "How long the security log is kept")} testId="keep-log">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={save} noValidate>
+        <div className="w-56">
+          <FormField
+            label={tt("admin.keepDays", "Days to keep entries")}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            value={days}
+            onChange={(e) => (setDays(e.target.value), setError(undefined))}
+            hint={tt("admin.range", "From {{min}} to {{max}} days", { min, max })}
+            error={error ?? (days !== "" && !valid ? tt("admin.range", "From {{min}} to {{max}} days", { min, max }) : undefined)}
+            data-testid="log-days"
+          />
+        </div>
+        <Button type="submit" className="mb-5.5 h-10" disabled={busy || !valid || n === data.security_log_days} data-testid="save-log-days">
+          <Busy on={busy} />
+          {tt("admin.save", "Save")}
+        </Button>
+      </form>
+    </Panel>
+  );
+}
+
+function Command({ children }: { children: string }) {
+  const id = useId();
+  return (
+    <pre id={id} tabIndex={0} dir="ltr" className="overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-ring">
+      {children}
+    </pre>
+  );
+}
+
+function Recovery() {
+  const { tt } = useText();
+  const query = useInstallation();
+  if (query.isPending) return <Loading />;
+  if (query.error) return <Failed error={query.error} onRetry={() => void query.refetch()} />;
+  const { method, from, site } = query.data.recovery;
+  const title = tt("admin.recovery", "Password recovery");
+  return (
+    <Panel title={title} action={<HelpLink to="reset-links" about={title} />} testId="admin-recovery">
+      <Facts
+        items={[
+          {
+            name: tt("admin.method", "How people get a link"),
+            value: method === "email" ? tt("admin.byEmail", "By email, on their own") : tt("admin.byAdmin", "From you: no email server is set up"),
+            testId: "recovery-method",
+          },
+          ...(from ? [{ name: tt("admin.sender", "Sent from"), value: <span dir="ltr">{from}</span> }] : []),
+          { name: tt("admin.site", "Links lead to"), value: <span dir="ltr">{site}</span> },
+        ]}
+      />
+      {method === "administrator" && (
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {tt("admin.waiting", "Whoever uses “Forgot password?” shows up in the security activity. Make sure it is really them, for example by calling, before you give them a link.")}
+        </p>
+      )}
+      <div className="grid gap-2 text-sm">
+        <h3 className="font-medium">{tt("admin.makeLink", "Make a reset link yourself")}</h3>
+        <p className="max-w-prose text-muted-foreground">
+          {tt("admin.makeLinkHow", "On the computer Kanban Craft runs on, open PowerShell in its folder and run this with the person’s email address. The link works once, for 30 minutes, and is shown only there.")}
+        </p>
+        <Command>{"powershell -ExecutionPolicy Bypass -File scripts\\admin.ps1 reset-link --email name@example.com"}</Command>
+      </div>
+    </Panel>
+  );
+}
+
+function DataCare() {
+  const { tt } = useText();
+  const backups = tt("admin.backups", "Backups");
+  const retention = tt("retention.title", "Data retention");
+  return (
+    <>
+      <Panel title={backups} action={<HelpLink to="backups" about={backups} />} testId="admin-backups">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {tt("admin.backupHow", "Backups are made and loaded on the computer Kanban Craft runs on, with the scripts that come with it. A restore is first tried out beside the running installation, so you can check it without changing anything.")}
+        </p>
+        <Command>{"powershell -ExecutionPolicy Bypass -File scripts\\backup-db.ps1\npowershell -ExecutionPolicy Bypass -File scripts\\restore-db.ps1 -Backup <file>"}</Command>
+      </Panel>
+      <Panel title={retention} action={<HelpLink to="data-retention" about={retention} />} testId="admin-retention">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {tt("admin.retentionHow", "Owners and admins decide in their workspace’s settings whether old archived items and activity are deleted automatically. It is off until they turn it on. This shows what every workspace has chosen, and what would be deleted now, without deleting anything:")}
+        </p>
+        <Command>{"powershell -ExecutionPolicy Bypass -File scripts\\admin.ps1 retention"}</Command>
+      </Panel>
+    </>
+  );
+}

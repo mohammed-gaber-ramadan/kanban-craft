@@ -94,6 +94,33 @@ fn migrator_up_to(n: usize) -> Migrator {
 }
 
 impl TestDb {
+    /// The first person of an installation, written with the columns every
+    /// schema version has: `register_user` needs the newest ones. Leaves the
+    /// installation as the first registration does: set up, and closed.
+    pub async fn first_user(&self, email: &str, display_name: &str) -> uuid::Uuid {
+        let id = uuid::Uuid::now_v7();
+        let mut tx = self.db.pool.begin().await.expect("begin");
+        sqlx::query(
+            "insert into users (id, email, display_name, password_hash, is_instance_admin)
+             values ($1, $2, $3, '$argon2id$x', true)",
+        )
+        .bind(id)
+        .bind(email)
+        .bind(display_name)
+        .execute(&mut *tx)
+        .await
+        .expect("first user");
+        sqlx::query(
+            "update instance_state set initialized_at = now(), admin_user_id = $1, open_registration = false where id",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .expect("set up");
+        tx.commit().await.expect("commit");
+        id
+    }
+
     pub async fn new() -> Self {
         Self::with_pool_size(8).await
     }

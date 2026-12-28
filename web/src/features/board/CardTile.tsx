@@ -8,6 +8,7 @@ import { dueState, shortDate } from "@/lib/dates";
 import { labelColor } from "@/lib/labels";
 import { PRIORITY_KEY, PriorityIcon, priorityOf } from "@/lib/priority";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/Avatar";
 import { useBoardMeta } from "./boardMeta";
 
 interface TileProps {
@@ -15,14 +16,6 @@ interface TileProps {
   lifted?: boolean;
   pending?: boolean;
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
 
 const DUE_STYLE = {
   complete: "bg-moss/15 text-emerald-900 dark:text-emerald-200",
@@ -126,12 +119,8 @@ function Badges({ card }: { card: Card }) {
           {assignees.length > 0 && (
             <span className="ms-auto flex -space-x-1.5 rtl:space-x-reverse" data-testid="tile-assignees">
               {assignees.slice(0, 3).map((p) => (
-                <span
-                  key={p.id}
-                  title={p.display_name}
-                  className="grid size-6 place-items-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-card"
-                >
-                  <span aria-hidden="true">{initials(p.display_name)}</span>
+                <span key={p.id} title={p.display_name}>
+                  <Avatar name={p.display_name} avatar={p.avatar} className="size-6 text-[10px] ring-2 ring-card" />
                   <span className="sr-only">{p.display_name}</span>
                 </span>
               ))}

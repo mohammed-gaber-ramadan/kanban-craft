@@ -54,6 +54,8 @@ $env:TC_HELP_SHOTS = "1"
 npx -w web playwright test --project=help-pictures
 ```
 
+To make only some of them, name them: `$env:TC_HELP_ONLY = "profile,sessions"`.
+
 This writes `web/public/help/*.webp` and their sizes in `en/pictures.json`. Which parts get a number is in `web/e2e/help-pictures.spec.ts`; the numbered list under a picture has to match. Look at the pictures before you commit them.
 
 ## Contextual help

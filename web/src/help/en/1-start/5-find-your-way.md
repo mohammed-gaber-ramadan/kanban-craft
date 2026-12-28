@@ -8,8 +8,8 @@ keywords: navigation sidebar menu toolbar interface overview layout home screen 
 1. **Main navigation:** **Home**, **My work**, the Help Center and your workspaces. On a phone it is behind the menu button.
 2. **Search or jump to…** finds cards, boards and commands. <kbd>Ctrl+K</kbd> opens it from anywhere.
 3. **Notifications:** what happened on cards that concern you.
-4. Your account menu: light or dark, **Themes…**, **Developer integrations** and **Sign out**.
-5. Board header: **Share**, **Archived items** and **Board settings**. The star keeps a board on your home page.
+4. Your account menu: **My account**, light or dark, **Themes…**, **Developer integrations** and **Sign out**.
+5. Board header: **Share**, **Archived items** and **Board settings**. The star keeps a board on your home page. The ⋯ menu (**Board menu**) has **Save as template…** and **Import CSV…**.
 6. **Views:** the same cards as a board, table, calendar, timeline, dashboard or map.
 7. Tools of the board: **Filter**, **Select cards**, **Insights**, **Activity**, **Fields**, **Automation** and **Extensions**. Some are inside a menu when the window is narrow.
 8. The ⋯ menu of a list: everything about that list.

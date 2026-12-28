@@ -7,14 +7,6 @@ import { cn } from "@/lib/utils";
 export const selectClass =
   "h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
-export const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
-
 export function Toggle({ pressed, onClick, children, testId }: { pressed: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
   return (
     <button
@@ -33,13 +25,11 @@ export function Toggle({ pressed, onClick, children, testId }: { pressed: boolea
 }
 
 /** Text with search highlights (U+E000 … U+E001 markers), rendered safely. */
-export function Highlighted({ text }: { text: string }) {
-  const clean = text.replace(/[*_`#>]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
-  const parts = clean.split(/([^]*)/);
+export function Marked({ text }: { text: string }) {
   return (
     <>
-      {parts.map((p, i) =>
-        p.startsWith("") ? (
+      {text.split(/(\uE000[^\uE001]*\uE001)/).map((p, i) =>
+        p.startsWith("\uE000") ? (
           <mark key={i} className="rounded-sm bg-amber/30 px-0.5 text-foreground">
             {p.slice(1, -1)}
           </mark>
@@ -50,6 +40,9 @@ export function Highlighted({ text }: { text: string }) {
     </>
   );
 }
+
+/** The same for a part of a description, without its Markdown marks. */
+export const Highlighted = ({ text }: { text: string }) => <Marked text={text.replace(/[*_`#>]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")} />;
 
 export function Section({ title, children, id }: { title: string; children: ReactNode; id: string }) {
   return (

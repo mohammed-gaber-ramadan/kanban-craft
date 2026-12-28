@@ -552,7 +552,7 @@ fn build() -> Vec<Tool> {
                 board_of_card(), workspace(),
             ])),
         tool("duplicate_card", "Duplicate card", "write", Create,
-            "Copies a card within its board.",
+            "Copies a card within its board, with its description, labels, priority, checklists (unticked) and custom fields. Members, dates, files, comments and links to other cards are not copied.",
             object(&["card"], vec![card(), board_of_card(), workspace(), ("title", text("The copy's title (normally the same).", 500)), ("to_list", text("The list for the copy: id or exact title (normally the same list).", 200)), key()])),
         tool("archive_cards", "Archive cards", "write", Set,
             "Archives up to 50 cards: they leave the board but nothing is lost. restore_card brings one back.",

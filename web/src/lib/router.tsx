@@ -37,7 +37,12 @@ export interface NavigateOptions {
   state?: Record<string, unknown>;
 }
 
+let guard: (() => boolean) | null = null;
+/** Asked before a link leaves the page (unsaved changes); null lets everything through. */
+export const setGuard = (g: typeof guard) => void (guard = g);
+
 export function navigate(to: string, opts: NavigateOptions = {}) {
+  if (guard && !guard()) return;
   const url = `${window.location.pathname}${window.location.search}#${to}`;
   if (opts.replace) window.history.replaceState(opts.state ?? null, "", url);
   else window.history.pushState(opts.state ?? null, "", url);

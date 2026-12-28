@@ -6,7 +6,10 @@
 //! HTTP layer before calling) and by row-level security (migration 8). Changes
 //! to field values are recorded in the card's history like other card changes.
 
+use crate::boards::advisory_lock;
+use crate::copies::CopyParts;
 use crate::error::map_constraint;
+use crate::relations::{other_card, CardLink, CardLinks, LINK_COLUMNS, LINK_JOINS};
 use crate::{StoreError, WorkspaceTx};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -81,15 +84,6 @@ pub struct TimeEntry {
     pub created_at: OffsetDateTime,
 }
 
-#[derive(Debug, Clone, FromRow, Serialize)]
-pub struct CardLink {
-    pub id: Uuid,
-    pub title: String,
-    pub list_title: String,
-    pub due_complete: bool,
-    pub archived: bool,
-}
-
 /// Everything v0.3.0 adds to card details.
 #[derive(Debug, Clone, Serialize)]
 pub struct CardMore {
@@ -100,6 +94,9 @@ pub struct CardMore {
     pub time_entries: Vec<TimeEntry>,
     pub blocked_by: Vec<CardLink>,
     pub blocking: Vec<CardLink>,
+    /// v0.6.0: links people made, and the checklist this card came from.
+    #[serde(flatten)]
+    pub links: CardLinks,
     pub votes: i64,
     pub voted: bool,
     pub recurrence: Option<Value>,
@@ -600,7 +597,7 @@ impl WorkspaceTx {
         .await?;
         let (name, lat, lng, estimate, recurrence) = row.ok_or(StoreError::NotFound)?;
         let time_entries = sqlx::query_as::<_, TimeEntry>(
-            "select t.id, t.user_id, u.display_name as user_name, t.minutes, t.note, t.spent_on, t.created_at
+            "select t.id, t.user_id, coalesce(u.display_name, t.user_name) as user_name, t.minutes, t.note, t.spent_on, t.created_at
              from time_entries t left join users u on u.id = t.user_id
              where t.card_id = $1 order by t.spent_on desc, t.created_at desc limit 200",
         )
@@ -613,9 +610,10 @@ impl WorkspaceTx {
         .bind(card_id)
         .fetch_one(&mut *self.tx)
         .await?;
-        let link = "select c.id, c.title, l.title as list_title, c.due_complete, c.archived_at is not null as archived
-                    from card_dependencies d join cards c on c.id = d.{other} join lists l on l.id = c.list_id
-                    where d.{me} = $1 order by c.title";
+        let link = format!(
+            "select {LINK_COLUMNS} from card_dependencies d join cards c on c.id = d.{{other}} {LINK_JOINS}
+             where d.{{me}} = $1 order by c.due_complete, lower(c.title), c.id"
+        );
         let blocked_by = sqlx::query_as::<_, CardLink>(
             &link
                 .replace("{other}", "blocker_id")
@@ -653,6 +651,7 @@ impl WorkspaceTx {
             time_entries,
             blocked_by,
             blocking,
+            links: self.card_links(card_id).await?,
             votes,
             voted,
             recurrence: recurrence.map(|j| j.0),
@@ -792,22 +791,20 @@ impl WorkspaceTx {
             return Err(StoreError::Invalid("self_dependency"));
         }
         if on {
-            let visible: Option<String> =
-                sqlx::query_scalar("select title from cards where id = $1")
-                    .bind(blocker_id)
-                    .fetch_optional(&mut *self.tx)
-                    .await?;
-            let blocker = visible.ok_or(StoreError::NotFound)?;
-            let cycle: bool = sqlx::query_scalar(
-                "with recursive up(id) as (
-                    select blocker_id from card_dependencies where card_id = $1
-                    union select d.blocker_id from card_dependencies d join up on d.card_id = up.id)
-                 select exists (select 1 from up where id = $2)",
+            let visible: Option<(Uuid, String)> = sqlx::query_as(
+                "select board_id, title from cards where id = $1 and archived_at is null",
             )
             .bind(blocker_id)
-            .bind(card_id)
-            .fetch_one(&mut *self.tx)
+            .fetch_optional(&mut *self.tx)
             .await?;
+            let (blocker_board, blocker) = visible.ok_or(StoreError::NotFound)?;
+            // One at a time, so two people can't close a circle together.
+            advisory_lock(&mut self.tx, &format!("card-links:{}", self.workspace_id)).await?;
+            let cycle: bool = sqlx::query_scalar("select tc_dependency_loop($1, $2)")
+                .bind(card_id)
+                .bind(blocker_id)
+                .fetch_one(&mut *self.tx)
+                .await?;
             if cycle {
                 return Err(StoreError::Conflict("dependency_cycle"));
             }
@@ -828,7 +825,7 @@ impl WorkspaceTx {
                     Some(card_id),
                     None,
                     "dependency_added",
-                    json!({ "card": blocker }),
+                    other_card(board_id, blocker_board, &blocker),
                 )
                 .await?;
             }
@@ -972,7 +969,8 @@ impl WorkspaceTx {
         let unit = rule.0.get("unit").and_then(Value::as_str).unwrap_or("week");
         let tz = rule.0.get("timezone").and_then(Value::as_str);
         let copy = self.duplicate_card(board_id, card_id, list, &title).await?;
-        self.copy_card_parts(card_id, copy.id, true, true).await?;
+        self.copy_card_parts(card_id, copy.id, &CopyParts::automatic())
+            .await?;
         // Checklist deadlines move on with the card's own dates.
         let items: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
             "select id, due_at from checklist_items where card_id = $1 and due_at is not null",
@@ -1068,49 +1066,54 @@ impl WorkspaceTx {
         .await?)
     }
 
-    /// Copies labels, checklists (unticked, with their items' due times), custom
-    /// field values, priority, estimate and location from one card to another of
-    /// the same board; and optionally assignees (of the card and its checklist
-    /// items) and link attachments.
+    /// Copies the chosen parts of a card to another one of the same board. The
+    /// card's own dates and its stored files are the caller's to copy.
     pub async fn copy_card_parts(
         &mut self,
         from: Uuid,
         to: Uuid,
-        assignees: bool,
-        links: bool,
+        parts: &CopyParts,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "update cards t set priority = s.priority, estimate_minutes = s.estimate_minutes,
-                    location_name = s.location_name, location_lat = s.location_lat, location_lng = s.location_lng
+            "update cards t set priority = case when $3 then s.priority else t.priority end,
+                    estimate_minutes = case when $4 then s.estimate_minutes end,
+                    location_name = case when $4 then s.location_name end,
+                    location_lat = case when $4 then s.location_lat end,
+                    location_lng = case when $4 then s.location_lng end
              from cards s where s.id = $1 and t.id = $2",
         )
         .bind(from)
         .bind(to)
+        .bind(parts.priority)
+        .bind(parts.fields)
         .execute(&mut *self.tx)
         .await?;
         sqlx::query(
             "insert into card_labels (card_id, label_id, workspace_id)
-             select $2, cl.label_id, cl.workspace_id from card_labels cl where cl.card_id = $1 on conflict do nothing",
+             select $2, cl.label_id, cl.workspace_id from card_labels cl where cl.card_id = $1 and $3 on conflict do nothing",
         )
         .bind(from)
         .bind(to)
+        .bind(parts.labels)
         .execute(&mut *self.tx)
         .await?;
         sqlx::query(
             "insert into card_field_values (card_id, field_id, board_id, workspace_id, value)
              select $2, v.field_id, v.board_id, v.workspace_id, v.value from card_field_values v
              join cards t on t.id = $2 and t.board_id = v.board_id
-             where v.card_id = $1
+             where v.card_id = $1 and $3
              on conflict (card_id, field_id) do update set value = excluded.value",
         )
         .bind(from)
         .bind(to)
+        .bind(parts.fields)
         .execute(&mut *self.tx)
         .await?;
         let lists: Vec<(Uuid, String, String)> = sqlx::query_as(
-            "select id, title, position from checklists where card_id = $1 order by position",
+            "select id, title, position from checklists where card_id = $1 and $2 order by position",
         )
         .bind(from)
+        .bind(parts.checklists)
         .fetch_all(&mut *self.tx)
         .await?;
         for (old, title, position) in lists {
@@ -1126,8 +1129,11 @@ impl WorkspaceTx {
             .execute(&mut *self.tx)
             .await?;
             sqlx::query(
-                "insert into checklist_items (id, checklist_id, card_id, workspace_id, text, position, due_at, assignee_id)
-                 select gen_random_uuid(), $2, $3, i.workspace_id, i.text, i.position, i.due_at,
+                "insert into checklist_items (id, checklist_id, card_id, workspace_id, text, position, done, done_by, done_at,
+                                              due_at, reminder_minutes, assignee_id)
+                 select gen_random_uuid(), $2, $3, i.workspace_id, i.text, i.position,
+                        i.done and $5, case when $5 then i.done_by end, case when $5 then i.done_at end,
+                        case when $6 then i.due_at end, case when $6 then i.reminder_minutes end,
                         case when $4 and tc_user_can_view_board(i.assignee_id, t.board_id) then i.assignee_id end
                  from checklist_items i join cards t on t.id = $3
                  where i.checklist_id = $1",
@@ -1135,11 +1141,13 @@ impl WorkspaceTx {
             .bind(old)
             .bind(id)
             .bind(to)
-            .bind(assignees)
+            .bind(parts.assignees)
+            .bind(parts.progress)
+            .bind(parts.dates)
             .execute(&mut *self.tx)
             .await?;
         }
-        if assignees {
+        if parts.assignees {
             sqlx::query(
                 "insert into card_assignees (card_id, user_id, workspace_id, assigned_by)
                  select $2, a.user_id, a.workspace_id, $3 from card_assignees a
@@ -1153,7 +1161,7 @@ impl WorkspaceTx {
             .execute(&mut *self.tx)
             .await?;
         }
-        if links {
+        if parts.attachments {
             sqlx::query(
                 "insert into attachments (id, card_id, workspace_id, kind, name, url, uploader_id)
                  select gen_random_uuid(), $2, workspace_id, 'link', name, url, $3 from attachments

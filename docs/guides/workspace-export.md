@@ -1,8 +1,8 @@
 # Workspace export: how it works, and the format (version 1)
 
-A copy of one workspace, for safekeeping or for another program. It is **not** a backup of the installation: accounts,
-passwords and other workspaces are not in it, and there is no import yet. For backups, see
-[Local development](local-development.md#backups-and-upgrades).
+A copy of one workspace, for safekeeping, for another program, or to [import](workspace-import.md) it as a new workspace. It is **not** a
+backup of the installation: accounts, passwords and other workspaces are not in it. For backups, see the
+[administrator guide](administrator.md#backups).
 
 ## Making one
 
@@ -27,8 +27,8 @@ Names are `kanban-craft-<workspace>-<YYYYMMDD>-<HHMMSS>Z.zip` or `.json`, with t
 |---|---|
 | Workspace, theme, logo, members with roles, allowed extensions | Passwords, sessions, access tokens, connected AI clients |
 | Boards (private and archived ones too), their members, extensions and settings, lists, labels, custom fields | Open invitations: their links are secrets |
-| Cards, archived ones too: descriptions, dates, reminders, priorities, assignees, labels, field values, dependencies, votes, watchers, logged time | Notifications, favourites, recently opened boards, saved filters: they belong to a person |
-| Checklists and items with assignees and deadlines, comments with replies, mentions and edits | The log of automation runs |
+| Cards, archived ones too: descriptions, dates, reminders, priorities, assignees, labels, field values, dependencies, related and duplicate cards, votes, watchers, logged time | Notifications, favourites, recently opened boards, saved filters: they belong to a person |
+| Checklists and items with assignees, deadlines, reminders and the cards they became, comments with replies, mentions and edits | The log of automation runs |
 | History of cards and boards | Personal templates of **other** people |
 | Templates of the workspace, your own personal ones, automation rules and buttons | Anything of another workspace |
 | Attachments: links, and details of uploads. The files themselves only in the ZIP | |
@@ -68,7 +68,7 @@ UTF-8 JSON, one row per line, so it can also be read line by line.
   "format_version": 1,
   "exported_at": "2026-12-25T08:00:00Z",
   "exported_by": { "id": "…", "name": "Avery" },
-  "app": { "name": "Kanban Craft", "version": "0.4.0" },
+  "app": { "name": "Kanban Craft", "version": "0.5.0" },
   "workspace": { "id": "…", "name": "Atelier Nord" },
   "files_included": true,
   "logo": { "content_type": "image/png", "sha256": "…", "base64": "…" },
@@ -85,8 +85,8 @@ UTF-8 JSON, one row per line, so it can also be read line by line.
 - `logo` is `null` when there is none.
 - The tables in `data`, in this order: `people`, `workspaces` (one row), `workspace_members`, `workspace_extensions`,
   `templates`, `boards`, `board_members`, `board_extensions`, `lists`, `labels`, `custom_fields`, `automations`, `cards`,
-  `card_assignees`, `card_labels`, `card_field_values`, `card_dependencies`, `card_votes`, `card_watchers`,
-  `list_watchers`, `time_entries`, `checklists`, `checklist_items`, `attachments`, `comments`, `activities`. A row refers
+  `card_assignees`, `card_labels`, `card_field_values`, `card_dependencies`, `card_links` (from 0.5.0),
+  `card_votes`, `card_watchers`, `list_watchers`, `time_entries`, `checklists`, `checklist_items`, `attachments`, `comments`, `activities`. A row refers
   only to tables before its own (or to its own), so they can be read in from top to bottom.
 - Tables and columns have the names of the database (see `migrations/`). `workspace_id` is left out, as it is the same on
   every row.

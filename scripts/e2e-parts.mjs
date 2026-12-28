@@ -16,9 +16,10 @@ const out = join(web, "..", "test-results");
 const PARTS = [
   ["desktop", "essentials", "mobile", "quality"],
   ["desktop", "team", "collab", "productivity", "v030"],
-  ["desktop", "refinements", "chatgpt"],
+  ["desktop", "refinements", "chatgpt", "imports"],
   ["desktop", "card-details", "export", "help"],
-  ["desktop", "phase-1g", "claude-desktop"],
+  ["desktop", "phase-1g", "claude-desktop", "widths"],
+  ["desktop", "account", "smarter"],
 ];
 
 // A project that is in no part would silently not be tested.

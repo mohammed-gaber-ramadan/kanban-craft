@@ -21,7 +21,7 @@ import {
   Table2Icon,
   XIcon,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ButtonRef, CustomField } from "@/lib/api";
@@ -37,6 +37,8 @@ import {
 } from "@/lib/view-state";
 import { PRIORITY_KEY, PriorityIcon } from "@/lib/priority";
 import { cn } from "@/lib/utils";
+import { RELATION_TEXT } from "@/features/views/relationText";
+import { useText } from "@/features/v3/text";
 import { useBoardMeta } from "./boardMeta";
 
 interface Props {
@@ -133,6 +135,7 @@ export default function BoardToolbar(props: Props) {
     fields = [],
   } = props;
   const { t } = useTranslation();
+  const { tt } = useText();
 
   async function runButton(x: ButtonRef) {
     try {
@@ -264,6 +267,10 @@ export default function BoardToolbar(props: Props) {
       label: name,
       clear: () => onChange({ status: null }),
     });
+  }
+  for (const r of state.relations) {
+    const name = RELATION_TEXT[r](tt);
+    chips.push({ key: `r${r}`, text: name, label: name, clear: () => onChange({ relations: state.relations.filter((x) => x !== r) }) });
   }
   for (const ff of state.fields ?? []) {
     const f = fields.find((x) => x.id === ff.id);

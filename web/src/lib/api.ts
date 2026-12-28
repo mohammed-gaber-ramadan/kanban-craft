@@ -10,6 +10,11 @@ export interface User {
   display_name: string;
   is_instance_admin: boolean;
   locale: string;
+  avatar_color?: string | null;
+  avatar_initials?: string | null;
+  /** How dates and numbers are written, and by which clock; null follows the device. */
+  format_locale?: string | null;
+  time_zone?: string | null;
 }
 
 export interface InstanceState {
@@ -20,10 +25,12 @@ export interface InstanceState {
   version?: string;
   /** Map picture tiles chosen by the administrator (absent: the map stays offline). */
   map_tiles?: string | null;
+  /** How a forgotten password is replaced: a link by email, or one from the administrator. */
+  password_reset?: "email" | "administrator";
 }
 
 /** The server API version this web app needs (see tc-http `API_VERSION`). */
-export const REQUIRED_API_VERSION = 9;
+export const REQUIRED_API_VERSION = 11;
 
 /** A random id for this browser tab: live updates caused by this tab are ignored. */
 export const CLIENT_ID: string =
@@ -36,6 +43,7 @@ export type Visibility = "workspace" | "private";
 export interface Member {
   user_id: string;
   display_name: string;
+  avatar?: string | null;
   email: string;
   role: Role;
   joined_at: string;
@@ -78,6 +86,7 @@ export interface MembersData {
 export interface BoardMember {
   user_id: string;
   display_name: string;
+  avatar?: string | null;
   email: string;
   role: BoardRole;
   workspace_role: Role;
@@ -200,13 +209,34 @@ export interface Card {
   spent_minutes?: number;
   votes?: number;
   blockers?: number;
+  // v0.6.0: open cards waiting for this one, and cards it is linked to.
+  blocking?: number;
+  related?: number;
+  duplicate?: boolean;
+  duplicates?: number;
   repeats?: boolean;
   created_at?: string;
+}
+
+/** What a copied card takes along besides its title. */
+export interface CopyParts {
+  description: boolean;
+  labels: boolean;
+  priority: boolean;
+  checklists: boolean;
+  /** Ticked items stay ticked. */
+  progress: boolean;
+  fields: boolean;
+  assignees: boolean;
+  dates: boolean;
+  attachments: boolean;
+  relations: boolean;
 }
 
 export interface Person {
   id: string;
   display_name: string;
+  avatar?: string | null;
   email: string;
 }
 
@@ -268,8 +298,15 @@ export interface ChecklistItem {
   /** The one person responsible for this item (someone who can see the board). */
   assignee_id: string | null;
   assignee_name: string | null;
+  assignee_avatar?: string | null;
   /** The item's own deadline, as an exact moment. */
   due_at: string | null;
+  /** Minutes before the deadline to remind people; absent for none. */
+  reminder_minutes?: number | null;
+  /** The item became a card and is done when that card is. */
+  is_card?: boolean;
+  /** That card; absent when the caller can't see it. */
+  linked_card?: { id: string; title: string; board_id: string; list_title: string; archived: boolean };
 }
 
 /** Left out: unchanged. `null`: cleared. */
@@ -278,6 +315,7 @@ export interface ItemChange {
   done?: boolean;
   assignee_id?: string | null;
   due_at?: string | null;
+  reminder_minutes?: number | null;
 }
 
 export interface Checklist {
@@ -296,6 +334,8 @@ export interface Attachment {
   size_bytes: number | null;
   uploader_id: string | null;
   uploader_name: string | null;
+  /** Its workspace was imported without this file: there is a name, but nothing to open. */
+  unavailable?: boolean;
   created_at: string;
 }
 
@@ -304,6 +344,7 @@ export interface Comment {
   parent_id: string | null;
   author_id: string | null;
   author_name: string | null;
+  author_avatar?: string | null;
   body: string;
   created_at: string;
   edited_at: string | null;
@@ -314,6 +355,7 @@ export interface Activity {
   id: string;
   actor_id: string | null;
   actor_name: string | null;
+  actor_avatar?: string | null;
   kind: string;
   data: Record<string, unknown>;
   created_at: string;
@@ -603,7 +645,8 @@ export const api = {
     request<{ archived: number }>("POST", `${b(ws, board)}/lists/${list}/archive-cards`),
 
   // Notifications
-  notifications: () => request<{ notifications: Notification[]; unread: number }>("GET", "notifications"),
+  notifications: () => request<{ notifications: Notification[]; unread: number; preferences?: { checklist: boolean } }>("GET", "notifications"),
+  setNotificationPreferences: (p: { checklist: boolean }) => request<unknown>("PUT", "notifications/preferences", p),
   markRead: (ids?: string[]) => request<{ marked: number }>("POST", "notifications/read", ids ? { ids } : {}),
   updateCard: (ws: string, board: string, card: string, body: { title?: string; description?: string; expected_version: number }) =>
     request<{ card: CardDetail }>("PATCH", `${b(ws, board)}/cards/${card}`, body).then((r) => r.card),
@@ -613,8 +656,8 @@ export const api = {
     card: string,
     target: { to_list_id: string; prev_card_id?: string | null; next_card_id?: string | null; position?: "top" | "bottom" },
   ) => request<{ card: Card }>("POST", `${b(ws, board)}/cards/${card}/move`, target).then((r) => r.card),
-  duplicateCard: (ws: string, board: string, card: string, to_list_id: string, title: string) =>
-    request<{ card: Card }>("POST", `${b(ws, board)}/cards/${card}/duplicate`, { to_list_id, title }).then((r) => r.card),
+  duplicateCard: (ws: string, board: string, card: string, to_list_id: string, title: string, parts?: Partial<CopyParts>) =>
+    request<{ card: Card; left_behind: { members: number; files: number } }>("POST", `${b(ws, board)}/cards/${card}/duplicate`, { to_list_id, title, parts }),
   archiveCard: (ws: string, board: string, card: string) =>
     request<{ card: Card }>("POST", `${b(ws, board)}/cards/${card}/archive`).then((r) => r.card),
   restoreCard: (ws: string, board: string, card: string, to_list_id?: string) =>
@@ -647,6 +690,34 @@ export interface SearchResults {
   workspaces: { id: string; name: string }[];
   boards: { id: string; workspace_id: string; workspace_name: string; title: string; background: string }[];
   cards: SearchCard[];
+  comments: SearchInside[];
+  files: SearchInside[];
+  items: SearchInside[];
+}
+
+/** A comment, an attachment (by its name) or a checklist item found inside a card. */
+export interface SearchInside {
+  id: string;
+  /** With U+E000 … U+E001 around the matched words. */
+  text: string;
+  /** Further matches of this kind in the same card. */
+  more: number;
+  workspace_id: string;
+  workspace_name: string;
+  board_id: string;
+  board_title: string;
+  list_title: string;
+  card_id: string;
+  card_title: string;
+  card_done: boolean;
+  /** Who wrote the comment, or who the item is assigned to. */
+  person?: string;
+  created_at: string;
+  content_type?: string;
+  is_link: boolean;
+  checklist_title?: string;
+  done: boolean;
+  due_at?: string;
 }
 
 export interface WorkCard {
@@ -704,6 +775,7 @@ export interface FeedEntry {
   list_title: string | null;
   actor_id: string | null;
   actor_name: string | null;
+  actor_avatar?: string | null;
   kind: string;
   automation_name?: string;
   data: Record<string, unknown>;
@@ -724,6 +796,11 @@ export interface SavedFilter {
   query: string;
   is_default: boolean;
   updated_at: string;
+  /** Everyone who can see the board sees it too. */
+  shared: boolean;
+  mine: boolean;
+  can_change: boolean;
+  owner_name: string;
 }
 
 export type BulkAction =

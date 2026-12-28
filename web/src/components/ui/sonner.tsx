@@ -1,10 +1,13 @@
-import type * as React from "react"
+import { useEffect, type CSSProperties } from "react"
 import { useTheme } from "@/lib/theme"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { ready } from "@/lib/toast"
+import { toast, Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { resolved } = useTheme()
+  // After Sonner's own effect: from here on it shows what it is given.
+  useEffect(() => ready(toast), [])
 
   return (
     <Sonner
@@ -33,7 +36,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
-        } as React.CSSProperties
+        } as CSSProperties
       }
       toastOptions={{
         classNames: {
@@ -45,4 +48,4 @@ const Toaster = ({ ...props }: ToasterProps) => {
   )
 }
 
-export { Toaster }
+export default Toaster

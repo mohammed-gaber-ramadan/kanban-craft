@@ -2,8 +2,9 @@
 // demand (only once a filter or a sort is in use); the address-bar state itself
 // lives in view-state.ts.
 import type { Card, CustomField, FieldValue } from "./api";
+import { wall } from "./dates";
 import { priorityOf } from "./priority";
-import { activeFilterCount, type BoardFilters, type BoardViewState, type DueFilter, type FieldFilter, type SortKey } from "./view-state";
+import { activeFilterCount, type BoardFilters, type BoardViewState, type DueFilter, type FieldFilter, type RelationFilter, type SortKey } from "./view-state";
 
 export * from "./view-state";
 
@@ -16,9 +17,9 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
  */
 export function dueCategory(dueAt: string | null | undefined, complete: boolean | undefined, now = new Date()): DueFilter | "past" {
   if (!dueAt) return "none";
-  const due = new Date(dueAt);
-  if (!complete && due < now) return "overdue";
-  const today = startOfDay(now);
+  if (!complete && Date.parse(dueAt) < now.getTime()) return "overdue";
+  const due = wall(dueAt);
+  const today = startOfDay(wall(now));
   if (due < today) return "past";
   if (due < addDays(today, 1)) return "today";
   const daysToSunday = 6 - ((today.getDay() + 6) % 7); // Monday-based week
@@ -40,6 +41,27 @@ export interface MatchContext {
   textMatches?: Set<string> | null;
   /** The board's custom fields (for field filters and sorting). */
   fields?: CustomField[];
+  /** The board uses "Dependencies and blockers". */
+  dependencies?: boolean;
+}
+
+/** Whether a card has a relation: only what the person looking may see is counted. */
+export function hasRelation(card: Card, r: RelationFilter, dependencies: boolean | undefined): boolean {
+  const some = (n: number | undefined) => (n ?? 0) > 0;
+  switch (r) {
+    case "blocked":
+      return !!dependencies && some(card.blockers);
+    case "blocking":
+      return !!dependencies && some(card.blocking);
+    case "related":
+      return some(card.related);
+    case "duplicate":
+      return !!card.duplicate;
+    case "any":
+      return some(card.duplicates) || (["blocked", "blocking", "related", "duplicate"] as const).some((x) => hasRelation(card, x, dependencies));
+    case "none":
+      return !hasRelation(card, "any", dependencies);
+  }
 }
 
 const blank = (v: FieldValue | undefined) => v === undefined || v === null || v === "";
@@ -76,6 +98,7 @@ export function matchCard(card: Card, f: BoardFilters, ctx: MatchContext): boole
   if (f.due.length && !(f.due as string[]).includes(dueCategory(card.due_at, card.due_complete, ctx.now))) return false;
   if (f.status === "open" && card.due_complete) return false;
   if (f.status === "done" && !card.due_complete) return false;
+  if (f.relations.length && !f.relations.some((r) => hasRelation(card, r, ctx.dependencies))) return false;
   for (const ff of f.fields ?? []) {
     const field = ctx.fields?.find((x) => x.id === ff.id);
     if (!matchField(field, card.fields?.[ff.id], ff)) return false;

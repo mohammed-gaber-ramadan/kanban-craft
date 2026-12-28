@@ -22,9 +22,9 @@ The start date must be before the due date. **Remove dates** clears both.
 
 ## Reminders
 
-Reminders appear under **Notifications** in Kanban Craft, for the people assigned to the card and those watching it. They range from **At the due time** to **2 days before**. There are no emails and no messages outside the app.
+Reminders appear under **Notifications** in Kanban Craft, for the people assigned to the card and those watching it. They range from **At the due time** to **1 week before**. There are no emails and no messages outside the app.
 
-Deadlines of checklist items show their state on the card and in [My work](help:my-work), but send no reminder.
+Deadlines of checklist items can have [their own reminder](help:checklists#set-a-reminder).
 
 ## Time zones
 

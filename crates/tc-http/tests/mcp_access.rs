@@ -430,3 +430,57 @@ async fn too_many_calls_and_guesses_are_slowed_down() {
     assert!((4..=5).contains(&slowed), "{slowed}");
     h.t.cleanup().await;
 }
+
+/// Signing out ends browsers, not assistants; deleting the account ends both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_assistant_outlives_a_sign_out_but_not_the_account() {
+    let h = Harness::new().await;
+    let (owner, _) = h.user("owner@example.com", None).await;
+    let ws = board_with_lists(&h, &owner, &["Doing"]).await.ws;
+    let (ann, ann_id) = h.user("ann@example.com", Some(&owner)).await;
+    h.t.add_member(ws.parse().unwrap(), ann_id, "member").await;
+    let hers = agent(&h, &ann, ALL, None).await;
+    let owners = agent(&h, &owner, ALL, None).await;
+    let listed = hers.call("list_workspaces", json!({})).await;
+    assert!(listed.to_string().contains(&ws));
+
+    let r = h
+        .post("/api/me/sessions/end", json!({ "everywhere": true }), &ann)
+        .await;
+    assert!(r.status.is_success(), "{}", r.body);
+    assert_eq!(
+        h.get("/api/me/sessions", &ann).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(hers.rpc("ping", json!({})).await.status, StatusCode::OK);
+
+    let body = json!({ "email": "ann@example.com", "password": "correct horse battery" });
+    let r = h
+        .call(Method::POST, "/api/auth/sign-in", Some(body), None)
+        .await;
+    let ann = r.headers["set-cookie"]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let r = h
+        .post(
+            "/api/me/deletion",
+            json!({ "password": "correct horse battery", "acknowledged": true, "delete_workspaces": [] }),
+            &ann,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    for method in ["ping", "tools/list", "initialize"] {
+        assert_eq!(
+            hers.rpc(method, json!({})).await.status,
+            StatusCode::UNAUTHORIZED,
+            "{method}"
+        );
+    }
+    // Other people's assistants go on.
+    let listed = owners.call("list_workspaces", json!({})).await;
+    assert!(listed.to_string().contains(&ws));
+}

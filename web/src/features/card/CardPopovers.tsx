@@ -57,7 +57,7 @@ export function PeoplePicker({ people, selected, onPick }: { people: Person[]; s
                 data-testid="member-option"
                 data-email={p.email}
               >
-                <Avatar name={p.display_name} className="size-7 text-[10px]" />
+                <Avatar name={p.display_name} avatar={p.avatar} className="size-7 text-[10px]" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{p.display_name}</span>
                   <span className="block truncate text-xs text-muted-foreground" dir="ltr">
@@ -277,7 +277,7 @@ export function LabelsPopover({
 
 // -------------------------------------------------------------------- dates
 
-const REMINDERS = [null, 0, 5, 15, 60, 120, 1440, 2880] as const;
+const REMINDERS = [null, 0, 5, 15, 60, 120, 1440, 2880, 10080] as const;
 
 /** One of the card's two dates, in the shared calendar. The other date is left as it is. */
 export function DatePopover({

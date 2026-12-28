@@ -1,7 +1,7 @@
 ---
 title: The six views
 summary: The same cards as a board, table, calendar, timeline, dashboard or map.
-keywords: view kanban table calendar timeline gantt dashboard map chart switch pins week month schedule
+keywords: dependency lines view kanban table calendar timeline gantt dashboard map chart switch pins week month schedule
 ---
 Choose a view in the toolbar of the board. All views show the same cards, stay up to date by themselves, and follow the current [filter](help:filters). The view is part of the address, so you can bookmark it.
 
@@ -30,6 +30,10 @@ With the keyboard, change dates in the card, the table or the timeline instead. 
 ![The Timeline view](timeline.webp)
 
 Each bar runs from the start date to the due date of a card. Choose the **Scale** and **Group by** list or member. Drag a bar to move it. On a selected bar, the arrow keys move it by a day; with <kbd>Shift</kbd> they change only the due date.
+
+If the board uses [Dependencies and blockers](help:planning-extensions#dependencies-and-blockers), **Show dependencies** draws lines between cards that wait for each other. It is off at first. The list below the bars says the same in words, and marks dates that don’t fit. Dates never move by themselves.
+
+![Lines between cards that wait for each other](dependencies.webp)
 
 ## Dashboard
 

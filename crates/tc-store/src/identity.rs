@@ -16,6 +16,11 @@ pub struct User {
     pub display_name: String,
     pub is_instance_admin: bool,
     pub locale: String,
+    // Chosen by the person; `None` is how it always looked.
+    pub avatar_color: Option<String>,
+    pub avatar_initials: Option<String>,
+    pub format_locale: Option<String>,
+    pub time_zone: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -45,7 +50,9 @@ pub struct NewSession<'a> {
     pub ip: Option<&'a str>,
 }
 
-const USER_COLUMNS: &str = "id, email::text as email, display_name, is_instance_admin, locale";
+pub(crate) const USER_COLUMNS: &str =
+    "id, email::text as email, display_name, is_instance_admin, locale,
+    avatar_color, avatar_initials, format_locale, time_zone";
 
 impl Db {
     pub async fn instance_state(&self) -> Result<InstanceState, StoreError> {
@@ -142,26 +149,31 @@ impl Db {
         &self,
         email: &str,
     ) -> Result<Option<Credentials>, StoreError> {
-        Ok(
-            sqlx::query_as::<_, Credentials>(
-                "select id, password_hash from users where email = $1",
-            )
-            .bind(email)
-            .fetch_optional(&self.pool)
-            .await?,
+        Ok(sqlx::query_as::<_, Credentials>(
+            "select id, password_hash from users where email = $1 and deleted_at is null",
         )
+        .bind(email)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     pub async fn user_by_id(&self, id: Uuid) -> Result<Option<User>, StoreError> {
-        Ok(
-            sqlx::query_as::<_, User>(&format!("select {USER_COLUMNS} from users where id = $1"))
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?,
-        )
+        Ok(sqlx::query_as::<_, User>(&format!(
+            "select {USER_COLUMNS} from users where id = $1 and deleted_at is null"
+        ))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     pub async fn create_session(&self, s: NewSession<'_>) -> Result<(), StoreError> {
+        Self::insert_session(&self.pool, s).await
+    }
+
+    pub(crate) async fn insert_session(
+        executor: impl sqlx::PgExecutor<'_>,
+        s: NewSession<'_>,
+    ) -> Result<(), StoreError> {
         let now = OffsetDateTime::now_utc();
         sqlx::query(
             "insert into sessions (id, user_id, token_hash, idle_expires_at, absolute_expires_at, user_agent, ip)
@@ -174,18 +186,18 @@ impl Db {
         .bind(now + s.absolute)
         .bind(s.user_agent.map(|u| truncate(u, 512)))
         .bind(s.ip.map(|i| truncate(i, 64)))
-        .execute(&self.pool)
+        .execute(executor)
         .await?;
         Ok(())
     }
 
-    /// Resolves a session token hash to its user, sliding the idle expiry at most
+    /// Resolves a session token hash to its user and session id, sliding the idle expiry at most
     /// once a minute. Expired sessions resolve to `None`.
     pub async fn user_for_session(
         &self,
         token_hash: &[u8],
         idle: time::Duration,
-    ) -> Result<Option<User>, StoreError> {
+    ) -> Result<Option<(User, Uuid)>, StoreError> {
         let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
             "select s.id, s.user_id, s.last_seen_at < now() - interval '60 seconds'
              from sessions s
@@ -208,15 +220,17 @@ impl Db {
             .execute(&self.pool)
             .await?;
         }
-        self.user_by_id(user_id).await
+        Ok(self.user_by_id(user_id).await?.map(|u| (u, session_id)))
     }
 
-    pub async fn delete_session(&self, token_hash: &[u8]) -> Result<(), StoreError> {
-        sqlx::query("delete from sessions where token_hash = $1")
-            .bind(token_hash)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    /// Ends a session; returns whose it was.
+    pub async fn delete_session(&self, token_hash: &[u8]) -> Result<Option<Uuid>, StoreError> {
+        Ok(
+            sqlx::query_scalar("delete from sessions where token_hash = $1 returning user_id")
+                .bind(token_hash)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     pub async fn delete_expired_sessions(&self) -> Result<u64, StoreError> {

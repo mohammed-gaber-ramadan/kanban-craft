@@ -5,19 +5,16 @@ import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CircleAlertIcon, CircleCheckIcon, DownloadIcon, FileArchiveIcon, FileJsonIcon, LoaderIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { errorMessage } from "@/app/errors";
 import { useText, type TT } from "@/features/v3/text";
 import { ApiError } from "@/lib/api";
 import { exports as api, type ExportEntry, type ExportFormat } from "@/lib/api-exports";
+import { formatDateTime } from "@/lib/i18n";
+import { fileSize as size } from "@/lib/size";
 import { cn } from "@/lib/utils";
-
-const size = (bytes: number, lang: string) => {
-  const [n, unit] = bytes < 1024 ? [bytes, "byte"] : bytes < 1024 ** 2 ? [bytes / 1024, "kilobyte"] : bytes < 1024 ** 3 ? [bytes / 1024 ** 2, "megabyte"] : [bytes / 1024 ** 3, "gigabyte"];
-  return new Intl.NumberFormat(lang, { style: "unit", unit: unit as string, unitDisplay: "short", maximumFractionDigits: 1 }).format(n as number);
-};
 
 function why(tt: TT, code: string | null) {
   switch (code) {
@@ -50,7 +47,7 @@ export default function WorkspaceExport({ workspaceId }: { workspaceId: string }
   const list = data?.exports ?? [];
   const running = list.find((e) => e.status === "running");
   const latest = list[0];
-  const time = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const time = (iso: string) => formatDateTime(iso);
 
   async function act(what: () => Promise<unknown>) {
     setBusy(true);

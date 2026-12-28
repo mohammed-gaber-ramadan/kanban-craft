@@ -1,8 +1,24 @@
 // Day arithmetic for the date and time picker. Days are "YYYY-MM-DD" in the
 // person's own time zone; only `localInstant` turns one into an exact moment.
-import { fromLocalParts, localParts } from "./dates";
+import { fromLocalParts, localParts, wall } from "./dates";
 
-export const dayKey = (d: Date) => localParts(d.toISOString()).date;
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** The day a Date's own fields say; for a stored moment, `dayOf`. */
+export const dayKey = (d: Date) => `${String(d.getFullYear()).padStart(4, "0")}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+
+/** The day a moment falls on by the person's clock (now, when none is given). */
+export const dayOf = (at: string | number | Date = Date.now()) => dayKey(wall(at));
+
+/**
+ * The day a card starts. A start without a time is stored as midnight where it
+ * was chosen (ADR-0028) and stands for that day everywhere, so for people in
+ * another time zone it is read back as the day it was, not the evening before.
+ */
+export function startDay(at: string, hasTime?: boolean | null): string {
+  const d = wall(at);
+  return hasTime || (d.getHours() === 0 && d.getMinutes() === 0) ? dayKey(d) : new Date(Date.parse(at) + 13 * 3_600_000).toISOString().slice(0, 10);
+}
 
 function parts(day: string): [number, number, number] {
   const [y, m, d] = day.split("-").map(Number);
@@ -49,12 +65,13 @@ export function localInstant(date: string, time: string): string | null {
 
 /** Moves a moment by whole local days, keeping its time of day when the clocks change. */
 export function shiftDays(iso: string, days: number): string {
-  const d = new Date(iso);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).toISOString();
+  const { date, time } = localParts(iso);
+  const seconds = ((Date.parse(iso) % 60_000) + 60_000) % 60_000;
+  return new Date(Date.parse(fromLocalParts(addDays(date, days), time)!) + seconds).toISOString();
 }
 
 /** Whole local days from one moment's day to another's. */
-export const daysBetween = (from: string, to: string) => Math.round((dayDate(dayKey(new Date(to))).getTime() - dayDate(dayKey(new Date(from))).getTime()) / 86_400_000);
+export const daysBetween = (from: string, to: string) => Math.round((dayDate(dayOf(to)).getTime() - dayDate(dayOf(from)).getTime()) / 86_400_000);
 
 /** The time a due date gets where only a day is chosen: the end of a working day. */
 export const WORKDAY_END = "17:00";
@@ -65,7 +82,6 @@ export const WORKDAY_END = "17:00";
 export const VALID_DAY = /^(19[7-9]\d|[2-9]\d{3})-\d{2}-\d{2}$/;
 
 function realDay(y: number, m: number, d: number): string | null {
-  const two = (n: number) => String(n).padStart(2, "0");
   const day = `${y}-${two(m)}-${two(d)}`;
   return VALID_DAY.test(day) && dayKey(dayDate(day)) === day ? day : null;
 }
@@ -77,7 +93,7 @@ export const monthNames = (locale: string, month: "long" | "short" = "long") =>
   Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(locale, { month }).format(new Date(2027, m, 1, 12)));
 
 /** Whether a language writes the day before the month in numbers. */
-function dayFirst(locale: string): boolean {
+export function dayFirst(locale: string): boolean {
   const parts = new Intl.DateTimeFormat(locale, { dateStyle: "short" }).formatToParts(dayDate("2027-06-15")).map((p) => p.type);
   return parts.indexOf("day") < parts.indexOf("month");
 }
@@ -86,7 +102,7 @@ function dayFirst(locale: string): boolean {
  * A day as people type it: 2030-06-15, "15 Jun 2030", "June 15" (this year), or
  * numbers in the order their language writes them. Null when it can't be read.
  */
-export function parseDay(text: string, locale: string, today = dayKey(new Date())): string | null {
+export function parseDay(text: string, locale: string, today = dayOf()): string | null {
   const [a, b, c, more] = (text.match(/\d+/g) ?? []).map(Number);
   if (a === undefined || more !== undefined) return null;
   const year = (n: number | undefined) => (n === undefined ? Number(today.slice(0, 4)) : n < 100 ? 2000 + n : n);
@@ -106,7 +122,7 @@ export function parseDay(text: string, locale: string, today = dayKey(new Date()
 /** Whether people of this language write "4:45 PM" rather than "16:45". */
 export const uses12h = (locale: string) => !!new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hour12;
 
-export const clock = (hour: number, minute: number) => `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+export const clock = (hour: number, minute: number) => `${two(hour)}:${two(minute)}`;
 
 /** A time as people type it: "16:45", "4:45 pm", "1645", "4pm", "9". `HH:MM` or null. */
 export function parseTime(text: string): string | null {

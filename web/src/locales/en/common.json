@@ -134,6 +134,7 @@
     "unstar": "Unstar board",
     "settings": "Board settings",
     "archivedItems": "Archived items",
+    "more": "Board menu",
     "listsMoveFailed": "Couldn't move the list. It was put back."
   },
   "list": {

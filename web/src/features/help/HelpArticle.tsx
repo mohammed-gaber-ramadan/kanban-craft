@@ -2,7 +2,7 @@
 // buttons, links to other articles and into the app, and numbered pictures.
 import { Fragment, type ReactNode } from "react";
 import { ExternalLinkIcon, InfoIcon, LightbulbIcon, LinkIcon, TriangleAlertIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Code } from "@/features/integrations/parts";
 import { useText } from "@/features/v3/text";
 import { copyText } from "@/lib/clipboard";

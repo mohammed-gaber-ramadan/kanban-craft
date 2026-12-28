@@ -138,8 +138,12 @@ Folder layout: `src/app` (shell, routing, providers), `src/features/<module>` (c
 
 - **Jobs:** a `jobs` table consumed by in-process workers with `FOR UPDATE SKIP LOCKED` (emails, due-soon
   notifications, retention purge, orphaned-file cleanup). No external queue.
-- **Email:** optional SMTP via configuration. Without it, invitations show a copyable link and password resets use
-  the admin CLI; nothing breaks.
+- **Email (built in v0.5.0, ADR-0034):** optional SMTP via configuration, for password resets only. Without it,
+  password resets use the admin CLI; nothing breaks. Invitations and notifications don't use email.
+- **Cleaning (built in v0.5.0, ADR-0034 and ADR-0035):** the background worker applies the retention rules of the
+  workspaces, in small steps, and removes old security events and expired recovery links.
+- **Administration (v0.5.0):** commands of the server program on its own computer, through `scripts/admin.ps1`. They
+  use the same store functions as the API. There is no remote administration endpoint. Restoring (ADR-0036) is a script.
 - **Search (built in v0.2.0, ADR-0022):** PostgreSQL full-text search on a generated `cards.search` `tsvector`
   (title weight A, description weight B, `simple` configuration — language-neutral, suits future Arabic) with a
   GIN index, plus an escaped `ILIKE` substring match on titles (no extension needed; `pg_trgm` stays an option).

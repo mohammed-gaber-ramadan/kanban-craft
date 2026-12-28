@@ -24,6 +24,7 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "BSL-1.0",
+    "0BSD", # MIT without the attribution clause; quoted_printable, needed by lettre (ADR-0034)
 ]
 
 [bans]

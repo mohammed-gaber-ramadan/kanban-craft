@@ -15,7 +15,7 @@ Open **Members** on the workspace page.
 
 1. Open the **Invitations** tab. Under **Invite people**, choose the **Role** and when the **Link expires in**.
 2. If only one person may use the link, enter their email address. Otherwise anyone who has it can.
-3. Choose **Create invitation link**, then **Copy link**, and send it yourself, for example in a chat. Kanban Craft sends no email.
+3. Choose **Create invitation link**, then **Copy link**, and send it yourself, for example in a chat. Kanban Craft doesn’t send invitations itself.
 
 The link is shown only once and works once. Make one for each person.
 

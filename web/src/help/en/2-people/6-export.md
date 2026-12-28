@@ -12,7 +12,7 @@ Owners and admins can download a copy of a workspace. Nothing in the workspace c
 1. Open **Workspace settings** and find **Export workspace**.
 2. Choose what you want:
    - **Everything (ZIP)**: all data and the uploaded files.
-   - **Data only (JSON)**: one file. Uploads are listed, but not included.
+   - **Data only (JSON)**: one file. Uploads are listed, but not included. To [load a workspace again](help:import-workspace#zip-or-json) with its files, choose the ZIP.
 3. Choose **Export**. You can close the window; it goes on.
 4. When it says that your export is ready, choose the download button.
 
@@ -36,8 +36,8 @@ Never in it: passwords, access tokens, invitation links, and anything of other w
 | | Export | [Backup](help:backups) |
 |---|---|---|
 | Covers | One workspace | Everything in this Kanban Craft, accounts too |
-| For | Keeping or reading the data elsewhere | Getting Kanban Craft back after a problem |
-| Can be loaded again | Not yet; the format is prepared for it | Yes |
+| For | Moving or copying a workspace, keeping the data | Getting Kanban Craft back after a problem |
+| Can be loaded again | Yes, as a [new workspace](help:import-workspace) | Yes, as a whole |
 
 ## If it doesn’t work
 

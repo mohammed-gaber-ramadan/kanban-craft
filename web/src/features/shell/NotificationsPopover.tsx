@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { BellIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api, type Notification } from "@/lib/api";
 import { formatDateTime } from "@/lib/i18n";
-import { navigate } from "@/lib/router";
+import { goToCard } from "@/lib/links";
 import { cn } from "@/lib/utils";
 import { keys, useNotifications } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
@@ -18,9 +18,24 @@ import { errorMessage } from "@/app/errors";
 export function notificationText(t: TFunction, n: Notification): string {
   const d = n.data as Record<string, string | undefined>;
   const due = d.due_at ? formatDateTime(d.due_at) : "";
+  const said = { actor: n.actor_name ?? t("activity.formerMember"), card: d.card ?? "", to_list: d.to_list ?? "", item: d.item ?? "", due };
+  if (n.kind === "blocker_done") {
+    // The blocker has no name here when it is on a board this person can't see.
+    const left = Number(n.data.remaining) || 0;
+    const what = `notifications.kinds.blocker${left ? "Some" : "All"}${d.blocker ? "" : "Unnamed"}`;
+    return t(what, { ...said, blocker: d.blocker, count: left });
+  }
   const key = `notifications.kinds.${n.kind}`;
-  const msg = t(key, { actor: n.actor_name ?? t("activity.formerMember"), card: d.card ?? "", to_list: d.to_list ?? "", due });
+  const msg = t(key, said);
   return msg === key ? t("notifications.kinds.generic") : msg;
+}
+
+/** Where a checklist item is, and when it is due unless the sentence says so. */
+function itemPlace(t: TFunction, n: Notification): string | null {
+  if (!n.kind.startsWith("item_")) return null;
+  const { board, due_at } = n.data as Record<string, string | undefined>;
+  const due = due_at && n.kind !== "item_due_soon" ? t("notifications.itemDue", { due: formatDateTime(due_at) }) : null;
+  return [board, due].filter(Boolean).join(" · ") || null;
 }
 
 export default function NotificationsPopover({ label, unread }: { label: string; unread: number }) {
@@ -29,6 +44,17 @@ export default function NotificationsPopover({ label, unread }: { label: string;
   const query = useNotifications();
   const [open, setOpen] = useState(true);
   const list = query.data?.notifications ?? [];
+  const aboutItems = query.data?.preferences?.checklist;
+
+  async function setAboutItems(checklist: boolean) {
+    qc.setQueryData<typeof query.data>(keys.notifications, (old) => old && { ...old, preferences: { checklist } });
+    try {
+      await api.setNotificationPreferences({ checklist });
+    } catch (err) {
+      toast.error(errorMessage(t, err));
+    }
+    void qc.invalidateQueries({ queryKey: keys.notifications });
+  }
 
   async function openOne(n: Notification) {
     setOpen(false);
@@ -38,7 +64,8 @@ export default function NotificationsPopover({ label, unread }: { label: string;
     if (!n.card_id) return;
     try {
       const board = await api.locateCard(n.workspace_id, n.card_id);
-      navigate(`/w/${n.workspace_id}/b/${board}/c/${n.card_id}`);
+      const item = n.data.item_id;
+      goToCard(n.workspace_id, board, n.card_id, typeof item === "string" ? `item:${item}` : undefined);
     } catch (err) {
       toast.error(errorMessage(t, err));
     }
@@ -93,6 +120,11 @@ export default function NotificationsPopover({ label, unread }: { label: string;
                     {!n.read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-label={t("notifications.unread")} />}
                     <span dir="auto">{notificationText(t, n)}</span>
                   </span>
+                  {itemPlace(t, n) && (
+                    <span className="text-xs wrap-anywhere text-muted-foreground" dir="auto">
+                      {itemPlace(t, n)}
+                    </span>
+                  )}
                   {typeof n.data.excerpt === "string" && n.data.excerpt && (
                     <span className="line-clamp-2 text-xs text-muted-foreground" dir="auto">
                       {String(n.data.excerpt).replace(/@\[([^\]]+)\]\(user:[^)]+\)/g, "@$1")}
@@ -105,6 +137,12 @@ export default function NotificationsPopover({ label, unread }: { label: string;
               </li>
             ))}
           </ul>
+        )}
+        {aboutItems !== undefined && (
+          <label className="flex min-h-8 items-center gap-2 border-t pt-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
+            <input type="checkbox" className="size-4 accent-primary" checked={aboutItems} onChange={(e) => void setAboutItems(e.target.checked)} data-testid="notify-items" />
+            {t("notifications.aboutItems")}
+          </label>
         )}
       </PopoverContent>
     </Popover>

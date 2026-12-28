@@ -3,7 +3,7 @@
 // only shown once the server has answered.
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CircleCheckIcon, CircleMinusIcon, CircleXIcon, ExternalLinkIcon, Loader2Icon, PlayIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { errorMessage } from "@/app/errors";
 import { Button } from "@/components/ui/button";

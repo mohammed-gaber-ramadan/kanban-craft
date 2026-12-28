@@ -1,7 +1,7 @@
 ---
 title: Card details
 summary: Everything a card can hold, and where to find it.
-keywords: card open description rich text formatting bold editor image link duplicate watch complete sections
+keywords: link related card open description rich text formatting bold editor image link duplicate watch complete sections
 ---
 Select a card to open it. The board stays behind it; <kbd>Esc</kbd> closes the card.
 
@@ -19,7 +19,9 @@ On a phone, details and conversation are two tabs.
 
 ## Add more to a card
 
-Choose **Add** and pick **Checklist**, **Attachment**, **Card button**, **Location**, or, if the extension is on, **Time**, **Dependencies** and **Repeat**. A section appears only when it is used, so that simple cards stay short.
+Choose **Add** and pick **Checklist**, **Attachment**, **Link card**, **Card button**, **Location**, or, if the extension is on, **Time** and **Repeat**. A section appears only when it is used, so that simple cards stay short.
+
+**Link card** connects cards that are related, duplicates, or waiting for each other: see [Link cards that belong together](help:linked-cards).
 
 ## Write a description
 

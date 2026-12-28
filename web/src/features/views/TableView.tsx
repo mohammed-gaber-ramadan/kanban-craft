@@ -6,11 +6,12 @@ import "@/lib/i18n-extra";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { SelectField } from "@/components/ui/select";
 import { api, type BoardDetail, type Card } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
+import { dayDate, startDay } from "@/lib/calendar";
 import { dueState, shortDate } from "@/lib/dates";
 import { formatDateTime } from "@/lib/i18n";
 import { createdAt, sortCards, type SortKey } from "@/lib/filters";
@@ -27,9 +28,10 @@ import { useBoardMeta } from "@/features/board/boardMeta";
 import { cn } from "@/lib/utils";
 import { DateField } from "@/components/DateField";
 import { WORKDAY_END } from "@/lib/calendar";
-import { initials } from "./shared";
+import { Avatar } from "@/components/Avatar";
 import { v3 } from "@/lib/api-v3";
-import { duration } from "@/features/v3/text";
+import { duration, useText } from "@/features/v3/text";
+import { confirmWaiting } from "./confirmWaiting";
 import { FieldCell } from "@/features/v3/FieldCell";
 import { inFieldOrder } from "@/features/v3/fieldFormat";
 
@@ -69,6 +71,7 @@ export default function TableView({
   onRefresh,
 }: Props) {
   const { t } = useTranslation();
+  const { tt } = useText();
   const sunday = board.extensions?.["enhanced-calendar"]?.week_start === "sunday";
   const qc = useQueryClient();
   const { labels, people, selecting, selected, toggleSelected } =
@@ -375,12 +378,7 @@ export default function TableView({
                             className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 ps-0.5 pe-2 text-xs"
                             title={person.display_name}
                           >
-                            <span
-                              className="grid size-5 place-items-center rounded-full bg-primary text-[9px] font-semibold text-primary-foreground"
-                              aria-hidden="true"
-                            >
-                              {initials(person.display_name)}
-                            </span>
+                            <Avatar name={person.display_name} avatar={person.avatar} className="size-5 text-[9px]" />
                             {person.display_name}
                           </span>
                         ) : null;
@@ -435,7 +433,7 @@ export default function TableView({
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
                     {c.start_at ? (
-                      <span title={c.start_has_time ? formatDateTime(c.start_at) : undefined}>{shortDate(c.start_at)}</span>
+                      <span title={c.start_has_time ? formatDateTime(c.start_at) : undefined}>{shortDate(dayDate(startDay(c.start_at, c.start_has_time)))}</span>
                     ) : (
                       "—"
                     )}
@@ -506,6 +504,7 @@ export default function TableView({
                         disabled={disabled}
                         onChange={(e) => {
                           const done = e.target.checked;
+                          if (done && !confirmWaiting(board, [c.id], tt)) return;
                           setDoneNow((s) => ({ ...s, [c.id]: done }));
                           void edit(
                             c,

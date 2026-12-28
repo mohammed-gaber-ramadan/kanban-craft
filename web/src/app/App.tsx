@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { matchPath, Navigate, ParamsProvider, usePath } from "@/lib/router";
+import { matchPath, ParamsProvider, usePath } from "@/lib/router";
 import { useTranslation } from "react-i18next";
-import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/lib/theme";
 import { ApiError, NetworkError, REQUIRED_API_VERSION, type InstanceState } from "@/lib/api";
-import { keys, useInstance, useMe } from "./queries";
+import { setFormats } from "@/lib/dates";
+import { realtime } from "@/lib/realtime";
+import { forget, keys, useInstance, useMe } from "./queries";
 import { OfflinePage } from "@/features/auth/OfflinePage";
 import { AppShell } from "@/features/shell/AppShell";
 
@@ -14,15 +15,11 @@ const AuthPage = lazy(() => import("@/features/auth/AuthPage").then((m) => ({ de
 const WorkspacePage = lazy(() => import("@/features/workspaces/WorkspacePage"));
 const DashboardPage = lazy(() => import("@/features/home/DashboardPage"));
 const MyWorkPage = lazy(() => import("@/features/home/MyWorkPage"));
-const IntegrationsPage = lazy(() => import("@/features/integrations/IntegrationsPage"));
-const AuthorizePage = lazy(() => import("@/features/integrations/AuthorizePage"));
 const BoardPage = lazy(() => import("@/features/board/BoardPage"));
 const MembersPage = lazy(() => import("@/features/members/MembersPage"));
-const InvitePage = lazy(() => import("@/features/members/InvitePage"));
-const HelpPage = lazy(() => import("@/features/help/HelpPage"));
-const HelpSignedOut = lazy(() => import("@/features/help/HelpSignedOut"));
-
-const isHelp = (path: string) => /^\/help([/?]|$)/.test(path);
+// Messages are extra: without them (the file didn't arrive) the app still works.
+const Toaster = lazy(() => import("@/components/ui/sonner").catch(() => ({ default: () => <></> })));
+const MorePages = lazy(() => import("./MorePages"));
 
 function Splash() {
   const { t } = useTranslation();
@@ -61,7 +58,7 @@ function UpdateBanner({ instance }: { instance: InstanceState | undefined }) {
   );
 }
 
-/** Path → page. Unknown paths go home. */
+/** Path → page. The rest, and unknown paths: MorePages. */
 function Routes() {
   const path = usePath();
   const previous = useRef(path);
@@ -94,14 +91,6 @@ function Routes() {
       </ParamsProvider>
     );
   }
-  const invite = matchPath("/invite/:token", path);
-  if (invite) {
-    return (
-      <ParamsProvider params={invite}>
-        <InvitePage key={invite.token} />
-      </ParamsProvider>
-    );
-  }
   const ws = matchPath("/w/:workspaceId", path);
   if (ws) {
     return (
@@ -112,27 +101,32 @@ function Routes() {
   }
   const bare = path.split("?")[0];
   if (bare === "/my-work") return <MyWorkPage />;
-  if (bare === "/integrations") return <IntegrationsPage />;
-  if (bare === "/authorize") return <AuthorizePage key={path} />;
-  if (isHelp(path)) return <HelpPage />;
   if (bare === "/") return <DashboardPage />;
-  return <Navigate to="/" replace />;
+  return <MorePages path={path} signedIn />;
 }
 
 /** Authentication gate: offline → sign-in / setup → application shell. */
 function Root() {
-  const help = isHelp(usePath());
+  const path = usePath();
   const instance = useInstance();
   const me = useMe();
   const offline = instance.error instanceof NetworkError || me.error instanceof NetworkError;
   if (offline) return <OfflinePage />;
   if (instance.isPending || me.isPending) return <Splash />;
+  setFormats(me.data);
+  // The guide is open to everyone; a reset link also works while signed in.
+  if (/^\/(forgot|reset)-password/.test(path) || (!me.data && /^\/help\b/.test(path)))
+    return (
+      <Suspense fallback={<Splash />}>
+        <MorePages path={path} signedIn={false} />
+      </Suspense>
+    );
   if (!me.data) {
     // A signed-out visitor keeps the requested address: after signing in, the
     // same page (board, card...) opens.
     return instance.data ? (
       <Suspense fallback={<Splash />}>
-        {help ? <HelpSignedOut /> : <AuthPage instance={instance.data} />}
+        <AuthPage instance={instance.data} />
       </Suspense>
     ) : (
       <OfflinePage />
@@ -154,7 +148,7 @@ export function App() {
       // A request rejected as unauthenticated means the session ended: back to sign-in.
       queryCache: new QueryCache({
         onError: (err) => {
-          if (err instanceof ApiError && err.status === 401) client.setQueryData(keys.me, null);
+          if (err instanceof ApiError && err.status === 401) forget(client);
         },
       }),
       defaultOptions: {
@@ -164,6 +158,15 @@ export function App() {
         },
       },
     });
+    // Signed out from another device: said at once, over the live connection. A
+    // new password also ends the session of this browser's other tabs, which
+    // share its new one; so ask first.
+    const check = async () => {
+      await client.refetchQueries({ queryKey: keys.me });
+      if (client.getQueryData(keys.me)) realtime.start();
+      else forget(client);
+    };
+    realtime.on((m) => m.type === "signed_out" && setTimeout(check, 400));
     return client;
   }, []);
 
@@ -171,7 +174,9 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <Root />
-        <Toaster position="bottom-center" richColors closeButton />
+        <Suspense fallback={null}>
+          <Toaster position="bottom-center" richColors closeButton />
+        </Suspense>
       </ThemeProvider>
     </QueryClientProvider>
   );

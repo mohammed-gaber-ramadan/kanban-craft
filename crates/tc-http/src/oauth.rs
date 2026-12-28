@@ -27,6 +27,7 @@ use std::time::Duration;
 use tc_core::validation;
 use tc_store::agents::SCOPES;
 use tc_store::oauth::{Grant, NewCode, NewSecrets, OauthClient, ACCESS_LIFETIME};
+use tc_store::security::NewEvent;
 use tc_store::StoreError;
 use uuid::Uuid;
 
@@ -461,10 +462,16 @@ async fn revoke(
     Form(body): Form<RevokeBody>,
 ) -> Result<Response, OauthError> {
     let client_id = known_client(body.client_id.as_deref())?;
-    state
+    if let Some((user, name)) = state
         .db
         .revoke_oauth(&session::hash_token(&body.token), client_id)
-        .await?;
+        .await?
+    {
+        // The app gave it up itself, so nobody at a browser did it.
+        let mut event = NewEvent::own("app_disconnected", user).with(json!({ "name": name }));
+        event.actor = None;
+        crate::auth::note(&state, event).await;
+    }
     // Also when it was unknown: the client has nothing left to do (RFC 7009).
     Ok(no_store(Json(json!({}))))
 }
@@ -643,6 +650,12 @@ pub async fn decide(
             })
             .await?;
         tracing::info!(user_id = %user.id, client = %client.id, "OAuth connection approved");
+        crate::auth::note(
+            &state,
+            NewEvent::own("app_connected", user.id)
+                .with(json!({ "name": name, "scopes": chosen.scopes })),
+        )
+        .await;
         answer.push(("code", code));
     } else {
         answer.push(("error", "access_denied".into()));

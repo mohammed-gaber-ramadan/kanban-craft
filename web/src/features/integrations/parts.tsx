@@ -1,6 +1,6 @@
 // Pieces shared by the sections of the Developer integrations page.
 import { useId, type ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CopyIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useText } from "@/features/v3/text";

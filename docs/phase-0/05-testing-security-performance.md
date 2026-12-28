@@ -78,7 +78,7 @@ the app refuses `Secure`-less cookies when `TC_ENV=production` unless explicitly
 
 **Privacy (GDPR-aligned engineering, no compliance claims):** data minimisation (no tracking, no telemetry),
 workspace export, account deletion with anonymisation, configurable retention, security log access, backup and
-restore guide. Compliance certifications are out of scope until there is a business need.
+restore guide (all built by v0.5.0). Compliance certifications are out of scope until there is a business need.
 
 **Reference standard:** OWASP ASVS Level 1 is used as a checklist for the MVP review; we will not claim
 conformance without an independent assessment.

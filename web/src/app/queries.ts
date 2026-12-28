@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 
 export const keys = {
@@ -20,6 +20,12 @@ export const keys = {
   boardActivity: (ws: string, board: string, filter: string) => ["boardActivity", ws, board, filter] as const,
   savedFilters: (ws: string, board: string) => ["savedFilters", ws, board] as const,
 };
+
+/** Back to the sign-in screen, forgetting everything loaded for the person who was signed in. */
+export function forget(qc: QueryClient) {
+  qc.setQueryData(keys.me, null);
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" && q.queryKey[0] !== "instance" });
+}
 
 export function useNotifications(enabled = true) {
   return useQuery({ queryKey: keys.notifications, queryFn: api.notifications, staleTime: 30_000, refetchInterval: 60_000, enabled });

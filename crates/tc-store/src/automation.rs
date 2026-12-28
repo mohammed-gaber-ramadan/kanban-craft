@@ -97,6 +97,14 @@ pub enum Trigger {
         field_id: Option<Uuid>,
     },
     ChecklistCompleted {},
+    /// One item, not the whole checklist.
+    ItemAssigned {
+        #[serde(default)]
+        user_id: Option<Uuid>,
+    },
+    ItemCompleted {},
+    /// Watched by the scheduler: nothing happens on the board when time passes.
+    ItemOverdue {},
     DueDateSet {},
     Completion {
         done: bool,
@@ -142,12 +150,18 @@ impl Trigger {
             } => vec!["label_removed"],
             Trigger::PriorityChanged { .. } => vec!["priority_changed"],
             Trigger::FieldChanged { .. } => vec!["field_changed"],
-            Trigger::ChecklistCompleted {} => vec!["checklist_item_completed"],
+            Trigger::ChecklistCompleted {} | Trigger::ItemCompleted {} => {
+                vec!["checklist_item_completed"]
+            }
+            Trigger::ItemAssigned { .. } => vec!["checklist_item_assigned"],
             Trigger::DueDateSet {} => vec!["dates_changed"],
             Trigger::Completion { done: true } => vec!["card_completed"],
             Trigger::Completion { done: false } => vec!["card_reopened"],
             Trigger::CommentAdded { .. } => vec!["comment_added"],
-            Trigger::Schedule {} | Trigger::DueDate { .. } | Trigger::Button { .. } => vec![],
+            Trigger::Schedule {}
+            | Trigger::DueDate { .. }
+            | Trigger::Button { .. }
+            | Trigger::ItemOverdue {} => vec![],
         }
     }
 
@@ -417,6 +431,8 @@ pub struct RunRequest {
     pub reason: String,
     pub card_id: Option<Uuid>,
     pub activity_id: Option<Uuid>,
+    /// The checklist item it is about, when the scheduler found one.
+    pub item_id: Option<Uuid>,
     pub depth: i32,
     pub dry_run: bool,
     pub started_at: OffsetDateTime,
@@ -579,13 +595,41 @@ impl HourCheck for Option<u8> {
     }
 }
 
-/// Replaces the safe variables in `text` (anything else stays as typed).
+/// Replaces the safe variables in `text` (anything else stays as typed). One
+/// pass: a value that itself looks like a variable is never replaced again.
 pub fn fill(text: &str, vars: &HashMap<&str, String>) -> String {
-    let mut out = text.to_string();
-    for (k, v) in vars {
-        out = out.replace(&format!("{{{k}}}"), v);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let value = rest
+            .find('}')
+            .and_then(|close| vars.get(&rest[1..close]).map(|v| (close, v)));
+        match value {
+            Some((close, v)) => {
+                out.push_str(v);
+                rest = &rest[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
     }
+    out.push_str(rest);
     out
+}
+
+/// The checklist item a run is about, for its variables.
+#[derive(Debug, Clone, Default, FromRow)]
+struct ItemFacts {
+    checklist: String,
+    text: String,
+    assignee_id: Option<Uuid>,
+    assignee: Option<String>,
+    due: Option<String>,
+    overdue: bool,
 }
 
 // ------------------------------------------------------- card facts
@@ -819,7 +863,8 @@ impl WorkspaceTx {
             } => lists.push(*l),
             Trigger::Assignment {
                 user_id: Some(u), ..
-            } => people.push(*u),
+            }
+            | Trigger::ItemAssigned { user_id: Some(u) } => people.push(*u),
             Trigger::Label {
                 label_id: Some(l), ..
             } => labels.push(*l),
@@ -1184,6 +1229,52 @@ impl WorkspaceTx {
         .await?)
     }
 
+    /// Checklist items whose deadline has just passed, for a rule that waits for
+    /// that: within the last day, after the rule was made and after the
+    /// workspace got (or was imported with) this feature. Open items only.
+    pub async fn overdue_items(
+        &mut self,
+        id: Uuid,
+    ) -> Result<Vec<(Uuid, Uuid, OffsetDateTime)>, StoreError> {
+        Ok(sqlx::query_as(
+            "select c.id, i.id, i.due_at from automations a
+             join workspaces w on w.id = a.workspace_id
+             join cards c on c.board_id = a.board_id and c.archived_at is null
+             join lists l on l.id = c.list_id and l.archived_at is null
+             join checklist_items i on i.card_id = c.id and not i.done and i.linked_card_id is null
+             where a.id = $1 and a.enabled and a.trigger->>'type' = 'item_overdue'
+               and i.due_at <= now()
+               and i.due_at > greatest(now() - interval '1 day', a.created_at, w.notices_from)
+             order by i.due_at limit 500",
+        )
+        .bind(id)
+        .fetch_all(&mut *self.tx)
+        .await?)
+    }
+
+    async fn item_facts(
+        &mut self,
+        card_id: Uuid,
+        item_id: Option<Uuid>,
+        tz: &str,
+    ) -> Result<Option<ItemFacts>, StoreError> {
+        // Without an item (a test run), the card's first open one is the example.
+        Ok(sqlx::query_as::<_, ItemFacts>(
+            "select k.title as checklist, i.text, i.assignee_id, u.display_name as assignee,
+                    to_char(i.due_at at time zone $3, 'YYYY-MM-DD HH24:MI') as due,
+                    coalesce(i.due_at <= now(), false) and not i.done and i.linked_card_id is null as overdue
+             from checklist_items i join checklists k on k.id = i.checklist_id
+             left join users u on u.id = i.assignee_id
+             where i.card_id = $1 and ($2::uuid is null or i.id = $2)
+             order by i.done, k.position, i.position limit 1",
+        )
+        .bind(card_id)
+        .bind(item_id)
+        .bind(tz)
+        .fetch_optional(&mut *self.tx)
+        .await?)
+    }
+
     // ------------------------------------------------------------ engine
 
     async fn facts(&mut self, board_id: Uuid, card_id: Uuid) -> Result<Option<Facts>, StoreError> {
@@ -1269,7 +1360,7 @@ impl WorkspaceTx {
         &mut self,
         trigger: &Trigger,
         activity: Uuid,
-    ) -> Result<(bool, Option<Uuid>), StoreError> {
+    ) -> Result<(bool, Option<Uuid>, Option<Uuid>), StoreError> {
         #[allow(clippy::type_complexity)]
         let row: Option<(String, Option<Uuid>, Option<Uuid>, Json<Value>)> =
             sqlx::query_as("select kind, card_id, list_id, data from activities where id = $1")
@@ -1277,7 +1368,7 @@ impl WorkspaceTx {
                 .fetch_optional(&mut *self.tx)
                 .await?;
         let Some((kind, card, list, data)) = row else {
-            return Ok((false, None));
+            return Ok((false, None, None));
         };
         let data = data.0;
         let uuid = |k: &str| {
@@ -1291,7 +1382,9 @@ impl WorkspaceTx {
                 Trigger::CardCreated { list_id } | Trigger::CardMoved { to_list_id: list_id } => {
                     list_id.is_none() || *list_id == list
                 }
-                Trigger::Assignment { user_id, .. } => user_id.is_none() || *user_id == member,
+                Trigger::Assignment { user_id, .. } | Trigger::ItemAssigned { user_id } => {
+                    user_id.is_none() || *user_id == member
+                }
                 Trigger::Label { label_id, .. } => label_id.is_none() || *label_id == uuid("label_id"),
                 Trigger::PriorityChanged { to } => to.is_none() || data.get("to").and_then(Value::as_i64) == to.map(i64::from),
                 Trigger::FieldChanged { field_id } => field_id.is_none() || *field_id == uuid("field_id"),
@@ -1323,7 +1416,7 @@ impl WorkspaceTx {
                 }
                 _ => true,
             };
-        Ok((ok, member))
+        Ok((ok, member, uuid("item_id")))
     }
 
     /// Runs one automation. The caller commits on success (or rolls back a
@@ -1402,13 +1495,15 @@ impl WorkspaceTx {
         let actions: Vec<Action> = serde_json::from_value(a.actions.0.clone())
             .map_err(|_| StoreError::Invalid("invalid_actions"))?;
         let mut trigger_member = None;
+        let mut item_id = req.item_id;
         if let (Some(activity), "event") = (req.activity_id, req.reason.as_str()) {
-            let (ok, member) = self.trigger_matches(&trigger, activity).await?;
+            let (ok, member, item) = self.trigger_matches(&trigger, activity).await?;
             if !ok {
                 skip(&mut out, "The change didn't match the trigger.");
                 return Ok(out);
             }
             trigger_member = member;
+            item_id = item;
         }
         let fields = self.field_infos(board_id).await?;
         let now = OffsetDateTime::now_utc();
@@ -1417,6 +1512,44 @@ impl WorkspaceTx {
             .as_ref()
             .and_then(|s| s.0.get("tz").and_then(Value::as_str).map(str::to_owned))
             .unwrap_or_else(|| "UTC".into());
+        // The checklist item it is about, as it is now.
+        let about_item = matches!(
+            trigger,
+            Trigger::ItemAssigned { .. }
+                | Trigger::ItemCompleted {}
+                | Trigger::ItemOverdue {}
+                | Trigger::ChecklistCompleted {}
+        );
+        let mut item = ItemFacts::default();
+        if let (true, Some(card)) = (about_item, req.card_id) {
+            if item_id.is_some() || manual {
+                let zone: String = sqlx::query_scalar(
+                    "select coalesce((select time_zone from users where id = $1), $2)",
+                )
+                .bind(self.user_id)
+                .bind(&tz)
+                .fetch_one(&mut *self.tx)
+                .await?;
+                item = self
+                    .item_facts(card, item_id, &zone)
+                    .await?
+                    .unwrap_or_default();
+            }
+            trigger_member = trigger_member.or(item.assignee_id);
+            if matches!(trigger, Trigger::ItemOverdue {}) && !manual && !item.overdue {
+                skip(
+                    &mut out,
+                    "The item isn't overdue any more: it was finished, moved or removed.",
+                );
+                return Ok(out);
+            }
+        }
+        let item_vars = [
+            ("checklist.name", item.checklist),
+            ("item.title", item.text),
+            ("item.member", item.assignee.unwrap_or_default()),
+            ("item.due", item.due.unwrap_or_default()),
+        ];
         let board_name = self.board_title(board_id).await?;
         let me: String = sqlx::query_scalar("select display_name from users where id = $1")
             .bind(self.user_id)
@@ -1476,6 +1609,7 @@ impl WorkspaceTx {
             vars.insert("date", today.clone());
             vars.insert("member.name", me.clone());
             vars.insert("trigger.member", member_name.clone());
+            vars.extend(item_vars.iter().cloned());
             for action in actions.iter().filter(|x| !x.board_level()) {
                 if let Some(step) = self
                     .card_action(board_id, card, &facts, action, &vars, trigger_member, &tz)
@@ -1491,6 +1625,7 @@ impl WorkspaceTx {
         vars.insert("date", today.clone());
         vars.insert("member.name", me.clone());
         vars.insert("trigger.member", member_name.clone());
+        vars.extend(item_vars.iter().cloned());
         let card_needed = has_card_actions && matched == 0;
         for action in actions.iter().filter(|x| x.board_level()) {
             if card_needed && matches!(a.kind.as_str(), "rule" | "due_date" | "card_button") {
@@ -1594,7 +1729,8 @@ impl WorkspaceTx {
         Ok(match action {
             Action::CopyCard { list_id } => {
                 let copy = self.duplicate_card(board_id, card, *list_id, title).await?;
-                self.copy_card_parts(card, copy.id, true, true).await?;
+                self.copy_card_parts(card, copy.id, &crate::copies::CopyParts::automatic())
+                    .await?;
                 Some(format!("Copied “{title}”"))
             }
             Action::MoveCard { list_id, top } => {
@@ -1909,9 +2045,9 @@ impl WorkspaceTx {
                     Some(t) => {
                         let name = (!title.trim().is_empty()).then_some(title.as_str());
                         let opts = crate::templates::ApplyOptions {
-                            assignees: true,
-                            dates: true,
-                            attachments: true,
+                            assignees: Some(true),
+                            dates: Some(true),
+                            attachments: Some(true),
                             timezone: Some(tz.to_string()),
                         };
                         let mut t = t;

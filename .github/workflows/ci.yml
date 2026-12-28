@@ -106,6 +106,25 @@ jobs:
       - name: Run browser tests in isolated groups
         run: node scripts/e2e-parts.mjs
 
+  # Kanban Craft's own scripts, on the system they are for: a backup is made, damaged,
+  # interrupted, and loaded into two throwaway installations.
+  restore:
+    runs-on: windows-latest
+    needs: [rust, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: PostgreSQL programs (portable, into the project folder)
+        shell: powershell
+        run: .\scripts\install-postgres.ps1
+      - run: cargo build --release -p tc-app
+      - name: Back up, restore and compare
+        run: node scripts/rehearse-restore.mjs
+
   secrets:
     runs-on: ubuntu-latest
     steps:

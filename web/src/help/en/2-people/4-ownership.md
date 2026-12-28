@@ -14,4 +14,6 @@ You become an admin.
 > [!WARNING]
 > You can’t take this back yourself. Only the new owner can give the ownership back to you.
 
+You need this too before you [delete your account](help:delete-account), if others work in the workspace.
+
 After that you can leave the workspace, if you want to, with **Leave workspace**.

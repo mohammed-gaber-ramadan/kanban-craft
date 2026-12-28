@@ -177,7 +177,7 @@ test("properties: each one is changed where it is shown", async ({ page, browser
   await expect(panel.getByTestId("card-properties")).toBeVisible();
 
   // A new card is calm: sections it doesn't use aren't there.
-  for (const id of ["checklist", "card-buttons", "card-location", "card-time", "card-dependencies", "attachment"]) await expect(panel.getByTestId(id), id).toHaveCount(0);
+  for (const id of ["checklist", "card-buttons", "card-location", "card-time", "card-relations", "attachment"]) await expect(panel.getByTestId(id), id).toHaveCount(0);
   expect(await axe(page, "v2-minimal")).toEqual([]);
   await screenshot(page, "v2-desktop-minimal.png");
 

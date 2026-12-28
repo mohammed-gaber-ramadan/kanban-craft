@@ -2,25 +2,30 @@
 // fresh test database (never real data). Opt-in, see web/src/help/README.md:
 //   TC_HELP_SHOTS=1 npx playwright test --project=help-pictures
 // Writes web/public/help/*.webp and their sizes to web/src/help/en/pictures.json.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Locator } from "@playwright/test";
+import { sql } from "./db";
 import { ROOT } from "./env";
-import { apiCall, card, clearToasts, lane } from "./helpers";
-import { day, seed, seedMore } from "./sample";
+import { apiCall, card, clearToasts, lane, signIn } from "./helpers";
+import { exported } from "./kit";
+import { day, MAYA, SAM, seed, seedMore } from "./sample";
 
 const OUT = path.join(ROOT, "web", "public", "help");
 const SIZES = path.join(ROOT, "web", "src", "help", "en", "pictures.json");
 const HOME = "http://localhost:8787";
+// TC_HELP_ONLY=profile,sessions leaves every other picture as it is.
+const ONLY = process.env.TC_HELP_ONLY?.split(",");
 
 test("Help Center pictures from sample data", async ({ page, browser }) => {
   test.setTimeout(240_000);
   mkdirSync(OUT, { recursive: true });
-  const sizes: Record<string, number[]> = {};
+  const sizes: Record<string, number[]> = ONLY ? JSON.parse(readFileSync(SIZES, "utf8")) : {};
   const studio = await (await browser.newContext()).newPage(); // turns PNG into WebP
 
   /** Takes one picture: `marks` get the numbers 1, 2, 3…; `of` cuts it to that part. */
   async function pic(name: string, marks: Locator[] = [], of?: Locator, tall = 2000) {
+    if (ONLY && !ONLY.includes(name)) return;
     await clearToasts(page);
     await page.mouse.move(0, 0);
     await page.evaluate(
@@ -101,7 +106,7 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   }
   const lists = (await apiCall<{ extras: { checklists: { items: { id: string }[] }[] } }>(page, "GET", `${B}/cards/${ids.hero}`)).extras;
   const items = lists.checklists[0]!.items;
-  await apiCall(page, "PATCH", `${B}/cards/${ids.hero}/checklist-items/${items[3]!.id}`, { assignee_id: ids.users.leo, due_at: day(1) });
+  await apiCall(page, "PATCH", `${B}/cards/${ids.hero}/checklist-items/${items[3]!.id}`, { assignee_id: ids.users.leo, due_at: day(1), reminder_minutes: 60 });
   await apiCall(page, "PATCH", `${B}/cards/${ids.hero}/checklist-items/${items[4]!.id}`, { assignee_id: ids.users.priya, due_at: day(5) });
   await apiCall(page, "POST", `${W}/invitations`, { role: "viewer" });
 
@@ -205,9 +210,9 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   await page.keyboard.press("Escape");
   await page.goto(board);
   await page.keyboard.press("Control+k");
-  await id("palette-input").fill("home page");
-  await expect(page.locator('[data-item^="sc-"]').first()).toBeVisible();
-  await pic("search", [], id("command-palette"), 460);
+  await id("palette-input").fill("hero");
+  await expect(id("command-palette")).toContainText("hero-concept.png");
+  await pic("search", [], id("command-palette"), 560);
   await page.keyboard.press("Escape");
 
   // Home, My work, and the workspace.
@@ -248,6 +253,18 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   await out.getByTestId("export-start").click();
   await expect(out.getByTestId("export-ready")).toBeVisible();
   await pic("export", [], out);
+
+  // Old archived cards, in this test database only.
+  sql("update cards set archived_at = now() - interval '400 days' where title in ('Old sitemap', 'Print brochure')");
+  const old = id("retention");
+  await old.getByTestId("retention-archived").check();
+  await old.getByTestId("retention-archived-days").fill("365");
+  await old.getByTestId("retention-activity").check();
+  await old.getByTestId("retention-activity-days").fill("730");
+  await expect(old.getByTestId("preview-cards")).toHaveText("2");
+  const box = (name: string) => old.locator(".rounded-lg", { has: page.getByTestId(name) }).first();
+  await old.getByTestId("retention-save").scrollIntoViewIfNeeded();
+  await pic("data-retention", [box("retention-archived"), box("retention-activity"), old.getByTestId("retention-preview"), old.getByTestId("retention-save")], old);
   await page.keyboard.press("Escape");
 
   // Themes, and the page for AI assistants.
@@ -271,6 +288,128 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   await pic("tokens", [tokens.getByTestId("token-new"), tokens.getByTestId("token").first(), tokens.getByTestId("token-revoke").first()], tokens);
   await pic("claude-desktop", [], id("dev-desktop"));
   await pic("chatgpt", [], id("dev-chatgpt"), 928);
+
+  // What came with 0.6.0: following up checklist items, linked cards, shared
+  // filters, templates of a board, and the two imports.
+  await page.unroute("**/downloads/kanban-craft.mcpb");
+  await page.setViewportSize({ width: 1280, height: 1040 });
+  await page.goto(`${board}/c/${ids.hero}`);
+  const todo = panel.getByTestId("checklist-item").filter({ hasText: "Responsive layouts" });
+  await todo.scrollIntoViewIfNeeded();
+  await todo.getByTestId("item-due").click();
+  await expect(id("item-due-popover").getByTestId("item-reminder")).toContainText("1 hour before");
+  await pic("item-reminder", [], id("item-due-popover"));
+  await page.keyboard.press("Escape");
+  await todo.getByTestId("item-menu").click();
+  await id("item-convert").click();
+  await expect(id("convert-form")).toBeVisible();
+  await pic("item-to-card", [], page.locator('[data-slot="popover-content"]', { has: id("convert-form") }));
+  await page.keyboard.press("Escape");
+
+  await apiCall(page, "PATCH", `${B}/extensions/dependencies`, { enabled: true });
+  const tiles = (await apiCall<{ board: { cards: { id: string; title: string }[] } }>(page, "GET", B)).board.cards;
+  const cardId = (title: string) => tiles.find((c) => c.title === title)!.id;
+  const waits = (who: string, what: string) => apiCall(page, "PUT", `${B}/cards/${cardId(who)}/blockers/${cardId(what)}`);
+  await apiCall(page, "PUT", `${B}/cards/${cardId("Update brand colours")}/dates`, { start_at: day(-6, 9), due_at: day(-4), due_complete: false, reminder_minutes: null });
+  await apiCall(page, "PUT", `${B}/cards/${cardId("Write the launch announcement")}/dates`, { start_at: day(5, 9), due_at: day(8), due_complete: false, reminder_minutes: null });
+  await waits("Design the new home page", "Update brand colours");
+  await waits("Write the launch announcement", "Design the new home page");
+  await waits("Plan the newsletter sequence", "Build the pricing page");
+  await apiCall(page, "POST", `${B}/cards/${ids.hero}/links`, { kind: "related", card_id: cardId("Collect customer quotes for the home page") });
+  await page.reload();
+  await panel.getByTestId("card-relations").scrollIntoViewIfNeeded();
+  await pic("relationships", [], panel.getByTestId("card-relations"));
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${board}?view=timeline`);
+  await id("timeline-show-deps").click();
+  await expect(id("timeline-line")).toHaveCount(3);
+  await pic("dependencies");
+
+  await page.goto(board);
+  await id("open-filters").click();
+  const sheet = id("filter-sheet");
+  await sheet.getByTestId("filter-relation-blocked").click();
+  await sheet.getByTestId("saved-filter-name").fill("Waiting for others");
+  await sheet.getByTestId("save-filter").click();
+  await sheet.getByTestId("saved-filter-menu").click();
+  await id("share-filter").click();
+  await expect(sheet.getByTestId("filter-shared")).toBeVisible();
+  const saved = sheet.locator("section", { has: id("saved-filter-name") });
+  await saved.scrollIntoViewIfNeeded();
+  await pic("shared-filter", [], saved);
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await page.goto(board);
+  await id("board-menu").click();
+  await id("board-save-template").click();
+  await id("save-template-dialog").getByTestId("save-template-as-custom").check();
+  await pic("save-template", [], id("save-template-dialog"));
+  await page.keyboard.press("Escape");
+
+  await id("board-menu").click();
+  await id("board-import-csv").click();
+  const csv = id("import-csv-dialog");
+  const rows = ["Title,Description,List,Priority,Due Date,Owner", "Prepare proposal,Review customer requirements,To do,High,2027-01-15,Maya Chen", "Review design,Approve latest screens,In progress,Medium,2027-01-20,Leo Martins"];
+  await csv.getByTestId("csv-file").setInputFiles({ name: "launch-plan.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n")) });
+  await expect(csv.getByTestId("csv-column-0")).toContainText("Card title");
+  await expect(csv.getByTestId("csv-column-5")).toContainText("Assignees");
+  await pic("import-csv", [], csv);
+  await page.keyboard.press("Escape");
+
+  const file = await exported(page, ids.ws, "zip");
+  await page.goto("/#/");
+  await page.getByRole("button", { name: "New workspace" }).first().click();
+  await id("import-workspace").click();
+  const load = id("import-workspace-dialog");
+  await load.getByTestId("import-file").setInputFiles({ name: "northwind-studio.zip", mimeType: "application/zip", buffer: file });
+  await expect(load.getByTestId("import-preview")).toBeVisible({ timeout: 30_000 });
+  await pic("import-workspace", [], load);
+  await load.getByTestId("import-preview-cancel").click();
+  await page.goto("/#/");
+
+  // Your account. Two more devices, and one attempt with a wrong password.
+  const DEVICES = [
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+  ];
+  for (const userAgent of DEVICES) {
+    const other = await (await browser.newContext({ userAgent })).newPage();
+    await other.goto("/");
+    if (userAgent === DEVICES[0]) await other.evaluate((email) => fetch("/api/auth/sign-in", { method: "POST", headers: { "Content-Type": "application/json", "X-TC-Request": "1" }, body: JSON.stringify({ email, password: "a wrong passphrase" }) }), MAYA.email);
+    await signIn(other, MAYA);
+  }
+  await apiCall(page, "PUT", "/api/me/profile", { display_name: "Maya Chen", avatar_color: "purple", avatar_initials: null, format_locale: "en-GB", time_zone: "Europe/Berlin" });
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await page.goto("/#/account/profile");
+  await page.reload();
+  await expect(id("format-example")).toBeVisible();
+  const main = page.getByRole("main");
+  await pic("profile", [page.getByLabel("Display name"), page.getByLabel("Avatar initials"), id("format-locale"), page.getByLabel("Time zone", { exact: true })], main, 1100);
+  await page.goto("/#/account/sessions");
+  await expect(id("session")).toHaveCount(3);
+  const here = id("session").filter({ hasText: "This device" });
+  await pic("sessions", [here, id("session-end").first(), id("end-others"), id("end-all")], id("sessions"));
+  await page.goto("/#/account/activity");
+  await expect(id("log-entry").first()).toBeVisible();
+  await pic("security-activity", [], id("security-log"), 760);
+  await page.goto("/#/admin/recovery");
+  await expect(id("recovery-method")).toContainText("no email server");
+  await pic("password-recovery", [], id("admin-recovery"));
+  // Deleting an account, as somebody who owns nothing sees it.
+  await page.context().clearCookies();
+  await signIn(page, SAM);
+  await page.goto("/#/account/privacy");
+  const bye = id("delete-account");
+  await id("delete-start").click();
+  await pic("delete-account", [bye.getByRole("heading", { name: "What is deleted" }), bye.getByRole("heading", { name: "What stays" }), id("delete-confirm")], bye);
+  await page.context().clearCookies();
+  await page.goto("/#/forgot-password");
+  await page.reload();
+  await expect(id("ask-reset")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await pic("forgot-password");
 
   writeFileSync(SIZES, `${JSON.stringify(Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2)}\n`);
 });

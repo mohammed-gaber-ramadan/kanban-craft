@@ -28,14 +28,19 @@ automation.
 A card can have several checklists. Each item can have:
 
 - **one person**, chosen from the people who can open the board;
-- **one due date and time**, in your own time zone (the picker says which). Everyone sees the same moment in theirs.
+- **one due date and time**, in your own time zone (the picker says which). Everyone sees the same moment in theirs;
+- **a reminder** before that, chosen with the date.
 
 The deadline shows as planned, soon, overdue or complete, in words and with an icon. Select the person or the date to
 change it; **Clear due date** and **Remove** take it off. The ⋯ menu edits or deletes the item. Someone who loses
 access to the board is taken off their items; the items stay.
 
-Items given to you appear in **My work** and on the home page, and items with a deadline in the board's calendar. A
-checklist deadline sends no notification and starts no automation.
+Items given to you appear in **My work** and on the home page, and items with a deadline in the board's calendar. You are told
+when someone gives you an item, at its reminder, and once when it is overdue. A switch at the end of the notification list turns
+that off. Automation rules can start from items too.
+
+**Convert to card** in the ⋯ menu makes a card of an item, on any list you can edit. The item stays as a link to it and is ticked
+when the card is done.
 
 ## Card buttons
 
@@ -53,6 +58,12 @@ the place and its coordinates. **Open map** opens the board's own Map view, so n
 attachment, a card button, a location, or a section of the board's extensions. On a phone the choices come up from the
 bottom. A section that a card can have only once, and already has, is left out. Sections can be folded; the choice is
 remembered on this device.
+
+## Relationships
+
+**Add → Link card** says that the card is related to another one, is its duplicate, or has a duplicate; with the extension
+*Dependencies and blockers* also that it blocks another or is blocked by it. The section appears only when there is a link. Choosing a
+linked card shows a small preview; **Open card** goes there. Cards you can't see are counted, never named.
 
 ## Links and other boards
 

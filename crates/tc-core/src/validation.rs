@@ -94,6 +94,70 @@ pub fn validate_password(password: &str) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// The colours a person can give their avatar; the web app knows how each looks.
+pub const AVATAR_COLORS: &[&str] = &[
+    "blue", "teal", "green", "olive", "amber", "orange", "red", "pink", "purple", "slate",
+];
+
+/// How dates and numbers can be written. Formats only: the app's own language
+/// is a separate matter. Right-to-left scripts and other calendars wait until
+/// the interface supports them. The web app shows the same list (tested there).
+#[rustfmt::skip]
+pub const FORMAT_LOCALES: &[&str] = &[
+    "bg-BG", "ca-ES", "cs-CZ", "da-DK", "de-AT", "de-CH", "de-DE", "el-GR", "en-AU", "en-CA",
+    "en-GB", "en-IE", "en-IN", "en-NZ", "en-US", "en-ZA", "es-AR", "es-ES", "es-MX", "et-EE",
+    "fi-FI", "fr-BE", "fr-CA", "fr-CH", "fr-FR", "hr-HR", "hu-HU", "id-ID", "it-IT", "ja-JP",
+    "ko-KR", "lt-LT", "lv-LV", "nb-NO", "nl-BE", "nl-NL", "pl-PL", "pt-BR", "pt-PT", "ro-RO",
+    "ru-RU", "sk-SK", "sl-SI", "sv-SE", "tr-TR", "uk-UA", "vi-VN", "zh-CN", "zh-TW",
+];
+
+pub fn avatar_color(raw: &str) -> Result<String, ValidationError> {
+    AVATAR_COLORS
+        .contains(&raw)
+        .then(|| raw.to_string())
+        .ok_or_else(|| ValidationError::new("avatar_color", "invalid_color"))
+}
+
+pub fn format_locale(raw: &str) -> Result<String, ValidationError> {
+    FORMAT_LOCALES
+        .contains(&raw)
+        .then(|| raw.to_string())
+        .ok_or_else(|| ValidationError::new("format_locale", "invalid_locale"))
+}
+
+/// One to three letters or digits of any script.
+pub fn avatar_initials(raw: &str) -> Result<String, ValidationError> {
+    let value = raw.trim();
+    let bad = |code| Err(ValidationError::new("avatar_initials", code));
+    if value.is_empty() {
+        return bad("required");
+    }
+    if value.chars().count() > 3 {
+        return bad("too_long");
+    }
+    if !value.chars().all(char::is_alphanumeric) {
+        return bad("invalid_characters");
+    }
+    Ok(value.to_string())
+}
+
+/// Days archived items and activity can be kept before retention removes them.
+pub const ARCHIVED_DAYS: std::ops::RangeInclusive<i32> = 7..=3650;
+pub const ACTIVITY_DAYS: std::ops::RangeInclusive<i32> = 30..=3650;
+pub const SECURITY_LOG_DAYS: std::ops::RangeInclusive<i32> = 30..=3650;
+
+pub fn days_within(
+    field: &'static str,
+    days: i32,
+    range: std::ops::RangeInclusive<i32>,
+) -> Result<i32, ValidationError> {
+    if range.contains(&days) {
+        Ok(days)
+    } else {
+        Err(ValidationError::new(field, "days_out_of_range"))
+    }
+}
+
 fn validate_text(field: &'static str, raw: &str, max: usize) -> Result<String, ValidationError> {
     let value = raw.trim();
     if value.is_empty() {
@@ -333,7 +397,7 @@ pub fn link_url(raw: &str) -> Result<String, ValidationError> {
 }
 
 /// Reminder choices, in minutes before the due date.
-pub const REMINDER_MINUTES: &[i32] = &[0, 5, 15, 60, 120, 1440, 2880];
+pub const REMINDER_MINUTES: &[i32] = &[0, 5, 15, 60, 120, 1440, 2880, 10080];
 
 pub fn reminder_minutes(raw: Option<i32>) -> Result<Option<i32>, ValidationError> {
     match raw {
@@ -479,5 +543,44 @@ mod tests {
             board_background("red; background:url(x)").unwrap_err().code,
             "invalid_background"
         );
+    }
+
+    #[test]
+    fn profiles() {
+        assert_eq!(avatar_initials(" bb ").unwrap(), "bb");
+        assert_eq!(avatar_initials("خط").unwrap(), "خط");
+        for (wrong, code) in [
+            ("", "required"),
+            ("ABCD", "too_long"),
+            ("<b", "invalid_characters"),
+            ("🙂", "invalid_characters"),
+        ] {
+            assert_eq!(avatar_initials(wrong).unwrap_err().code, code, "{wrong}");
+        }
+        assert!(AVATAR_COLORS.iter().all(|c| avatar_color(c).is_ok()));
+        assert_eq!(avatar_color("#ff0000").unwrap_err().code, "invalid_color");
+        assert!(format_locale("de-DE").is_ok());
+        for wrong in ["de", "de_DE", "xx-XX", ""] {
+            assert_eq!(format_locale(wrong).unwrap_err().code, "invalid_locale");
+        }
+    }
+
+    #[test]
+    fn retention_days() {
+        for (range, least) in [
+            (ARCHIVED_DAYS, 7),
+            (ACTIVITY_DAYS, 30),
+            (SECURITY_LOG_DAYS, 30),
+        ] {
+            for ok in [least, 3650] {
+                assert_eq!(days_within("days", ok, range.clone()).unwrap(), ok);
+            }
+            for wrong in [i32::MIN, -1, 0, least - 1, 3651, i32::MAX] {
+                assert_eq!(
+                    days_within("days", wrong, range.clone()).unwrap_err().code,
+                    "days_out_of_range"
+                );
+            }
+        }
     }
 }

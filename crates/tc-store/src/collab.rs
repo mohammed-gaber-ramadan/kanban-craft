@@ -22,6 +22,8 @@ pub struct Person {
     pub id: Uuid,
     pub display_name: String,
     pub email: String,
+    /// Colour and initials they chose (`teal/AB`), if any.
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow, Serialize)]
@@ -43,8 +45,19 @@ pub struct ChecklistItem {
     pub done_at: Option<OffsetDateTime>,
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_avatar: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub due_at: Option<OffsetDateTime>,
+    /// Minutes before the deadline to remind the person responsible.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reminder_minutes: Option<i32>,
+    /// The item became a card: it is only a reference, and its tick follows
+    /// that card. `linked_card` is left out when the reader can't see the card.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_card: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub linked_card: Option<Json<Value>>,
 }
 
 /// Changes to a checklist item; what is `None` stays as it is.
@@ -54,8 +67,35 @@ pub struct ItemChange<'a> {
     pub done: Option<bool>,
     /// `Some(None)` removes the assignee.
     pub assignee: Option<Option<Uuid>>,
-    /// `Some(None)` removes the due date and time.
+    /// `Some(None)` removes the due date and time (and the reminder with it).
     pub due_at: Option<Option<OffsetDateTime>>,
+    /// Minutes before the deadline; `Some(None)` removes the reminder.
+    pub reminder: Option<Option<i32>>,
+}
+
+/// Turning a checklist item into a card.
+#[derive(Debug, Clone)]
+pub struct ItemToCard<'a> {
+    pub title: &'a str,
+    pub list_id: Uuid,
+    pub keep_assignee: bool,
+    /// The deadline and its reminder.
+    pub keep_due: bool,
+    /// Whether a ticked item becomes a completed card.
+    pub keep_done: bool,
+}
+
+/// An item as it is before a change.
+#[derive(FromRow)]
+struct ItemBefore {
+    text: String,
+    done: bool,
+    done_by: Option<Uuid>,
+    assignee_id: Option<Uuid>,
+    due_at: Option<OffsetDateTime>,
+    reminder_minutes: Option<i32>,
+    linked_card_id: Option<Uuid>,
+    checklist: String,
 }
 
 fn rfc3339(t: OffsetDateTime) -> Option<String> {
@@ -87,6 +127,8 @@ pub struct Attachment {
     pub size_bytes: Option<i64>,
     pub uploader_id: Option<Uuid>,
     pub uploader_name: Option<String>,
+    /// Its file didn't come along when the workspace was imported.
+    pub unavailable: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -108,6 +150,8 @@ pub struct Comment {
     pub parent_id: Option<Uuid>,
     pub author_id: Option<Uuid>,
     pub author_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_avatar: Option<String>,
     pub body: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -121,6 +165,8 @@ pub struct Activity {
     pub id: Uuid,
     pub actor_id: Option<Uuid>,
     pub actor_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_avatar: Option<String>,
     pub kind: String,
     pub data: Json<Value>,
     #[serde(with = "time::serde::rfc3339")]
@@ -310,11 +356,14 @@ impl WorkspaceTx {
         // notifications are visible only to the person they are for.
         let notified: Vec<Uuid> = sqlx::query_scalar(
             "select u from (select distinct unnest($1::uuid[]) as u) t
-             where u <> $2 and tc_user_can_view_board(u, $3)",
+             where u <> $2 and tc_user_can_view_board(u, $3)
+               and (not $4 or exists (select 1 from users x where x.id = u and x.checklist_notices))",
         )
         .bind(users)
         .bind(self.user_id)
         .bind(board_id)
+        // Notices about checklist items can be switched off by each person.
+        .bind(kind.starts_with("item_"))
         .fetch_all(&mut *self.tx)
         .await?;
         if notified.is_empty() {
@@ -368,7 +417,7 @@ impl WorkspaceTx {
     /// People who can see the board (assignable and mentionable).
     pub async fn board_people(&mut self, board_id: Uuid) -> Result<Vec<Person>, StoreError> {
         Ok(sqlx::query_as::<_, Person>(
-            "select u.id, u.display_name, u.email::text as email
+            "select u.id, u.display_name, u.email::text as email, u.avatar
              from workspace_members m join users u on u.id = m.user_id
              where m.workspace_id = $1 and tc_user_can_view_board(m.user_id, $2)
              order by lower(u.display_name), u.id",
@@ -403,7 +452,7 @@ impl WorkspaceTx {
         .fetch_one(&mut *self.tx)
         .await?;
         let assignees = sqlx::query_as::<_, Person>(
-            "select u.id, u.display_name, u.email::text as email
+            "select u.id, u.display_name, u.email::text as email, u.avatar
              from card_assignees a join users u on u.id = a.user_id
              where a.card_id = $1 order by a.assigned_at, u.id",
         )
@@ -427,8 +476,13 @@ impl WorkspaceTx {
         .await?;
         let items = sqlx::query_as::<_, ChecklistItem>(
             "select i.id, i.checklist_id, i.text, i.position, i.done, i.done_by, i.done_at,
-                    i.assignee_id, u.display_name as assignee_name, i.due_at
+                    i.assignee_id, u.display_name as assignee_name, u.avatar as assignee_avatar, i.due_at,
+                    i.reminder_minutes, i.linked_card_id is not null as is_card,
+                    case when k.id is not null then jsonb_build_object('id', k.id, 'title', k.title, 'board_id', k.board_id,
+                        'list_title', kl.title, 'archived', k.archived_at is not null) end as linked_card
              from checklist_items i left join users u on u.id = i.assignee_id
+             left join cards k on k.id = i.linked_card_id
+             left join lists kl on kl.id = k.list_id
              where i.card_id = $1 order by i.position, i.id",
         )
         .bind(card_id)
@@ -447,7 +501,7 @@ impl WorkspaceTx {
             .collect();
         let attachments = self.attachments(card_id).await?;
         let comments = sqlx::query_as::<_, Comment>(
-            "select c.id, c.parent_id, c.author_id, u.display_name as author_name,
+            "select c.id, c.parent_id, c.author_id, coalesce(u.display_name, c.author_name) as author_name, u.avatar as author_avatar,
                     case when c.deleted_at is null then c.body else '' end as body,
                     c.created_at, c.edited_at, c.deleted_at is not null as deleted
              from comments c left join users u on u.id = c.author_id
@@ -457,7 +511,7 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         let activity = sqlx::query_as::<_, Activity>(
-            "select a.id, a.actor_id, u.display_name as actor_name, a.kind, a.data, a.created_at, a.automation_id,
+            "select a.id, a.actor_id, coalesce(u.display_name, a.actor_name) as actor_name, u.avatar as actor_avatar, a.kind, a.data, a.created_at, a.automation_id,
                     (select x.name from automations x where x.id = a.automation_id) as automation_name
              from activities a left join users u on u.id = a.actor_id
              where a.card_id = $1 order by a.created_at desc, a.id desc limit 200",
@@ -862,8 +916,45 @@ impl WorkspaceTx {
             };
             self.log(board_id, Some(card_id), None, kind, json!({}))
                 .await?;
+            self.after_completion(card_id, dates.due_complete).await?;
+            effects.notified = self.notified.clone();
         }
         Ok(effects)
+    }
+
+    /// What follows from completing or reopening a card: the checklist items it
+    /// came from say so in their own cards' history (their ticks already
+    /// followed, by trigger), and people waiting for it are told.
+    async fn after_completion(&mut self, card_id: Uuid, done: bool) -> Result<(), StoreError> {
+        let items: Vec<(Uuid, Uuid, Uuid, String, String)> = sqlx::query_as(
+            "select c.board_id, c.id, i.id, i.text, k.title
+             from checklist_items i join checklists k on k.id = i.checklist_id join cards c on c.id = i.card_id
+             where i.linked_card_id = $1 and tc_can_edit_card(c.id) and c.archived_at is null",
+        )
+        .bind(card_id)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        for (board, parent, item, text, checklist) in items {
+            let kind = if done {
+                "checklist_item_completed"
+            } else {
+                "checklist_item_reopened"
+            };
+            self.log(
+                board,
+                Some(parent),
+                None,
+                kind,
+                json!({ "text": text, "item_id": item, "checklist": checklist }),
+            )
+            .await?;
+        }
+        let told: Vec<Uuid> = sqlx::query_scalar("select tc_blocker_notices($1)")
+            .bind(card_id)
+            .fetch_all(&mut *self.tx)
+            .await?;
+        self.notified.extend(told);
+        Ok(())
     }
 
     // ------------------------------------------------------------- checklists
@@ -1038,20 +1129,24 @@ impl WorkspaceTx {
             done,
             assignee,
             due_at,
+            reminder,
         } = change;
-        self.editable_card(board_id, card_id).await?;
-        #[allow(clippy::type_complexity)]
-        let row: Option<(String, bool, Option<Uuid>, Option<OffsetDateTime>)> = sqlx::query_as(
-            "select text, done, assignee_id, due_at from checklist_items
-             where id = $1 and card_id = $2 for update",
-        )
-        .bind(item_id)
-        .bind(card_id)
-        .fetch_optional(&mut *self.tx)
-        .await?;
-        let (old_text, old_done, old_assignee, old_due) = row.ok_or(StoreError::NotFound)?;
+        let (_, card_title) = self.editable_card(board_id, card_id).await?;
+        let before = self.item_before(card_id, item_id).await?;
+        if before.linked_card_id.is_some() {
+            // Everything about it is changed on the card it became.
+            return Err(StoreError::Conflict("item_is_card"));
+        }
+        let (old_text, old_done, old_assignee, old_due) =
+            (before.text, before.done, before.assignee_id, before.due_at);
+        let checklist = before.checklist;
         let assignee = assignee.filter(|a| *a != old_assignee);
         let due_at = due_at.filter(|d| *d != old_due);
+        let due_now = due_at.unwrap_or(old_due);
+        if due_now.is_none() && reminder.flatten().is_some() {
+            return Err(StoreError::Invalid("reminder_without_due"));
+        }
+        let reminder = due_now.and(reminder.unwrap_or(before.reminder_minutes));
         if let Some(Some(person)) = assignee {
             let eligible: bool = sqlx::query_scalar("select tc_user_can_view_board($1, $2)")
                 .bind(person)
@@ -1069,7 +1164,8 @@ impl WorkspaceTx {
                 done_by = case when coalesce($3, done) then coalesce(case when done then done_by end, $4) end,
                 done_at = case when coalesce($3, done) then coalesce(case when done then done_at end, now()) end,
                 assignee_id = case when $5 then $6 else assignee_id end,
-                due_at = case when $7 then $8 else due_at end
+                due_at = case when $7 then $8 else due_at end,
+                reminder_minutes = $9
              where id = $1",
         )
         .bind(item_id)
@@ -1080,23 +1176,25 @@ impl WorkspaceTx {
         .bind(assignee.flatten())
         .bind(due_at.is_some())
         .bind(due_at.flatten())
+        .bind(reminder)
         .execute(&mut *self.tx)
         .await?;
         let shown = text.unwrap_or(&old_text).to_string();
+        let about = |more: Value| {
+            let mut data = json!({ "text": shown, "item_id": item_id, "checklist": checklist });
+            if let (Some(d), Some(m)) = (data.as_object_mut(), more.as_object()) {
+                d.extend(m.clone());
+            }
+            data
+        };
         if let Some(d) = done.filter(|d| *d != old_done) {
             let kind = if d {
                 "checklist_item_completed"
             } else {
                 "checklist_item_reopened"
             };
-            self.log(
-                board_id,
-                Some(card_id),
-                None,
-                kind,
-                json!({ "text": shown }),
-            )
-            .await?;
+            self.log(board_id, Some(card_id), None, kind, about(json!({})))
+                .await?;
         }
         if let Some(t) = text.filter(|t| *t != old_text) {
             self.log(
@@ -1112,7 +1210,7 @@ impl WorkspaceTx {
             let (kind, person) = match (to, old_assignee) {
                 (Some(p), _) => ("checklist_item_assigned", p),
                 (None, Some(p)) => ("checklist_item_unassigned", p),
-                (None, None) => return Ok(()),
+                (None, None) => unreachable!("only real changes are left"),
             };
             let name = self.person_name(person).await?;
             self.log(
@@ -1120,9 +1218,21 @@ impl WorkspaceTx {
                 Some(card_id),
                 None,
                 kind,
-                json!({ "text": shown, "user_id": person, "name": name }),
+                about(json!({ "user_id": person, "name": name })),
             )
             .await?;
+            if to.is_some() {
+                let board = self.board_title(board_id).await?;
+                self.notify(
+                    &[person],
+                    "item_assigned",
+                    board_id,
+                    Some(card_id),
+                    json!({ "card": card_title, "board": board, "item": shown, "item_id": item_id,
+                            "due_at": due_now.and_then(rfc3339) }),
+                )
+                .await?;
+            }
         }
         if let Some(to) = due_at {
             let kind = if to.is_some() {
@@ -1135,11 +1245,107 @@ impl WorkspaceTx {
                 Some(card_id),
                 None,
                 kind,
-                json!({ "text": shown, "due_at": to.and_then(rfc3339) }),
+                about(json!({ "due_at": to.and_then(rfc3339) })),
             )
             .await?;
         }
         Ok(())
+    }
+
+    async fn item_before(
+        &mut self,
+        card_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<ItemBefore, StoreError> {
+        sqlx::query_as::<_, ItemBefore>(
+            "select i.text, i.done, i.done_by, i.assignee_id, i.due_at, i.reminder_minutes, i.linked_card_id,
+                    k.title as checklist
+             from checklist_items i join checklists k on k.id = i.checklist_id
+             where i.id = $1 and i.card_id = $2 for update of i",
+        )
+        .bind(item_id)
+        .bind(card_id)
+        .fetch_optional(&mut *self.tx)
+        .await?
+        .ok_or(StoreError::NotFound)
+    }
+
+    /// Turns a checklist item into a card of its own on the same board. The
+    /// item stays in its checklist as a reference: who is responsible, the
+    /// deadline and the reminder move to the card, and from then on the item is
+    /// ticked exactly when the card is complete. Returns the card and whether it
+    /// is new: asking twice gives the same card.
+    pub async fn item_to_card(
+        &mut self,
+        board_id: Uuid,
+        card_id: Uuid,
+        item_id: Uuid,
+        want: ItemToCard<'_>,
+    ) -> Result<(Uuid, bool), StoreError> {
+        let (_, parent) = self.editable_card(board_id, card_id).await?;
+        let item = self.item_before(card_id, item_id).await?;
+        if let Some(existing) = item.linked_card_id {
+            return Ok((existing, false));
+        }
+        let card = self
+            .create_card(board_id, want.list_id, want.title)
+            .await?
+            .id;
+        let done = item.done && want.keep_done;
+        let due = item.due_at.filter(|_| want.keep_due);
+        sqlx::query(
+            "update cards set due_at = $2, reminder_minutes = $3, due_complete = $4 where id = $1",
+        )
+        .bind(card)
+        .bind(due)
+        .bind(due.and(item.reminder_minutes))
+        .bind(done)
+        .execute(&mut *self.tx)
+        .await?;
+        if let Some(person) = item.assignee_id.filter(|_| want.keep_assignee) {
+            // They already know about this work, so they aren't told again.
+            sqlx::query(
+                "insert into card_assignees (card_id, user_id, workspace_id, assigned_by)
+                 select $1, $2, $3, $4 where tc_user_can_view_board($2, $5)",
+            )
+            .bind(card)
+            .bind(person)
+            .bind(self.workspace_id)
+            .bind(self.user_id)
+            .bind(board_id)
+            .execute(&mut *self.tx)
+            .await?;
+        }
+        sqlx::query(
+            "update checklist_items set linked_card_id = $2, assignee_id = null, due_at = null, reminder_minutes = null,
+                    done = $3, done_by = case when $3 then $4 end, done_at = case when $3 then done_at end
+             where id = $1",
+        )
+        .bind(item_id)
+        .bind(card)
+        .bind(done)
+        .bind(item.done_by)
+        .execute(&mut *self.tx)
+        .await?;
+        let list = self.list_title(want.list_id).await?;
+        self.log(
+            board_id,
+            Some(card_id),
+            None,
+            "checklist_item_converted",
+            json!({ "text": item.text, "checklist": item.checklist, "item_id": item_id,
+                    "card_id": card, "to": want.title, "list": list }),
+        )
+        .await?;
+        self.log(
+            board_id,
+            Some(card),
+            None,
+            "card_from_item",
+            json!({ "from": parent, "text": item.text, "checklist": item.checklist }),
+        )
+        .await?;
+        Ok((card, true))
     }
 
     pub async fn delete_checklist_item(
@@ -1173,7 +1379,7 @@ impl WorkspaceTx {
     pub async fn attachments(&mut self, card_id: Uuid) -> Result<Vec<Attachment>, StoreError> {
         Ok(sqlx::query_as::<_, Attachment>(
             "select a.id, a.kind, a.name, a.url, a.content_type, a.size_bytes, a.uploader_id,
-                    u.display_name as uploader_name, a.created_at
+                    coalesce(u.display_name, a.uploader_name) as uploader_name, a.unavailable, a.created_at
              from attachments a left join users u on u.id = a.uploader_id
              where a.card_id = $1 order by a.created_at desc, a.id",
         )
@@ -1185,7 +1391,8 @@ impl WorkspaceTx {
     /// Total bytes of files stored for this workspace.
     pub async fn workspace_attachment_bytes(&mut self) -> Result<i64, StoreError> {
         Ok(sqlx::query_scalar(
-            "select coalesce(sum(size_bytes), 0)::bigint from attachments where workspace_id = $1 and kind = 'file'",
+            "select coalesce(sum(size_bytes), 0)::bigint from attachments
+             where workspace_id = $1 and kind = 'file' and not unavailable",
         )
         .bind(self.workspace_id)
         .fetch_one(&mut *self.tx)
@@ -1561,11 +1768,13 @@ impl WorkspaceTx {
             "insert into notifications (id, workspace_id, user_id, actor_id, kind, board_id, card_id, data)
              select gen_random_uuid(), $1, $2, null, 'due_soon', c.board_id, c.id,
                     jsonb_build_object('card', c.title, 'due_at', to_char(c.due_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))
-             from cards c
+             from cards c join workspaces w on w.id = c.workspace_id
              where c.workspace_id = $1 and c.archived_at is null and not c.due_complete
                and c.due_at is not null and c.reminder_minutes is not null
                and c.due_at - make_interval(mins => c.reminder_minutes) <= now()
                and c.due_at > now() - interval '7 days'
+               and (w.imported_at is null
+                    or c.due_at - make_interval(mins => c.reminder_minutes) >= w.imported_at)
                and (exists (select 1 from card_assignees a where a.card_id = c.id and a.user_id = $2)
                     or exists (select 1 from card_watchers w where w.card_id = c.id and w.user_id = $2))
              on conflict do nothing",
@@ -1621,6 +1830,40 @@ impl Db {
         .await?;
         tx.commit().await?;
         Ok((list, unread))
+    }
+
+    /// Whether the person wants notices about checklist items.
+    pub async fn checklist_notices(&self, user_id: Uuid) -> Result<bool, StoreError> {
+        Ok(
+            sqlx::query_scalar("select checklist_notices from users where id = $1")
+                .bind(user_id)
+                .fetch_one(&mut *self.begin_user(user_id).await?)
+                .await?,
+        )
+    }
+
+    pub async fn set_checklist_notices(&self, user_id: Uuid, on: bool) -> Result<(), StoreError> {
+        let mut tx = self.begin_user(user_id).await?;
+        sqlx::query("update users set checklist_notices = $2 where id = $1")
+            .bind(user_id)
+            .bind(on)
+            .execute(&mut *tx)
+            .await?;
+        Ok(tx.commit().await?)
+    }
+
+    /// Sends the checklist reminders and overdue notices that are due at `now`
+    /// and returns who got something. Each is sent once, however often this runs.
+    pub async fn send_checklist_notices(
+        &self,
+        now: OffsetDateTime,
+        limit: i32,
+    ) -> Result<Vec<Uuid>, StoreError> {
+        Ok(sqlx::query_scalar("select tc_checklist_notices($1, $2)")
+            .bind(now)
+            .bind(limit)
+            .fetch_all(&self.pool)
+            .await?)
     }
 
     /// Marks the given notifications (or all, when `ids` is `None`) as read.

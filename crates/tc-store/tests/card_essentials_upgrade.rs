@@ -1,7 +1,6 @@
 //! Phase 1D upgrade: data written by Phase 1C survives migration 5 unchanged,
 //! and no activity history is invented for existing cards.
 
-use tc_store::identity::NewUser;
 use tc_store::testing::TestDb;
 use uuid::Uuid;
 
@@ -25,15 +24,7 @@ fn migration_label_colours_match_the_domain_list() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upgrade_keeps_cards_and_invents_no_history() {
     let t = TestDb::at_migration(4).await;
-    let user =
-        t.db.register_user(NewUser {
-            email: "owner@example.com",
-            display_name: "Owner",
-            password_hash: "$argon2id$x",
-        })
-        .await
-        .unwrap()
-        .id;
+    let user = t.first_user("owner@example.com", "Owner").await;
     let ws =
         t.db.create_workspace(user, "Northwind", "")
             .await

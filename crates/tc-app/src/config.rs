@@ -5,6 +5,7 @@ use anyhow::{bail, Context};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
+use tc_http::mail::MailSettings;
 use tc_http::{HttpSettings, RateLimits};
 
 pub struct Config {
@@ -30,6 +31,33 @@ pub struct Config {
     pub mcp: bool,
     pub oauth_hosts: Vec<String>,
     pub tunnel: Option<tc_http::tunnel::Setup>,
+    /// The address in links this server sends or prints.
+    pub public_url: String,
+}
+
+/// The email server for recovery links. No `TC_SMTP_HOST`, no email.
+fn mail() -> anyhow::Result<Option<MailSettings>> {
+    let Some(host) = var("TC_SMTP_HOST") else {
+        return Ok(None);
+    };
+    let login = match (var("TC_SMTP_USERNAME"), var("TC_SMTP_PASSWORD")) {
+        (Some(u), Some(p)) => Some((u, p)),
+        (None, None) => None,
+        _ => bail!("TC_SMTP_USERNAME and TC_SMTP_PASSWORD go together: set both or neither"),
+    };
+    let port = match var("TC_SMTP_PORT") {
+        None => None,
+        Some(p) => Some(p.parse().context("TC_SMTP_PORT must be a port number")?),
+    };
+    MailSettings::new(
+        &host,
+        port,
+        &var("TC_SMTP_SECURITY").unwrap_or_else(|| "starttls".into()),
+        login,
+        &var("TC_MAIL_FROM").context("TC_MAIL_FROM is required when TC_SMTP_HOST is set")?,
+    )
+    .map(Some)
+    .map_err(|e| anyhow::anyhow!(e))
 }
 
 fn var(name: &str) -> Option<String> {
@@ -100,8 +128,18 @@ impl Config {
                 control_plane: var("TC_TUNNEL_SERVICE"),
             }
         });
+        let public_url = var("TC_PUBLIC_URL")
+            .map(|u| u.trim_end_matches('/').to_string())
+            .or_else(|| allowed_origins.first().cloned())
+            .unwrap_or_else(|| format!("http://localhost:{}", bind.port()));
+        if !(public_url.starts_with("https://") || public_url.starts_with("http://"))
+            || public_url.contains(['#', '?', ' ', '"', '<', '>'])
+        {
+            bail!("TC_PUBLIC_URL must be this installation's address, like https://kanban.example.com");
+        }
         Ok(Self {
             bind,
+            public_url,
             database_url: var("TC_DATABASE_URL").context("TC_DATABASE_URL is required")?,
             database_owner_url: var("TC_DATABASE_OWNER_URL"),
             max_connections: parse("TC_DATABASE_MAX_CONNECTIONS", 20)?,
@@ -120,6 +158,8 @@ impl Config {
                 signin_per_minute_ip: parse("TC_RATE_SIGNIN_PER_MINUTE_IP", 10)?,
                 signin_per_minute_account: parse("TC_RATE_SIGNIN_PER_MINUTE_ACCOUNT", 5)?,
                 register_per_hour_ip: parse("TC_RATE_REGISTER_PER_HOUR_IP", 10)?,
+                reset_per_hour_ip: parse("TC_RATE_RESET_PER_HOUR_IP", 20)?,
+                reset_per_hour_account: parse("TC_RATE_RESET_PER_HOUR_ACCOUNT", 5)?,
             },
             attachment_max_mb: parse("TC_ATTACHMENT_MAX_MB", 25)?,
             workspace_storage_mb: parse("TC_WORKSPACE_STORAGE_MB", 2048)?,
@@ -153,8 +193,8 @@ impl Config {
             .context("TC_DATABASE_OWNER_URL is required to run migrations")
     }
 
-    pub fn http_settings(&self) -> HttpSettings {
-        HttpSettings {
+    pub fn http_settings(&self) -> anyhow::Result<HttpSettings> {
+        Ok(HttpSettings {
             cookie_secure: self.cookie_secure,
             session_idle: self.session_idle,
             session_absolute: self.session_absolute,
@@ -170,6 +210,8 @@ impl Config {
             mcp: self.mcp,
             oauth_hosts: self.oauth_hosts.clone(),
             tunnel: self.tunnel.clone(),
-        }
+            mail: mail()?,
+            public_url: self.public_url.clone(),
+        })
     }
 }

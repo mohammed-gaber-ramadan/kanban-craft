@@ -1,6 +1,7 @@
 // The board's history, newest first: who did what, when, on which card or list.
 // Paged ("Show more") and filterable by kind of change. Only recorded events
 // appear; nothing before history was introduced is invented.
+import { Imported } from "@/features/import/Imported";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,10 +37,10 @@ export function FeedLine({ entry, onOpenCard, showBoard }: { entry: FeedEntry; o
   const where = entry.card_title ?? entry.list_title;
   return (
     <li className="flex gap-3" data-testid="feed-entry" data-kind={entry.kind}>
-      <Avatar name={who} className="size-8 text-xs" />
+      <Avatar name={who} avatar={entry.actor_avatar} className="size-8 text-xs" />
       <div className="min-w-0 flex-1 text-sm">
         <p>
-          <span className="font-medium">{who}</span> {activityText(t, asActivity)}
+          <span className="font-medium">{who}</span> <Imported id={entry.actor_id} name={entry.actor_name} /> {activityText(t, asActivity)}
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {where &&

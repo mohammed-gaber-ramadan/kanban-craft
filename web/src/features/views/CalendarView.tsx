@@ -7,7 +7,7 @@ import "@/lib/i18n-extra";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   CheckIcon,
   CheckSquareIcon,
@@ -19,8 +19,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { api, type BoardDetail, type Card, type WorkItem } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
-import { daysBetween, shiftDays } from "@/lib/calendar";
-import { dueState } from "@/lib/dates";
+import { clock, dayDate, dayKey, dayOf, daysBetween, shiftDays, startDay } from "@/lib/calendar";
+import { dueState, formatLocale, fromLocalParts, localParts, wall } from "@/lib/dates";
 import { PriorityIcon, priorityOf } from "@/lib/priority";
 import { labelColor } from "@/lib/labels";
 import { errorMessage } from "@/app/errors";
@@ -41,8 +41,6 @@ interface Entry {
   kind: "due" | "start";
 }
 
-const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** Start of the week holding d (Monday, or Sunday with the Enhanced calendar). */
@@ -54,15 +52,7 @@ function onDay(
   day: string,
   fallbackHour = 17,
 ): Date {
-  const [y, m, d] = day.split("-").map(Number);
-  const src = iso ? new Date(iso) : null;
-  return new Date(
-    y!,
-    m! - 1,
-    d!,
-    src ? src.getHours() : fallbackHour,
-    src ? src.getMinutes() : 0,
-  );
+  return new Date(fromLocalParts(day, iso ? localParts(iso).time : clock(fallbackHour, 0))!);
 }
 
 export default function CalendarView({
@@ -77,10 +67,10 @@ export default function CalendarView({
   const [mode, setMode] = useState<Mode>(() =>
     window.matchMedia?.("(max-width: 640px)").matches ? "week" : "month",
   );
-  const [anchor, setAnchor] = useState(() => new Date());
+  const [anchor, setAnchor] = useState(() => wall());
   const [dragOver, setDragOver] = useState<string | null>(null);
-  const locale = i18n.language;
-  const todayKey = dayKey(new Date());
+  const locale = formatLocale(i18n.language);
+  const todayKey = dayOf();
   // Enhanced calendar (extension) settings.
   const enhanced = board.extensions?.["enhanced-calendar"];
   const sunday = enhanced?.week_start === "sunday";
@@ -104,7 +94,7 @@ export default function CalendarView({
   }, [mode, anchor, sunday, weekends]);
 
   // Checklist deadlines up to the last day shown (of the cards shown).
-  const until = addDays(days[days.length - 1]!, 1).toISOString();
+  const until = fromLocalParts(dayKey(addDays(days[days.length - 1]!, 1)), "00:00")!;
   const items = useQuery({
     queryKey: ["board-items", workspaceId, board.id, until],
     queryFn: () => pro.boardItems(workspaceId, board.id, until),
@@ -118,7 +108,7 @@ export default function CalendarView({
     const map = new Map<string, WorkItem[]>();
     for (const i of items ?? []) {
       if (!i.due_at || !cards.has(i.card_id)) continue;
-      const k = dayKey(new Date(i.due_at));
+      const k = dayOf(i.due_at);
       map.set(k, [...(map.get(k) ?? []), i]);
     }
     return map;
@@ -135,8 +125,8 @@ export default function CalendarView({
         none.push(card);
         continue;
       }
-      const due = card.due_at ? dayKey(new Date(card.due_at)) : null;
-      const start = card.start_at ? dayKey(new Date(card.start_at)) : null;
+      const due = card.due_at ? dayOf(card.due_at) : null;
+      const start = card.start_at ? startDay(card.start_at, card.start_has_time) : null;
       if (due) push(due, { card, kind: "due" });
       if (start && start !== due) push(start, { card, kind: "start" });
     }
@@ -173,11 +163,13 @@ export default function CalendarView({
     const card = board.cards.find((c) => c.id === cardId);
     if (!card) return;
     const old = kind === "start" ? card.start_at : card.due_at;
-    if (old && dayKey(new Date(old)) === day) return;
+    const from = old && (kind === "start" ? startDay(old, card.start_has_time) : dayOf(old));
+    if (from === day) return;
     let start = card.start_at ? new Date(card.start_at) : null;
     let due = card.due_at ? new Date(card.due_at) : null;
     if (kind === "start" && start) {
-      start = onDay(card.start_at, day, 9);
+      // A start without a time stays the midnight it was, just on another day.
+      start = card.start_has_time ? onDay(card.start_at, day, 9) : new Date(fromLocalParts(day, "00:00")!);
     } else {
       const next = onDay(card.due_at, day);
       if (due && start)
@@ -199,7 +191,7 @@ export default function CalendarView({
       toast.success(
         t("calendar.rescheduled", {
           card: card.title,
-          date: onDay(null, day).toLocaleDateString(locale, {
+          date: dayDate(day).toLocaleDateString(locale, {
             day: "numeric",
             month: "long",
           }),
@@ -359,7 +351,7 @@ export default function CalendarView({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setAnchor(new Date())}
+          onClick={() => setAnchor(wall())}
           data-testid="calendar-today"
         >
           {t("calendar.today")}

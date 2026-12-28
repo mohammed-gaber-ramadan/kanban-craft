@@ -280,6 +280,8 @@ pub async fn delete(
     ws.delete_board(board_id, &body.confirm_title).await?;
     ws.commit().await?;
     tracing::info!(board_id = %board_id, user_id = %user.id, "board permanently deleted");
+    let cleaner = state.clone();
+    tokio::spawn(async move { crate::retention::remove_files(&cleaner).await });
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 

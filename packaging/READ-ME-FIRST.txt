@@ -56,7 +56,23 @@ In this folder, open PowerShell and run:
   powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
 It writes a verified database backup and a copy of the attachments to
 .data\backups. Kanban Craft also makes a verified backup by itself before it
-upgrades the database to a newer version.
+upgrades the database to a newer version. Keep backups private: they hold
+every board and account.
+
+Go back to a backup
+-------------------
+Try it first. This loads the backup beside your data and changes nothing:
+  powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -Backup .data\backups\<name>.dump
+Add -InPlace to replace everything with the state of the backup. It asks you to
+confirm, and keeps the data from before until you remove it with -RemoveOld.
+
+Forgotten password
+------------------
+Without a mail server, you make a link for the person (also for yourself):
+  powershell -ExecutionPolicy Bypass -File scripts\admin.ps1 reset-link --email name@example.com
+Give it only to that person. It works once, for 30 minutes. How to set up a mail
+server and everything else for administrators is in the Help Center of the app
+under "Care and troubleshooting", and in http://localhost:8787/docs/
 
 Upgrade to a newer version
 --------------------------

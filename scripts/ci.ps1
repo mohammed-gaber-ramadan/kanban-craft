@@ -83,6 +83,10 @@ try {
         $s = Get-Content (Join-Path $root 'bench\results\smoke.json') -Raw | ConvertFrom-Json
         "ready_in=$($s.startup_to_ready_ms)ms idle_working_set=$($s.idle_working_set_mb)MB persistence_after_restart=$($s.persistence_after_restart) api_version=$($s.api_version) backgrounds_kept=$($s.backgrounds_saved_and_kept_after_restart)"
     }
+    # Two installations of their own, with their own database servers.
+    Invoke-Gate 'Backup and restore rehearsal (two throwaway installations)' { node (Join-Path $root 'scripts\rehearse-restore.mjs') } {
+        param($o) ([regex]::Match($o, '\d+ checks passed')).Value
+    }
     if ($SkipE2E) { Add-NotTested 'End-to-end (Playwright)' 'skipped with -SkipE2E' }
     else {
         # TC_E2E_EXE lets the browser tests use the release build made above.

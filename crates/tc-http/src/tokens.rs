@@ -4,6 +4,7 @@
 //! their own. The secret is returned once, by `create`; the database keeps its
 //! SHA-256 and first characters. Tokens open the MCP endpoint, not this API.
 
+use crate::auth::{note, ClientInfo};
 use crate::session::{self, AuthUser};
 use crate::{ApiError, AppState};
 use axum::extract::{Path, State};
@@ -15,6 +16,7 @@ use serde_json::json;
 use std::time::Duration;
 use tc_core::validation;
 use tc_store::agents::{NewToken, MAX_TOKENS, SCOPES};
+use tc_store::security::NewEvent;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -66,6 +68,7 @@ pub struct CreateBody {
 pub async fn create(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    client: ClientInfo,
     Json(body): Json<CreateBody>,
 ) -> Result<Response, ApiError> {
     if !state.limiter.check(
@@ -98,6 +101,13 @@ pub async fn create(
         })
         .await?;
     tracing::info!(user_id = %user.id, token = %token.id, "access token created");
+    note(
+        &state,
+        NewEvent::own("token_created", user.id)
+            .from_device(client.device())
+            .with(json!({ "name": token.name, "scopes": token.scopes })),
+    )
+    .await;
     Ok((
         StatusCode::CREATED,
         Json(json!({ "token": token, "secret": secret })),
@@ -158,9 +168,22 @@ pub(crate) async fn choices(
 pub async fn revoke(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    client: ClientInfo,
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     let token = state.db.revoke_access_token(user.id, id).await?;
     tracing::info!(user_id = %user.id, token = %id, "access token revoked");
+    let kind = if token.app.is_some() {
+        "app_disconnected"
+    } else {
+        "token_revoked"
+    };
+    note(
+        &state,
+        NewEvent::own(kind, user.id)
+            .from_device(client.device())
+            .with(json!({ "name": token.name })),
+    )
+    .await;
     Ok(Json(json!({ "token": token })).into_response())
 }

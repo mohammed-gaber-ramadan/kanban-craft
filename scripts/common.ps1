@@ -306,17 +306,19 @@ function Stop-TcServer([int]$TimeoutSec = 15) {
     }
 }
 
+# How many migrations this version has. A release package carries the count in
+# release.json (its migrations are built into the program); a source checkout
+# counts the migration files.
+function Get-TcMigrationCount {
+    if (Test-TcRelease) { return [int]((Get-Content (Join-Path $script:Root 'release.json') -Raw | ConvertFrom-Json).migrations) }
+    return @(Get-ChildItem (Join-Path $script:Root 'migrations') -Filter '*.sql').Count
+}
+
 # Backs up the application database (verified) when the server is about to apply
 # new migrations to existing data, so every upgrade can be undone. Does nothing
 # for a fresh database or an up-to-date one. Returns the backup file, if any.
 function Backup-TcBeforeUpgrade {
-    # A release package carries the count in release.json (its migrations are
-    # built into the program); a source checkout counts the migration files.
-    $available = if (Test-TcRelease) {
-        [int]((Get-Content (Join-Path $script:Root 'release.json') -Raw | ConvertFrom-Json).migrations)
-    } else {
-        @(Get-ChildItem (Join-Path $script:Root 'migrations') -Filter '*.sql').Count
-    }
+    $available = Get-TcMigrationCount
     $db = Get-TcDatabaseName
     $env:PGPASSWORD = $env:TC_PG_SUPERUSER_PASSWORD
     try {
@@ -342,4 +344,67 @@ function Backup-TcBeforeUpgrade {
         return ($file | Select-Object -Last 1)
     }
     return $null
+}
+
+# ---------------------------------------------------------------------------
+# Backups (used by backup-db.ps1, restore-db.ps1 and launch.ps1)
+# ---------------------------------------------------------------------------
+
+# The folder with uploaded files and other data of the application.
+function Get-TcDataDir {
+    $dir = if ($env:TC_DATA_DIR) { $env:TC_DATA_DIR } else { '.data/app' }
+    if (-not [IO.Path]::IsPathRooted($dir)) { $dir = Join-Path $script:Root $dir }
+    return [IO.Path]::GetFullPath($dir)
+}
+
+# Runs one PostgreSQL program as the administrator of the local cluster, who sees
+# every row (row-level security hides them from everybody else).
+function Invoke-TcPgTool([string]$Tool, [string[]]$Arguments) {
+    $env:PGPASSWORD = $env:TC_PG_SUPERUSER_PASSWORD
+    try {
+        $out = & (Join-Path (Get-TcPgBin) "$Tool.exe") -h 127.0.0.1 -p (Get-TcPgPort) -U postgres @Arguments
+        if ($LASTEXITCODE -ne 0) { throw "$Tool failed (exit $LASTEXITCODE)" }
+        return $out
+    } finally {
+        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    }
+}
+
+# The answer of a query as text, one line per row.
+function Read-TcSql([string]$Database, [string]$Sql) {
+    return Invoke-TcPgTool 'psql' @('-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-d', $Database, '-c', $Sql)
+}
+
+# "table=rows" for every table of a database, as one line.
+function Get-TcRowCounts([string]$Database) {
+    $sql = "select string_agg(format('%s=%s', c.relname, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', c.relname), false, true, '')))[1]::text), ', ' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'"
+    return "$(Read-TcSql $Database $sql)".Trim()
+}
+
+function Test-TcDatabase([string]$Database) {
+    return ("$(Read-TcSql 'postgres' "select count(*) from pg_database where datname = '$Database'")".Trim() -eq '1')
+}
+
+# The note a restore keeps while it exchanges the old data for the new.
+function Get-TcRestoreJournal { return (Join-Path $script:Root '.data\restore-journal.json') }
+
+# Finishes or undoes an exchange that was interrupted (a crash, a power cut). The
+# files are exchanged first and the databases last, in one transaction: so if the
+# old database has its new name everything is done, and otherwise the files go back.
+function Complete-TcRestore {
+    $journal = Get-TcRestoreJournal
+    if (-not (Test-Path $journal)) { return }
+    $j = Get-Content $journal -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (Test-TcDatabase $j.old_database) {
+        Write-Host 'A restore was interrupted after its last step: the restored data is in place.' -ForegroundColor Yellow
+    } else {
+        Write-Host 'A restore did not finish: going back to the data from before it.' -ForegroundColor Yellow
+        if (Test-Path $j.old_files) {
+            if (Test-Path $j.files) { Move-Item -LiteralPath $j.files -Destination $j.new_files }
+            Move-Item -LiteralPath $j.old_files -Destination $j.files
+        } elseif (-not $j.had_files -and (Test-Path $j.files)) {
+            Move-Item -LiteralPath $j.files -Destination $j.new_files
+        }
+    }
+    [IO.File]::Delete($journal)
 }

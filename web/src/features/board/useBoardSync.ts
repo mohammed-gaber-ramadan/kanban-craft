@@ -10,7 +10,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { CLIENT_ID } from "@/lib/api";
 import { navigate } from "@/lib/router";
 import { realtime, type RealtimeMessage } from "@/lib/realtime";

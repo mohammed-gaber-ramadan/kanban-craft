@@ -12,11 +12,44 @@ use serde_json::json;
 use std::time::Duration;
 use tc_core::validation;
 use tc_store::identity::{NewSession, NewUser, User};
+use tc_store::security::NewEvent;
 
 /// Client facts used for rate limiting and the session record.
 pub struct ClientInfo {
     pub ip: String,
     pub user_agent: Option<String>,
+}
+
+impl ClientInfo {
+    /// The browser and system in words, for the security log.
+    pub fn device(&self) -> Option<String> {
+        tc_core::device::phrase(self.user_agent.as_deref())
+    }
+}
+
+/// Adds to the security log. What was done stays done if that fails.
+pub(crate) async fn note(state: &AppState, event: NewEvent<'_>) {
+    if let Err(e) = state.db.record_event(&event).await {
+        tracing::error!(kind = event.kind, error = %e, "security event not recorded");
+    }
+}
+
+/// A session for `user`, and the secret for its cookie.
+pub(crate) fn new_session<'a>(
+    state: &AppState,
+    user: uuid::Uuid,
+    client: &'a ClientInfo,
+    token_hash: &'a [u8],
+) -> Result<NewSession<'a>, ApiError> {
+    let s = &state.settings;
+    Ok(NewSession {
+        user_id: user,
+        token_hash,
+        idle: time::Duration::try_from(s.session_idle).map_err(|_| ApiError::internal())?,
+        absolute: time::Duration::try_from(s.session_absolute).map_err(|_| ApiError::internal())?,
+        user_agent: client.user_agent.as_deref(),
+        ip: Some(&client.ip),
+    })
 }
 
 impl FromRequestParts<AppState> for ClientInfo {
@@ -41,8 +74,10 @@ impl FromRequestParts<AppState> for ClientInfo {
 /// real-time collaboration); 7 = Card Details V2 (checklist item assignees and
 /// due times); 8 = Phase 1G (exact start times, moving a card to another board,
 /// checklist items in "My work", access tokens for AI clients); 9 = ChatGPT
-/// sign-in and tunnel, workspace export.
-pub const API_VERSION: u32 = 9;
+/// sign-in and tunnel, workspace export; 10 = v0.5.0 (accounts, security log,
+/// retention); 11 = v0.6.0 (links between cards, reminders of checklist items,
+/// deeper search, imports).
+pub const API_VERSION: u32 = 11;
 
 pub async fn instance(State(state): State<AppState>) -> Result<Response, ApiError> {
     instance_response(&state).await
@@ -56,6 +91,9 @@ async fn instance_response(state: &AppState) -> Result<Response, ApiError> {
         "open_registration": s.open_registration,
         "api_version": API_VERSION,
         "version": env!("CARGO_PKG_VERSION"),
+        // How a forgotten password is recovered here: by email, or through the
+        // administrator of the server.
+        "password_reset": if state.settings.mail.is_some() { "email" } else { "administrator" },
         "map_tiles": state.settings.map_tiles.as_deref().filter(|t| crate::security::tile_origin(t).is_some()),
     }))
     .into_response())
@@ -114,6 +152,13 @@ pub async fn register(
         None => (state.db.register_user(new).await?, None),
     };
     tracing::info!(user_id = %user.id, admin = user.is_instance_admin, invited = workspace.is_some(), "user registered");
+    note(
+        &state,
+        NewEvent::own("account_created", user.id)
+            .from_device(client.device())
+            .with(json!({ "admin": user.is_instance_admin })),
+    )
+    .await;
     let mut res = start_session(&state, user.clone(), &client, StatusCode::CREATED).await?;
     if let Some(ws) = workspace {
         // Same body as without an invitation, plus the workspace just joined.
@@ -164,12 +209,32 @@ pub async fn sign_in(
         creds.as_ref().map(|c| c.password_hash.clone()),
     )
     .await;
+    let known = creds.as_ref().map(|c| c.id);
     let Some(creds) = creds.filter(|_| ok) else {
         tracing::info!("sign-in failed");
+        // The account it was tried on, if there is one; never what was typed.
+        let mut event = NewEvent {
+            kind: "sign_in",
+            ok: false,
+            user: known,
+            actor: None,
+            workspace: None,
+            device: client.device(),
+            data: json!({}),
+        };
+        if known.is_none() {
+            event.data = json!({ "unknown": true });
+        }
+        note(&state, event).await;
         return Err(invalid());
     };
     let user = state.db.user_by_id(creds.id).await?.ok_or_else(invalid)?;
     tracing::info!(user_id = %user.id, "signed in");
+    note(
+        &state,
+        NewEvent::own("sign_in", user.id).from_device(client.device()),
+    )
+    .await;
     start_session(&state, user, &client, StatusCode::OK).await
 }
 
@@ -180,18 +245,10 @@ async fn start_session(
     status: StatusCode,
 ) -> Result<Response, ApiError> {
     let token = session::new_token();
-    let s = &state.settings;
+    let hash = session::hash_token(&token);
     state
         .db
-        .create_session(NewSession {
-            user_id: user.id,
-            token_hash: &session::hash_token(&token),
-            idle: time::Duration::try_from(s.session_idle).map_err(|_| ApiError::internal())?,
-            absolute: time::Duration::try_from(s.session_absolute)
-                .map_err(|_| ApiError::internal())?,
-            user_agent: client.user_agent.as_deref(),
-            ip: Some(&client.ip),
-        })
+        .create_session(new_session(state, user.id, client, &hash)?)
         .await?;
     let mut res = (status, Json(json!({ "user": user }))).into_response();
     res.headers_mut()
@@ -204,10 +261,13 @@ pub async fn sign_out(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = session::token_from_headers(&headers, state.settings.cookie_secure) {
-        state
+        if let Some(user) = state
             .db
             .delete_session(&session::hash_token(&token))
-            .await?;
+            .await?
+        {
+            state.hub.check_sessions(user);
+        }
     }
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
@@ -237,5 +297,11 @@ pub async fn set_registration(
         .set_open_registration(body.open_registration)
         .await?;
     tracing::info!(user_id = %user.id, open = body.open_registration, "registration policy changed");
+    note(
+        &state,
+        NewEvent::own("registration_changed", user.id)
+            .with(json!({ "open": body.open_registration })),
+    )
+    .await;
     instance_response(&state).await
 }

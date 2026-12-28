@@ -1,5 +1,6 @@
 // Search and commands (Ctrl+K / ⌘K): find workspaces, boards and cards you can
-// open (titles and descriptions, searched on the server with your permissions),
+// open (titles and descriptions, comments, attachment names and checklist
+// items, searched on the server with your permissions),
 // go anywhere, create cards and boards where you may, and run board commands.
 // Arrow keys move, Enter runs, Escape closes.
 import "@/lib/i18n-extra";
@@ -14,7 +15,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   CalendarDaysIcon,
   ChartGanttIcon,
@@ -56,9 +57,11 @@ import { errorMessage } from "@/app/errors";
 import { keys, useWorkspaces } from "@/app/queries";
 import type { BoardCommand } from "@/features/board/BoardToolbar";
 import { Highlighted } from "@/features/views/shared";
+import { useText } from "@/features/v3/text";
+import { insideItems } from "./searchInside";
 import { cn } from "@/lib/utils";
 
-interface Item {
+export interface Item {
   id: string;
   group: string;
   label: ReactNode;
@@ -87,6 +90,7 @@ const boardCommand = (detail: BoardCommand) =>
 
 export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  const { tt } = useText();
   const qc = useQueryClient();
   const path = usePath();
   const { resolved, setPreference } = useTheme();
@@ -408,6 +412,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           run: () => go(`/w/${c.workspace_id}/b/${c.board_id}/c/${c.id}`),
         });
     }
+    if (r) out.push(...insideItems(r, tt, onClose));
     out.push(...creates);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps

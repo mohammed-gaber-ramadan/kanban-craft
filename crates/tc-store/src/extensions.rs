@@ -100,13 +100,13 @@ pub fn catalog() -> Vec<Manifest> {
         },
         Manifest {
             id: "dependencies",
-            version: "1.0.0",
+            version: "1.1.0",
             interface: INTERFACE_VERSION,
             name: "Dependencies and blockers",
-            description: "Mark cards that block other cards. Blocked cards show a badge until their blockers are complete.",
+            description: "Mark cards that block other cards. Blocked cards show a badge until their blockers are complete, their members are told when they can go on, and the Timeline can draw what waits for what.",
             category: "Planning",
             permissions: vec!["cards:read", "cards:write:dependencies"],
-            surfaces: vec!["card-section", "tile-badge"],
+            surfaces: vec!["card-section", "tile-badge", "timeline"],
             settings: vec![boolean("warn_on_complete", true)],
         },
         Manifest {

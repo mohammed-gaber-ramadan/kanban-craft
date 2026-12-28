@@ -7,21 +7,28 @@
 //!   context is only established after the caller's membership is verified.
 //! * Migrations run with the schema-owner role through [`migrate`].
 
+pub mod accounts;
 pub mod agents;
 pub mod automation;
 pub mod boards;
 pub mod branding;
+pub mod card_import;
 pub mod cards;
 pub mod collab;
+pub mod copies;
 pub mod error;
 pub mod export;
 pub mod extensions;
 pub mod fields;
 pub mod identity;
+pub mod import;
 pub mod list_ops;
 pub mod members;
 pub mod oauth;
 pub mod productivity;
+pub mod relations;
+pub mod retention;
+pub mod security;
 pub mod templates;
 #[cfg(feature = "test-support")]
 pub mod testing;

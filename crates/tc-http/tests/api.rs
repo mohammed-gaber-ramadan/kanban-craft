@@ -32,6 +32,8 @@ impl Harness {
                 signin_per_minute_ip: 1000,
                 signin_per_minute_account: 1000,
                 register_per_hour_ip: 1000,
+                reset_per_hour_ip: 1000,
+                reset_per_hour_account: 1000,
             },
             ..HttpSettings::default()
         };
@@ -223,7 +225,7 @@ async fn first_admin_registration_and_registration_policy() {
     let (_, _, b) = h.call(Method::GET, "/api/instance", None, None).await;
     assert_eq!(
         b,
-        json!({"initialized": false, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null})
+        json!({"initialized": false, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null, "password_reset": "administrator"})
     );
 
     let (s, hdrs, b) = h
@@ -261,7 +263,7 @@ async fn first_admin_registration_and_registration_policy() {
     let (_, _, b) = h.call(Method::GET, "/api/instance", None, None).await;
     assert_eq!(
         b,
-        json!({"initialized": true, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null})
+        json!({"initialized": true, "open_registration": false, "api_version": tc_http::auth::API_VERSION, "version": env!("CARGO_PKG_VERSION"), "map_tiles": null, "password_reset": "administrator"})
     );
     let (s, _, b) = h.register("second@example.com").await;
     assert_eq!(

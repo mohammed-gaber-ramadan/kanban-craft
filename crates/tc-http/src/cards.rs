@@ -14,6 +14,7 @@ use serde_json::json;
 use tc_core::permissions::BoardAction;
 use tc_core::validation;
 use tc_store::cards::{CardChanges, MoveTarget};
+use tc_store::copies::CopyParts;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -42,6 +43,9 @@ pub struct MoveBody {
 pub struct DuplicateBody {
     to_list_id: Uuid,
     title: String,
+    /// What goes along; the card's content when left out.
+    #[serde(default)]
+    parts: CopyParts,
 }
 
 #[derive(Deserialize, Default)]
@@ -135,11 +139,27 @@ pub async fn duplicate(
     let title = validation::card_title(&body.title)?;
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
     require_board(&mut ws, board_id, BoardAction::Edit).await?;
-    let card = ws
-        .duplicate_card(board_id, card_id, body.to_list_id, &title)
+    let mut copy = ws
+        .duplicate_card_with(board_id, card_id, body.to_list_id, &title, &body.parts)
         .await?;
-    ws.commit().await?;
-    Ok((StatusCode::CREATED, Json(json!({ "card": card }))).into_response())
+    let id = copy.card.id;
+    let files = crate::collab::copy_files(&state, &mut ws, board_id, id, &copy.files).await?;
+    copy.left_behind.files = files.missing;
+    if !files.copied.is_empty() {
+        if let Err(e) = ws.repoint_images(board_id, id, &files.copied, false).await {
+            files.undo().await;
+            return Err(e.into());
+        }
+    }
+    files.commit(&state, ws).await?;
+    for other in copy.boards {
+        state.hub.board(other, "card", Some(id), None);
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "card": copy.card, "left_behind": copy.left_behind })),
+    )
+        .into_response())
 }
 
 pub async fn archive(

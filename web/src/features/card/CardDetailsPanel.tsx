@@ -8,21 +8,23 @@
 // two are the tabs Details and Activity. Every change is saved at once, the
 // board and this panel refresh, and other people see it live.
 import "@/lib/i18n-extra";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlignLeftIcon, ArchiveRestoreIcon, ArrowLeftIcon, CheckIcon, EyeIcon, EyeOffIcon, FileTextIcon, MessageSquareIcon, PencilIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError, type Attachment, type BoardDetail, type CardData, type CardDates, type CardExtras, type ItemChange } from "@/lib/api";
+import { api, ApiError, type Attachment, type BoardDetail, type CardData, type CardDates, type CardExtras, type CopyParts, type ItemChange } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
+import { v3 } from "@/lib/api-v3";
 import { formatDateTime } from "@/lib/i18n";
 import { Markdown } from "@/lib/markdown";
 import { useMedia } from "@/lib/media";
 import { PRIORITY_KEY, priorityOf } from "@/lib/priority";
-import { navigate } from "@/lib/router";
+import { goToCard } from "@/lib/links";
+import { historyState, navigate } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { parseView, serializeView } from "@/lib/view-state";
 import { keys, useCard } from "@/app/queries";
@@ -37,6 +39,8 @@ import { CardActivity } from "./CardActivity";
 import { CardProperties } from "./CardProperties";
 import { AttachmentsSection, isImage, rememberFolded, Section } from "./CardSections";
 import { ChecklistSection } from "./Checklists";
+import type { NewCard } from "./ItemToCard";
+import { LinkCardForm, openBlockers } from "./Relations";
 import { RichTextEditor, type EditorImage } from "./RichTextEditor";
 
 interface Props {
@@ -56,6 +60,16 @@ const TABS: Tab[] = ["details", "activity"];
 /** A menu, list, small panel or window is open over the card: Escape and a click outside are meant for that. */
 const somethingOpen = () =>
   !!document.querySelector(["popover-content", "dropdown-menu-content", "select-content", "dialog-content", "sheet-content][data-side=bottom"].map((slot) => `[data-slot=${slot}][data-open]`).join());
+
+/** What a link into the card points at ("item:<id>", "comment:<id>", "attachment:<id>"), and when it was followed. */
+const target = () => {
+  const s = historyState();
+  return typeof s?.show === "string" ? `${s.show}|${String(s.at)}` : "";
+};
+const onTarget = (cb: () => void) => {
+  window.addEventListener("popstate", cb);
+  return () => window.removeEventListener("popstate", cb);
+};
 
 export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, canEdit, actions, onClose }: Props) {
   const { t, tt } = useText();
@@ -78,7 +92,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     api
       .locateCard(workspaceId, cardId)
       .then((at) => {
-        if (here && at !== boardId) navigate(`/w/${workspaceId}/b/${at}/c/${cardId}`, { replace: true });
+        if (here && at !== boardId) navigate(`/w/${workspaceId}/b/${at}/c/${cardId}`, { replace: true, state: historyState() ?? undefined });
       })
       .catch(() => {}); // Not there, or not for this person: the message below says so.
     return () => {
@@ -120,8 +134,46 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     } else if (tries > 0) window.setTimeout(() => reveal(section, focus, tries - 1), 50);
   }
 
+  // Coming from a notification or a search result: scroll to what it was about.
+  const shown = useSyncExternalStore(onTarget, target);
+  const [showKind, showId] = shown.split("|")[0]!.split(":");
+  const loaded = !!extras;
+  useEffect(() => {
+    if (!shown || !loaded || !/^[0-9a-f-]{36}$/.test(showId ?? "")) return;
+    let timer = 0;
+    let found: HTMLElement | null = null;
+    choose(showKind === "comment" ? "activity" : "details");
+    const look = (tries: number) => {
+      const box = scroller.current;
+      const el = box?.querySelector<HTMLElement>(`[data-${showKind}-id="${showId}"]`);
+      if (el?.getClientRects().length) {
+        found = el;
+        el.scrollIntoView({ block: "center" });
+        el.setAttribute("data-found", "");
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        timer = window.setTimeout(() => el.removeAttribute("data-found"), 4000);
+        return;
+      }
+      // Its section is folded away.
+      const list = showKind === "item" && qc.getQueryData<CardData>(keys.card(workspaceId, boardId, cardId))?.extras.checklists.find((l) => l.items.some((i) => i.id === showId));
+      const section = list ? `checklist:${list.id}` : showKind === "attachment" ? "attachments" : null;
+      if (section) box?.querySelector<HTMLElement>(`[data-section="${section}"] [data-testid$="-fold"][aria-expanded="false"]`)?.click();
+      if (tries > 0) timer = window.setTimeout(() => look(tries - 1), 60);
+      else toast.info(tt("card.showGone", "That part of the card is no longer there."));
+    };
+    // After the panel has put the keyboard where it starts.
+    timer = window.setTimeout(() => look(25), 120);
+    return () => {
+      window.clearTimeout(timer);
+      found?.removeAttribute("data-found");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link followed
+  }, [shown, loaded]);
+
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: key });
+    // Other cards opened before too: a link or a checklist item there may show this one.
+    void qc.invalidateQueries({ queryKey: ["card", workspaceId] });
     actions.refresh();
   };
 
@@ -207,10 +259,19 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
     }
   }
 
-  async function duplicate(list: string, title: string) {
+  async function duplicate(list: string, title: string, parts: CopyParts) {
     try {
-      actions.putCard(await api.duplicateCard(workspaceId, boardId, cardId, list, title));
-      toast.success(t("card.duplicated"));
+      const { card: copy, left_behind: left } = await api.duplicateCard(workspaceId, boardId, cardId, list, title, parts);
+      actions.putCard(copy);
+      actions.refresh();
+      const notes = [
+        left.members > 0 && tt("copy.leftMembers", "{{count}} members can't open this board any more and weren't assigned.", { one: "One member can't open this board any more and wasn't assigned.", count: left.members }),
+        left.files > 0 && tt("copy.leftFiles", "{{count}} files couldn't be copied.", { one: "One file couldn't be copied.", count: left.files }),
+      ].filter(Boolean);
+      toast.success(t("card.duplicated"), {
+        description: notes.length ? notes.join(" ") : undefined,
+        action: { label: tt("copy.open", "Open card"), onClick: () => navigate(`/w/${workspaceId}/b/${boardId}/c/${copy.id}`) },
+      });
       return true;
     } catch (err) {
       toast.error(errorMessage(t, err));
@@ -258,6 +319,26 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
       () => api.updateItem(workspaceId, boardId, cardId, item, c),
     );
   };
+
+  /** Makes a card of a checklist item; the item stays as a link to it. */
+  const convert = async (item: string, body: NewCard) => {
+    let made = "";
+    const ok = await change(async () => {
+      made = (await v3.itemToCard(workspaceId, boardId, cardId, item, body)).id;
+    });
+    if (ok)
+      toast.success(tt("convert.made", "Card “{{title}}” created.", { title: body.title }), {
+        action: { label: tt("rel.open", "Open card"), onClick: () => goToCard(workspaceId, boardId, made) },
+      });
+    return ok;
+  };
+
+  /** Asks before finishing a card that still waits for others, unless the board turned that off. */
+  function mayComplete(): boolean {
+    const waiting = openBlockers(more);
+    if (!waiting.length || more?.extensions["dependencies"]?.warn_on_complete === false) return true;
+    return window.confirm(tt("rel.confirmComplete", "This card still waits for: {{cards}}. Mark it complete anyway?", { cards: waiting.map((c) => `“${c.title}”`).join(", ") }));
+  }
 
   const watch = () => void change(() => api.watchCard(workspaceId, boardId, cardId, !extras?.watching), extras?.watching ? t("cardx.unwatched") : t("cardx.watched"));
 
@@ -327,6 +408,20 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                   .filter((x) => !x.used && !opened.includes(x.id))
                   .map((x) => x.id)}
                 maxMb={MAX_UPLOAD_MB}
+                linkForm={(done) => (
+                  <LinkCardForm
+                    workspaceId={workspaceId}
+                    boardId={boardId}
+                    cardId={cardId}
+                    more={more}
+                    change={change}
+                    onDone={() => {
+                      done();
+                      rememberFolded("relations", false);
+                      reveal("relations", false);
+                    }}
+                  />
+                )}
                 onUpload={async (f) => (await attach.onUpload(f)) && (reveal("attachments", false), true)}
                 onLink={async (url, name) => (await attach.onLink(url, name)) && (reveal("attachments", false), true)}
                 onSection={(s) => {
@@ -353,6 +448,8 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
               <CardActions
                 workspaceId={workspaceId}
                 card={card}
+                extras={extras}
+                more={more}
                 lists={lists}
                 compact={phone}
                 editable={editable}
@@ -394,6 +491,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                   complete ? "border-moss bg-moss text-white" : "border-muted-foreground/60 hover:border-moss",
                 )}
                 onClick={() => {
+                  if (!complete && !mayComplete()) return;
                   const next = { ...extras.dates, due_complete: !complete };
                   void optimistic(
                     (x) => ({ ...x, dates: next }),
@@ -655,6 +753,11 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                       }}
                       onAddItem={(text) => change(() => api.addItem(workspaceId, boardId, cardId, cl.id, text))}
                       onItem={setItem}
+                      lists={lists}
+                      listId={card.list_id}
+                      shownItem={showKind === "item" ? showId : undefined}
+                      onConvert={convert}
+                      onOpenCard={(c) => goToCard(workspaceId, c.board_id, c.id)}
                       onDeleteItem={(item) => void change(() => api.deleteItem(workspaceId, boardId, cardId, item))}
                     />
                   ))}
@@ -679,6 +782,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                     board={board}
                     cardId={cardId}
                     more={more}
+                    dates={extras.dates}
                     editable={editable}
                     opened={opened}
                     onDismiss={(s) => setOpened((all) => all.filter((x) => x !== s))}
@@ -703,6 +807,7 @@ export default function CardDetailsPanel({ workspaceId, boardId, cardId, board, 
                   tab={!wide}
                   people={people}
                   editable={editable}
+                  shownComment={showKind === "comment" ? showId : undefined}
                   api={{
                     add: (body, parent) => change(() => api.addComment(workspaceId, boardId, cardId, body, parent), t("comments.added")),
                     edit: (id, body) => change(() => api.editComment(workspaceId, boardId, cardId, id, body), t("comments.saved")),

@@ -19,6 +19,8 @@ pub struct Member {
     pub user_id: Uuid,
     pub display_name: String,
     pub email: String,
+    /// Colour and initials they chose (`teal/AB`), if any.
+    pub avatar: Option<String>,
     pub role: String,
     #[serde(with = "time::serde::rfc3339")]
     pub joined_at: OffsetDateTime,
@@ -62,6 +64,7 @@ pub struct BoardMember {
     pub user_id: Uuid,
     pub display_name: String,
     pub email: String,
+    pub avatar: Option<String>,
     /// Board role: `admin`, `editor` or `viewer`.
     pub role: String,
     pub workspace_role: String,
@@ -249,7 +252,7 @@ impl WorkspaceTx {
 
     pub async fn members(&mut self) -> Result<Vec<Member>, StoreError> {
         Ok(sqlx::query_as::<_, Member>(
-            "select m.user_id, u.display_name, u.email::text as email, m.role, m.joined_at
+            "select m.user_id, u.display_name, u.email::text as email, u.avatar, m.role, m.joined_at
              from workspace_members m join users u on u.id = m.user_id
              where m.workspace_id = $1
              order by case m.role when 'owner' then 0 when 'admin' then 1 when 'member' then 2 else 3 end,
@@ -324,7 +327,7 @@ impl WorkspaceTx {
 
     async fn member(&mut self, user_id: Uuid) -> Result<Member, StoreError> {
         sqlx::query_as::<_, Member>(
-            "select m.user_id, u.display_name, u.email::text as email, m.role, m.joined_at
+            "select m.user_id, u.display_name, u.email::text as email, u.avatar, m.role, m.joined_at
              from workspace_members m join users u on u.id = m.user_id
              where m.workspace_id = $1 and m.user_id = $2",
         )
@@ -484,7 +487,7 @@ impl WorkspaceTx {
     pub async fn board_members(&mut self, board_id: Uuid) -> Result<Vec<BoardMember>, StoreError> {
         self.board(board_id).await?;
         Ok(sqlx::query_as::<_, BoardMember>(
-            "select bm.user_id, u.display_name, u.email::text as email, bm.role, m.role as workspace_role
+            "select bm.user_id, u.display_name, u.email::text as email, u.avatar, bm.role, m.role as workspace_role
              from board_members bm
              join workspace_members m on m.workspace_id = bm.workspace_id and m.user_id = bm.user_id
              join users u on u.id = bm.user_id

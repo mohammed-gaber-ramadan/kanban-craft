@@ -29,4 +29,4 @@ keywords: list column move copy pin sort archive rename order menu wip limit sev
 Below **Automation** are shortcuts for common rules, such as **When a card is added to this list…**.
 
 > [!NOTE]
-> Lists can’t be erased for good. An archived list waits in [Archived items](help:restore).
+> Nobody can erase a list for good by hand. An archived list waits in [Archived items](help:restore).

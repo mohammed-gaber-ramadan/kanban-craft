@@ -8,7 +8,7 @@ import { keys } from "@/app/queries";
 import { toColumns } from "@/lib/board-model";
 import { useBoardActions } from "./useBoardActions";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
 const board: BoardDetail = {
   id: "b",
@@ -48,7 +48,7 @@ describe("optimistic card moves", () => {
 
   it("rolls back when the server rejects the move", async () => {
     vi.spyOn(api, "moveCard").mockRejectedValue(new ApiError(500, "internal_error"));
-    const { toast } = await import("sonner");
+    const { toast } = await import("@/lib/toast");
     const { result, columns } = setup();
     act(() => result.current.moveCard({ cardId: "c2", toListId: "doing", prevId: null, nextId: null }));
     expect(columns()).toEqual({ todo: ["c1"], doing: ["c2"] });

@@ -7,7 +7,7 @@ import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { GlobeIcon, LinkIcon, Loader2Icon, LockIcon, LogOutIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -241,7 +241,7 @@ function MemberRow({
   const roles = boardRolesFor(m.workspace_role);
   return (
     <li className="flex flex-wrap items-center gap-2.5 p-2.5" data-testid="board-member-row" data-email={m.email}>
-      <Avatar name={m.display_name} className="size-8" />
+      <Avatar name={m.display_name} avatar={m.avatar} className="size-8" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium" dir="auto">
           {m.display_name}

@@ -2,7 +2,7 @@
 import { useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { api, ApiError, type BoardData, type BoardDetail, type Card } from "@/lib/api";
 import { appendCard, applyListMove, applyMove } from "@/lib/board-model";
 import { keyBetween } from "@/lib/position";

@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import type { CardDates, CardExtras, Label, List, Person } from "@/lib/api";
 import { dueState } from "@/lib/dates";
-import { formatDate, formatDateTime } from "@/lib/i18n";
+import { showDay, startDay } from "@/lib/calendar";
+import { formatLocale } from "@/lib/dates";
+import { formatDateTime } from "@/lib/i18n";
 import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon, priorityOf } from "@/lib/priority";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
@@ -74,7 +76,7 @@ interface Props {
 
 export function CardProperties(props: Props) {
   const { extras, people, lists, listId, listTitle, priority, editable } = props;
-  const { t, tt } = useText();
+  const { t, tt, i18n } = useText();
   const [membersOpen, setMembersOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -92,7 +94,7 @@ export function CardProperties(props: Props) {
         <Icon aria-hidden="true" />
         {/* Move the status to its own line before wrapping a date that cannot fit. */}
         <span className="flex min-w-0 flex-wrap gap-x-1 text-start">
-          <span className="min-w-0 max-w-full wrap-anywhere">{which === "start" && !dates.start_has_time ? formatDate(at) : formatDateTime(at)}</span>
+          <span className="min-w-0 max-w-full wrap-anywhere">{which === "start" && !dates.start_has_time ? showDay(startDay(at), formatLocale(i18n.language)!) : formatDateTime(at)}</span>
           {state && state !== "later" && <span className="min-w-0 max-w-full font-semibold wrap-anywhere">· {t(`due.${state}`)}</span>}
         </span>
       </>
@@ -229,12 +231,12 @@ export function CardProperties(props: Props) {
               render={(p) =>
                 editable ? (
                   <button type="button" className={value} onClick={() => setMembersOpen(true)}>
-                    <Avatar name={p.display_name} className="size-8 ring-2 ring-popover pointer-coarse:size-9" />
+                    <Avatar name={p.display_name} avatar={p.avatar} className="size-8 ring-2 ring-popover pointer-coarse:size-9" />
                     <span className="sr-only">{tt("card.changeMember", "{{name}}: change members", { name: p.display_name })}</span>
                   </button>
                 ) : (
                   <>
-                    <Avatar name={p.display_name} className="size-8 ring-2 ring-popover" />
+                    <Avatar name={p.display_name} avatar={p.avatar} className="size-8 ring-2 ring-popover" />
                     <span className="sr-only">{p.display_name}</span>
                   </>
                 )

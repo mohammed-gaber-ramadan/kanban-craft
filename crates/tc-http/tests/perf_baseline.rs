@@ -43,6 +43,8 @@ async fn api_latency_baseline() {
             signin_per_minute_ip: 10_000,
             signin_per_minute_account: 10_000,
             register_per_hour_ip: 10_000,
+            reset_per_hour_ip: 10_000,
+            reset_per_hour_account: 10_000,
         },
         ..HttpSettings::default()
     };

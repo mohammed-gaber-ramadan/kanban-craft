@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "./api";
-import { activeFilterCount, createdAt, dueCategory, EMPTY_FILTERS, filterQuery, matchCard, parseView, serializeView, sortCards, visibleCards } from "./filters";
+import { activeFilterCount, createdAt, dueCategory, EMPTY_FILTERS, filterQuery, hasRelation, matchCard, parseView, serializeView, sortCards, visibleCards } from "./filters";
 
 const A = "0190f0a0-0000-7000-8000-000000000001";
 const B = "0190f0a0-0000-7000-8000-000000000002";
@@ -12,7 +12,7 @@ const at = (y: number, m: number, d: number, h = 17) => new Date(y, m, d, h).toI
 
 describe("filters in the address", () => {
   it("round-trips every filter, the view sort and the view", () => {
-    const s = { ...EMPTY_FILTERS, q: "launch", members: [A], unassigned: true, labels: [L1], priorities: [3, 4], due: ["overdue", "week"] as const, mine: true, status: "open" as const, sort: "due" as const, view: "table" as const };
+    const s = { ...EMPTY_FILTERS, q: "launch", members: [A], unassigned: true, labels: [L1], priorities: [3, 4], due: ["overdue", "week"] as const, mine: true, status: "open" as const, relations: ["blocked" as const, "none" as const], sort: "due" as const, view: "table" as const };
     const text = serializeView({ ...s, due: [...s.due] });
     expect(parseView(text)).toEqual({ ...s, due: ["overdue", "week"], priorities: [4, 3] });
     expect(serializeView(parseView(""))).toBe("");
@@ -34,6 +34,25 @@ describe("filters in the address", () => {
 });
 
 describe("matching cards", () => {
+  it("filters by how cards relate, with or without dependencies on the board", () => {
+    const cards = { free: card({}), waits: card({ blockers: 1 }), holds: card({ blocking: 2 }), linked: card({ related: 1 }), copy: card({ duplicate: true }), original: card({ duplicates: 1 }) };
+    const shown = (relations: Parameters<typeof hasRelation>[1][], dependencies = true) =>
+      Object.entries(cards)
+        .filter(([, c]) => matchCard(c, { ...EMPTY_FILTERS, relations }, { me: null, dependencies }))
+        .map(([k]) => k);
+    expect(shown(["blocked"])).toEqual(["waits"]);
+    expect(shown(["blocking", "duplicate"])).toEqual(["holds", "copy"]);
+    expect(shown(["related"])).toEqual(["linked"]);
+    expect(shown(["any"])).toEqual(["waits", "holds", "linked", "copy", "original"]);
+    expect(shown(["none"])).toEqual(["free"]);
+    // The extension is off: old dependencies no longer count.
+    expect(shown(["any"], false)).toEqual(["linked", "copy", "original"]);
+    expect(shown(["none"], false)).toEqual(["free", "waits", "holds"]);
+    // Together with the other filters.
+    expect(matchCard(card({ blockers: 1, priority: 4 }), { ...EMPTY_FILTERS, relations: ["blocked"], priorities: [3] }, { me: null, dependencies: true })).toBe(false);
+    expect(parseView("?r=blocked,nonsense").relations).toEqual(["blocked"]);
+  });
+
   it("combines groups with AND and values within a group with OR", () => {
     const f = { ...EMPTY_FILTERS, members: [A], unassigned: true, priorities: [4] };
     expect(matchCard(card({ assignees: [A], priority: 4 }), f, { me: null })).toBe(true);

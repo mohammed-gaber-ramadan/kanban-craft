@@ -47,6 +47,18 @@
     1280,
     800
   ],
+  "data-retention.webp": [
+    672,
+    750
+  ],
+  "delete-account.webp": [
+    780,
+    575
+  ],
+  "dependencies.webp": [
+    1280,
+    800
+  ],
   "export.webp": [
     672,
     462
@@ -63,13 +75,33 @@
     1280,
     800
   ],
+  "forgot-password.webp": [
+    1280,
+    760
+  ],
   "home.webp": [
     1280,
     800
   ],
+  "import-csv.webp": [
+    672,
+    672
+  ],
+  "import-workspace.webp": [
+    512,
+    652
+  ],
   "insights.webp": [
     512,
     590
+  ],
+  "item-reminder.webp": [
+    320,
+    605
+  ],
+  "item-to-card.webp": [
+    320,
+    345
   ],
   "map.webp": [
     1280,
@@ -83,9 +115,37 @@
     1280,
     800
   ],
+  "password-recovery.webp": [
+    780,
+    368
+  ],
+  "profile.webp": [
+    1024,
+    1100
+  ],
+  "relationships.webp": [
+    759,
+    306
+  ],
+  "save-template.webp": [
+    512,
+    974
+  ],
   "search.webp": [
     576,
-    454
+    560
+  ],
+  "security-activity.webp": [
+    780,
+    637
+  ],
+  "sessions.webp": [
+    780,
+    501
+  ],
+  "shared-filter.webp": [
+    447,
+    182
   ],
   "table.webp": [
     1280,
