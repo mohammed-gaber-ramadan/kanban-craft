@@ -116,7 +116,7 @@ FR-PRD-01/02/03/04, command palette.
 
 ### I9 — Account security and privacy (M)
 FR-AUTH-05/06/07, sessions list + revoke, sign out everywhere (rest of FR-AUTH-02), FR-PRV-02..04, admin CLI, tested
-restore (rest of FR-PRV-05), retention jobs. **Implemented — release candidate v0.5.0 Alpha** (PRD 1.15), not published yet. Workspace export (FR-PRV-01) moved forward into v0.4.0; making backups
+restore (rest of FR-PRV-05), retention jobs. **Included in v0.5.0 Alpha** (PRD 1.15). Workspace export (FR-PRV-01) moved forward into v0.4.0; making backups
 exists since v0.1.0.
 
 - **AC9.1** Password change revokes other sessions; recovery link is single-use and expires in 30 minutes. *Met; tested against the API and in the browser.*
