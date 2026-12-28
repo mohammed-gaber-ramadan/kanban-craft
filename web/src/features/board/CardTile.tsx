@@ -1,4 +1,4 @@
-import { memo, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useId, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -14,6 +14,7 @@ import { useBoardMeta } from "./boardMeta";
 interface TileProps {
   card: Card;
   lifted?: boolean;
+  labelId?: string;
   pending?: boolean;
 }
 
@@ -138,9 +139,10 @@ function Badges({ card }: { card: Card }) {
 }
 
 /** The visual card tile (also used inside the drag overlay). */
-export function CardTileView({ card, lifted, pending }: TileProps) {
+export function CardTileView({ card, lifted, pending, labelId }: TileProps) {
   return (
     <div
+      id={labelId}
       className={cn(
         "relative rounded-md border border-transparent bg-card px-3 py-2.5 text-tile text-card-foreground shadow-tile transition-colors",
         "before:absolute before:inset-y-2 before:start-0 before:w-[3px] before:rounded-full before:bg-primary/60",
@@ -170,22 +172,11 @@ interface SortableProps {
  * opens the card (click, or Enter — Space is reserved for keyboard dragging).
  */
 export const SortableCard = memo(function SortableCard({ card, disabled, pending, onOpen, suppressOpen }: SortableProps) {
-  const { t } = useTranslation();
-  const { labels, people, selecting, selected, toggleSelected, dragLocked } = useBoardMeta();
-  const isSelected = !!selected?.has(card.id);
-  // The tile is one button: its name carries the badges for screen readers.
-  const summary = [
-    t("card.open", { card: card.title }),
-    ...(priorityOf(card.priority) > 0 ? [t(`priority.${PRIORITY_KEY[priorityOf(card.priority)]}`)] : []),
-    ...(card.labels ?? []).map((id) => labels.get(id)).filter((l) => l !== undefined).map((l) => `${t("tile.label")} ${l.name || t(`labels.color.${l.color}`)}`),
-    ...(card.due_at ? [`${t(`due.${dueState(card.due_at, card.due_complete) ?? "later"}`)} ${shortDate(card.due_at)}`] : []),
-    ...((card.checklist_total ?? 0) > 0 ? [t("tile.checklistOf", { done: card.checklist_done ?? 0, total: card.checklist_total })] : []),
-    ...((card.comments ?? 0) > 0 ? [t("tile.comments", { count: card.comments })] : []),
-    ...((card.attachments ?? 0) > 0 ? [t("tile.attachments", { count: card.attachments })] : []),
-    ...((card.assignees ?? []).length > 0
-      ? [t("tile.assignedTo", { names: (card.assignees ?? []).map((id) => people.get(id)?.display_name).filter(Boolean).join(", ") })]
-      : []),
-  ].join(". ");
+  const labelId = useId();
+  const { selecting, selected, toggleSelected, dragLocked } = useBoardMeta();
+  const isSelected = selected?.has(card.id) ?? false;
+  // Read the title and badges from the tile itself so voice control can match
+  // the visible content, including checklist counts and custom fields.
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     disabled: disabled || !!dragLocked || !!selecting,
@@ -230,14 +221,14 @@ export const SortableCard = memo(function SortableCard({ card, disabled, pending
         data-selected={isSelected || undefined}
         role="button"
         tabIndex={0}
-        aria-label={selecting ? t("select.card", { card: summary }) : summary}
+        aria-labelledby={labelId}
         onKeyDown={onKeyDown}
         onClick={(e: MouseEvent) => {
           e.preventDefault();
           open();
         }}
       >
-        <CardTileView card={card} pending={pending} />
+        <CardTileView card={card} pending={pending} labelId={labelId} />
         {selecting && (
           <span
             aria-hidden="true"
