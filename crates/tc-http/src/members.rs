@@ -8,6 +8,7 @@
 //! once (when created) and only ever travels in request bodies, never in URLs
 //! the server sees or logs.
 
+use crate::auth::note;
 use crate::boards::{board_json, require_board};
 use crate::session::{self, AuthUser};
 use crate::workspaces::{require, workspace_permissions};
@@ -24,6 +25,7 @@ use tc_core::permissions::{
 };
 use tc_core::validation;
 use tc_store::members::NewInvitation;
+use tc_store::security::NewEvent;
 use uuid::Uuid;
 
 fn invalid(code: &'static str, field: &'static str) -> ApiError {
@@ -112,6 +114,16 @@ pub async fn change_role(
     ws.commit().await?;
     tracing::info!(workspace_id = %ws_id, actor = %user.id, member = %member_id,
         from = from.as_str(), to = to.as_str(), "member role changed");
+    if from != to {
+        note(
+            &state,
+            NewEvent::own("role_changed", user.id)
+                .about(member_id)
+                .within(ws_id)
+                .with(json!({ "from": from.as_str(), "to": to.as_str() })),
+        )
+        .await;
+    }
     Ok(Json(json!({ "member": member })).into_response())
 }
 
@@ -134,6 +146,14 @@ pub async fn remove(
     ws.commit().await?;
     tracing::info!(workspace_id = %ws_id, actor = %user.id, member = %member_id, left = is_self,
         "member removed");
+    note(
+        &state,
+        NewEvent::own("member_removed", user.id)
+            .about(member_id)
+            .within(ws_id)
+            .with(json!({ "left": is_self })),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -161,6 +181,13 @@ pub async fn transfer_ownership(
     let permissions = workspace_permissions(&ws);
     ws.commit().await?;
     tracing::info!(workspace_id = %ws_id, from = %user.id, to = %body.user_id, "ownership transferred");
+    note(
+        &state,
+        NewEvent::own("ownership_transferred", user.id)
+            .about(body.user_id)
+            .within(ws_id),
+    )
+    .await;
     Ok(Json(json!({ "members": members, "permissions": permissions })).into_response())
 }
 

@@ -3,7 +3,7 @@ import "@/lib/i18n-extra";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ArchiveIcon, ArchiveRestoreIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,8 @@ import { api, ApiError, type Workspace, type WorkspacePermissions } from "@/lib/
 import { keys } from "@/app/queries";
 import { errorMessage, fieldOf } from "@/app/errors";
 import WorkspaceAppearance from "@/features/v3/WorkspaceAppearance";
+import ImportedFrom from "./ImportedFrom";
+import Retention from "./Retention";
 import WorkspaceExport from "./WorkspaceExport";
 
 interface Props {
@@ -119,6 +121,14 @@ export default function WorkspaceSettingsDialog({ workspace, permissions, onClos
           <>
             <Separator />
             <WorkspaceExport workspaceId={workspace.id} />
+          </>
+        )}
+        {/* For the same people: owners and admins. */}
+        {permissions.export_workspace && (
+          <>
+            <Separator />
+            <Retention workspaceId={workspace.id} />
+            <ImportedFrom workspaceId={workspace.id} />
           </>
         )}
         {permissions.archive_workspace && (

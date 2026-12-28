@@ -9,10 +9,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ArchiveIcon,
   ChevronLeftIcon,
+  EllipsisIcon,
   EyeIcon,
   LockIcon,
   Settings2Icon,
@@ -50,6 +51,7 @@ const CardDetailsPanel = lazy(() => import("@/features/card/CardDetailsPanel"));
 const BoardSettingsDialog = lazy(() => import("./BoardSettingsDialog"));
 const ArchivedSheet = lazy(() => import("./ArchivedSheet"));
 const BoardAccessSheet = lazy(() => import("./BoardAccessSheet"));
+const BoardMenu = lazy(() => import("./BoardMenu"));
 // The view switcher and filter bar arrive with the board data (on demand, to keep
 // the first board load small).
 const BoardToolbar = lazy(() => import("./BoardToolbar"));
@@ -77,7 +79,13 @@ export function BoardPage() {
 
   // Filters, view sort and view live in the address (after "?").
   const search = path.includes("?") ? path.slice(path.indexOf("?")) : "";
-  const view = useMemo(() => parseView(search), [search]);
+  // Without "Dependencies and blockers" nothing is blocked, whatever a saved
+  // filter or an address says.
+  const blocking = !query.data || !!query.data.board.extensions?.dependencies;
+  const view = useMemo(() => {
+    const v = parseView(search);
+    return blocking ? v : { ...v, relations: v.relations.filter((r) => r !== "blocked" && r !== "blocking") };
+  }, [search, blocking]);
   const setView = useCallback(
     (next: Partial<BoardViewState>) => {
       const s = serializeView({ ...parseView(search), ...next });
@@ -121,9 +129,10 @@ export function BoardPage() {
               me,
               textMatches,
               fields: data?.board.fields,
+              dependencies: blocking,
             })
           : allCards,
-    [allCards, view, me, textMatches, needsEngine, engine, data?.board.fields],
+    [allCards, view, me, textMatches, needsEngine, engine, data?.board.fields, blocking],
   );
   const shownBoard = useMemo(
     () => (data ? { ...data.board, cards: shownCards } : undefined),
@@ -194,6 +203,7 @@ export function BoardPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const [menuLoaded, setMenuLoaded] = useState(false);
   const [panel, setPanel] = useState<
     | "filters"
     | "insights"
@@ -202,6 +212,8 @@ export function BoardPage() {
     | "automation"
     | "extensions"
     | "templates"
+    | "save-template"
+    | "import-csv"
     | null
   >(null);
   // A prepared automation (list-menu shortcuts) and the list a template card goes to.
@@ -274,6 +286,20 @@ export function BoardPage() {
     return <Navigate to={`/w/${workspaceId}`} replace />;
 
   const shownBackground = previewBackground ?? data?.board.background;
+  // The menu itself loads when it is first opened, like the lists' menus.
+  const menuButton = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-9"
+      aria-label={t("board.more")}
+      aria-haspopup="menu"
+      onClick={() => setMenuLoaded(true)}
+      data-testid="board-menu"
+    >
+      <EllipsisIcon aria-hidden="true" />
+    </Button>
+  );
 
   return (
     <div
@@ -360,7 +386,7 @@ export function BoardPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-9"
+              className={cn("h-9", !readOnly && "max-sm:hidden")}
               onClick={() => setArchivedOpen(true)}
               data-testid="open-archived"
             >
@@ -385,6 +411,19 @@ export function BoardPage() {
               <span className="hidden md:inline">{t("board.settings")}</span>
               <span className="sr-only md:hidden">{t("board.settings")}</span>
             </Button>
+          )}
+          {data && !readOnly && (
+            <Suspense fallback={menuButton}>
+              {menuLoaded ? (
+                <BoardMenu
+                  onArchived={() => setArchivedOpen(true)}
+                  onSaveTemplate={() => setPanel("save-template")}
+                  onImportCsv={() => setPanel("import-csv")}
+                />
+              ) : (
+                menuButton
+              )}
+            </Suspense>
           )}
         </div>
       </div>
@@ -559,7 +598,9 @@ export function BoardPage() {
         {(panel === "fields" ||
           panel === "automation" ||
           panel === "extensions" ||
-          panel === "templates") &&
+          panel === "templates" ||
+          panel === "save-template" ||
+          panel === "import-csv") &&
           data && (
             <BoardTools
               tool={panel}
@@ -582,6 +623,7 @@ export function BoardPage() {
           )}
         {cardId && data && (
           <CardDetailsPanel
+            key={cardId}
             workspaceId={workspaceId}
             boardId={boardId}
             cardId={cardId}

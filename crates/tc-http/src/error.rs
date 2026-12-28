@@ -72,6 +72,7 @@ impl From<StoreError> for ApiError {
                 // Guards raised by database triggers (migration 4).
                 match other.sqlstate().as_deref() {
                     Some("TC001") => return Self::new(StatusCode::CONFLICT, "last_owner"),
+                    Some("TC003") => return Self::new(StatusCode::CONFLICT, "last_admin"),
                     Some("TC002") => {
                         return Self::new(StatusCode::CONFLICT, "invitation_not_pending")
                     }

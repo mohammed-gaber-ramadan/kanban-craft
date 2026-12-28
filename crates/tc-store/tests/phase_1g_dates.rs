@@ -6,7 +6,6 @@
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tc_store::collab::{CardDates, ItemChange};
-use tc_store::identity::NewUser;
 use tc_store::testing::TestDb;
 use tc_store::{Db, StoreError};
 use time::macros::datetime;
@@ -24,15 +23,7 @@ struct Setup {
 /// A person with a workspace, a board and a list, written with plain SQL so it
 /// works on any schema version.
 async fn setup(t: TestDb) -> Setup {
-    let user =
-        t.db.register_user(NewUser {
-            email: "owner@example.com",
-            display_name: "Owner",
-            password_hash: "$argon2id$x",
-        })
-        .await
-        .unwrap()
-        .id;
+    let user = t.first_user("owner@example.com", "Owner").await;
     let ws =
         t.db.create_workspace(user, "Northwind", "")
             .await

@@ -151,6 +151,40 @@ impl Agent {
 /// person an [`Agent`] request is made for.
 pub struct AuthUser(pub User);
 
+/// A person at a browser, and which of their sessions this is. For what only
+/// they themselves may do: an [`Agent`] is never one.
+pub struct AtBrowser {
+    pub user: User,
+    pub session: Uuid,
+}
+
+async fn from_cookie(headers: &HeaderMap, state: &AppState) -> Result<(User, Uuid), ApiError> {
+    let token = token_from_headers(headers, state.settings.cookie_secure)
+        .ok_or_else(ApiError::unauthorized)?;
+    let idle =
+        time::Duration::try_from(state.settings.session_idle).unwrap_or(time::Duration::days(14));
+    state
+        .db
+        .user_for_session(&hash_token(&token), idle)
+        .await?
+        .ok_or_else(ApiError::unauthorized)
+}
+
+impl FromRequestParts<AppState> for AtBrowser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        if parts.extensions.get::<Agent>().is_some() {
+            return Err(ApiError::not_found());
+        }
+        let (user, session) = from_cookie(&parts.headers, state).await?;
+        Ok(AtBrowser { user, session })
+    }
+}
+
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = ApiError;
 
@@ -166,16 +200,7 @@ impl FromRequestParts<AppState> for AuthUser {
                 Err(ApiError::not_found())
             };
         }
-        let token = token_from_headers(&parts.headers, state.settings.cookie_secure)
-            .ok_or_else(ApiError::unauthorized)?;
-        let idle = time::Duration::try_from(state.settings.session_idle)
-            .unwrap_or(time::Duration::days(14));
-        let user = state
-            .db
-            .user_for_session(&hash_token(&token), idle)
-            .await?
-            .ok_or_else(ApiError::unauthorized)?;
-        Ok(AuthUser(user))
+        Ok(AuthUser(from_cookie(&parts.headers, state).await?.0))
     }
 }
 
@@ -246,15 +271,23 @@ mod tests {
         assert_eq!(token_from_headers(&h, false), None);
     }
 
-    #[test]
-    fn agents_reach_their_workspaces_and_nothing_about_the_account() {
-        let user = User {
+    fn somebody() -> User {
+        User {
             id: Uuid::now_v7(),
             email: "a@example.com".into(),
             display_name: "A".into(),
             is_instance_admin: false,
             locale: "en".into(),
-        };
+            avatar_color: None,
+            avatar_initials: None,
+            format_locale: None,
+            time_zone: None,
+        }
+    }
+
+    #[test]
+    fn agents_reach_their_workspaces_and_nothing_about_the_account() {
+        let user = somebody();
         let (mine, other) = (Uuid::now_v7(), Uuid::now_v7());
         let limited = Agent::new(user.clone(), Some(Arc::from([mine])));
         let free = Agent::new(user, None);
@@ -267,7 +300,12 @@ mod tests {
         for path in [
             "/me",
             "/me/tokens",
+            "/me/password",
+            "/me/sessions",
+            "/me/deletion",
+            "/me/security-events",
             "/admin/registration",
+            "/admin/security-events",
             "/ws",
             "/notifications",
             "/search",
@@ -282,14 +320,7 @@ mod tests {
 
     #[test]
     fn changes_are_announced_once_per_board() {
-        let user = User {
-            id: Uuid::now_v7(),
-            email: "a@example.com".into(),
-            display_name: "A".into(),
-            is_instance_admin: false,
-            locale: "en".into(),
-        };
-        let agent = Agent::new(user, None);
+        let agent = Agent::new(somebody(), None);
         let (b1, b2, c) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
         agent.touch(b1, Some(c));
         agent.clone().touch(b1, Some(c));

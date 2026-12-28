@@ -20,7 +20,16 @@ If someone else moves the same card at that moment, the board is refreshed, and 
 
 ## Copy
 
-Open the card’s actions menu and choose **Duplicate…**. The copy gets the title and the description only. If you need its checklists, labels and fields as well, choose **Make template…** and start cards from that template.
+Open the card’s actions menu and choose **Duplicate…**. Change the title or the list if you like, and choose **Duplicate**.
+
+A copy takes the description, labels, priority, checklists (unticked) and custom fields along. For anything else, open **Choose what to copy**:
+
+- **Assigned members**: only those who can still open the board.
+- **Dates and reminders**: reminders that are still to come. Deadlines of checklist items that have passed are left out.
+- **Attachments**: the files are copied too, so the two cards don’t depend on each other.
+- **Links to other cards**: related cards, and the cards this one waits for.
+
+Comments and the history never go along. **Open card** in the message takes you to the copy.
 
 ## Archive
 

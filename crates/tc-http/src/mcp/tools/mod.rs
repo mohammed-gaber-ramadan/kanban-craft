@@ -111,6 +111,7 @@ pub fn explain(code: &str, field: Option<&str>, status: u16) -> ToolError {
         "too_many_labels" => "The board has reached its limit of labels.".into(),
         "too_many_checklists" => "The card has reached its limit of 20 checklists.".into(),
         "too_many_items" => "The checklist has reached its limit of 200 items.".into(),
+        "item_is_card" => "This checklist item became a card. Change that card instead; the item is ticked when the card is complete.".into(),
         "comment_deleted" => "The comment was deleted.".into(),
         "file_too_large" => "The file is larger than this server accepts.".into(),
         "storage_full" => "The workspace's storage for files is full.".into(),

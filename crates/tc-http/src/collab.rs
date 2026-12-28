@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use tc_core::permissions::BoardAction;
 use tc_core::validation;
-use tc_store::collab::{CardDates, ItemChange, NewFile};
+use tc_store::collab::{CardDates, ItemChange, ItemToCard, NewFile};
 use tc_store::list_ops::SortBy;
 use tc_store::WorkspaceTx;
 use time::OffsetDateTime;
@@ -266,12 +266,16 @@ pub struct ItemUpdate {
     /// An RFC 3339 moment (`2026-12-24T14:30:00Z`), or `null` to clear it.
     #[serde(default, deserialize_with = "nullable")]
     due_at: Option<Option<String>>,
+    /// Minutes before the deadline, or `null` for no reminder.
+    #[serde(default, deserialize_with = "nullable")]
+    reminder_minutes: Option<Option<i32>>,
 }
 
 /// Tells `null` (clear it) from a missing field (leave it alone).
-fn nullable<'de, D>(d: D) -> Result<Option<Option<String>>, D::Error>
+fn nullable<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
 {
     Ok(Some(Option::deserialize(d)?))
 }
@@ -361,6 +365,10 @@ pub async fn update_item(
         Some(None) => Some(None),
         Some(Some(raw)) => Some(Some(moment(raw)?)),
     };
+    let reminder = match body.reminder_minutes {
+        None => None,
+        Some(m) => Some(validation::reminder_minutes(m)?),
+    };
     let mut ws = edit_tx(&state, user.id, ws_id, board_id).await?;
     ws.update_checklist_item(
         board_id,
@@ -371,11 +379,61 @@ pub async fn update_item(
             done: body.done,
             assignee,
             due_at,
+            reminder,
         },
     )
     .await?;
-    ws.commit().await?;
+    commit(&state, ws).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+pub struct ItemToCardBody {
+    title: String,
+    list_id: Uuid,
+    #[serde(default = "yes")]
+    keep_assignee: bool,
+    #[serde(default = "yes")]
+    keep_due: bool,
+    #[serde(default)]
+    keep_done: bool,
+}
+
+/// Turns a checklist item into a card. Asking again answers with the same card
+/// (`200` instead of `201`), so a double click or a retry never makes two.
+pub async fn item_to_card(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, board_id, card_id, item)): Path<Ids4>,
+    Json(body): Json<ItemToCardBody>,
+) -> Result<Response, ApiError> {
+    let title = validation::card_title(&body.title)?;
+    let mut ws = edit_tx(&state, user.id, ws_id, board_id).await?;
+    let (id, new) = ws
+        .item_to_card(
+            board_id,
+            card_id,
+            item,
+            ItemToCard {
+                title: &title,
+                list_id: body.list_id,
+                keep_assignee: body.keep_assignee,
+                keep_due: body.keep_due,
+                keep_done: body.keep_done,
+            },
+        )
+        .await?;
+    commit(&state, ws).await?;
+    let status = if new {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(json!({ "id": id }))).into_response())
 }
 
 pub async fn delete_item(
@@ -401,6 +459,93 @@ pub(crate) fn attachment_path(state: &AppState, workspace: Uuid, id: Uuid) -> Pa
         .join("attachments")
         .join(workspace.to_string())
         .join(id.to_string())
+}
+
+/// Files copied for new cards. They are on disk before the database knows them,
+/// so a failure takes them away again.
+#[derive(Default)]
+pub(crate) struct CopiedFiles {
+    /// Old and new attachment ids.
+    pub copied: Vec<(Uuid, Uuid)>,
+    pub missing: i64,
+    paths: Vec<PathBuf>,
+}
+
+impl CopiedFiles {
+    pub fn add(&mut self, other: CopiedFiles) {
+        self.copied.extend(other.copied);
+        self.paths.extend(other.paths);
+        self.missing += other.missing;
+    }
+
+    pub async fn undo(self) {
+        for p in self.paths {
+            let _ = tokio::fs::remove_file(p).await;
+        }
+    }
+
+    pub async fn commit(self, state: &AppState, ws: WorkspaceTx) -> Result<(), ApiError> {
+        match commit(state, ws).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.undo().await;
+                Err(e)
+            }
+        }
+    }
+}
+
+/// Copies stored files to a card. A file that is gone, or that the caller
+/// can't open, is counted as missing.
+pub(crate) async fn copy_files(
+    state: &AppState,
+    ws: &mut WorkspaceTx,
+    board_id: Uuid,
+    card_id: Uuid,
+    files: &[Uuid],
+) -> Result<CopiedFiles, ApiError> {
+    let ws_id = ws.workspace_id;
+    let mut done = CopiedFiles::default();
+    for file in files {
+        let known = match ws.file_attachment(*file).await {
+            Ok(k) => k,
+            Err(e) => {
+                done.undo().await;
+                return Err(e.into());
+            }
+        };
+        let Some((name, content_type, size, sha256)) = known else {
+            done.missing += 1;
+            continue;
+        };
+        let id = Uuid::now_v7();
+        let to = attachment_path(state, ws_id, id);
+        if let Some(dir) = to.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        if tokio::fs::copy(attachment_path(state, ws_id, *file), &to)
+            .await
+            .is_err()
+        {
+            let _ = tokio::fs::remove_file(&to).await;
+            done.missing += 1;
+            continue;
+        }
+        done.paths.push(to);
+        let new = NewFile {
+            id,
+            name: &name,
+            content_type: &content_type,
+            size,
+            sha256: &sha256,
+        };
+        if let Err(e) = ws.add_file_attachment(board_id, card_id, new).await {
+            done.undo().await;
+            return Err(e.into());
+        }
+        done.copied.push((*file, id));
+    }
+    Ok(done)
 }
 
 fn clean_content_type(headers: &HeaderMap) -> String {
@@ -987,7 +1132,29 @@ pub async fn notifications(
     AuthUser(user): AuthUser,
 ) -> Result<Response, ApiError> {
     let (list, unread) = state.db.notifications(user.id, 50).await?;
-    Ok(Json(json!({ "notifications": list, "unread": unread })).into_response())
+    let checklist = state.db.checklist_notices(user.id).await?;
+    Ok(Json(
+        json!({ "notifications": list, "unread": unread, "preferences": { "checklist": checklist } }),
+    )
+    .into_response())
+}
+
+#[derive(Deserialize)]
+pub struct NoticePreferences {
+    checklist: bool,
+}
+
+/// Whether to be told about checklist items (assigned, due soon, overdue).
+pub async fn set_notice_preferences(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Json(body): Json<NoticePreferences>,
+) -> Result<Response, ApiError> {
+    state
+        .db
+        .set_checklist_notices(user.id, body.checklist)
+        .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 pub async fn mark_read(

@@ -60,6 +60,8 @@ try {
     # 2. Database.
     try { Start-TcPg } catch { Fail "The database could not start. $($_.Exception.Message)" }
 
+    try { Complete-TcRestore } catch { Fail "An interrupted restore could not be undone: $($_.Exception.Message)" }
+
     # 3. Already running? Then just open it.
     if ((Get-TcServerProcesses).Count -gt 0) {
         $deadline = (Get-Date).AddSeconds(30)

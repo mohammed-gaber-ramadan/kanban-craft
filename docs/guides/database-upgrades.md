@@ -1,8 +1,8 @@
 # Database upgrades and going back
 
 The server updates its database by itself when it starts. The files are in `migrations/`, run in order, each once, and
-are never edited afterwards. This page covers Phase 1G and the way back; daily backups are in
-[local development](local-development.md#backups-and-upgrades).
+are never edited afterwards. This page covers the changes since v0.3.0 and the way back; daily backups are in the
+[administrator guide](administrator.md#backups).
 
 ## What Phase 1G changes
 
@@ -13,6 +13,28 @@ are never edited afterwards. This page covers Phase 1G and the way back; daily b
 
 Both only add. They need no waiting time worth noticing: the rehearsal's figures are in the
 Phase 1G report.
+
+## v0.5.0 account security and privacy
+
+| Migration | Change | Existing data |
+|---|---|---|
+| 15 `account_security_and_privacy` | Profile and deletion columns of `users`; tables `password_resets`, `security_events`, `removed_files`, `workspace_retention`, `retention_runs`; functions for deleting an account and for retention | Nothing changes. Profiles start empty, which shows everything as before. Retention is off everywhere. The security log starts empty: nothing earlier is invented |
+
+It only adds, too. A program of v0.4.0 refuses the upgraded database. Rehearsed from the published v0.4.0 package: every value of
+every table was the same afterwards.
+
+## v0.5.0 Smarter Kanban
+
+| Migration | Change | Existing data |
+|---|---|---|
+| 16 `checklist_follow_up_and_card_links` | Reminder and linked card of checklist items; table `card_links`; functions for notices about items and blockers | Nothing changes. Deadlines that passed before the upgrade send no notice |
+| 17 `search_inside_cards_and_shared_filters` | A search column for comments, computed from their text; indexes; `saved_filters.shared` | No text changes. Every saved filter stays private |
+| 18 `workspace_import` | Columns for the names of people without an account; table `workspace_imports`; functions that write an import | Nothing changes |
+| 19 `card_import` | Table `card_imports` | Nothing changes |
+| 20 `quicker_search_inside_cards` | A faster form of a function from 17 | Nothing changes |
+
+They only add. PostgreSQL writes the table of comments once more for number 17; the time depends on how many there are. A program of
+v0.4.0 or the internal account-security candidate refuses the upgraded database.
 
 ## Old start dates
 
@@ -47,15 +69,22 @@ upgrading.
 
 1. Stop Kanban Craft with `Stop Kanban Craft.bat`, then start only the database: `scripts\db-start.ps1`.
 2. Make a backup of the present state too, in case you change your mind.
-3. Restore the older backup, with the database name from `.env`:
+3. Load the backup from before the upgrade. How depends on the version you go back to:
 
-   ```powershell
-   . .\scripts\common.ps1; Import-TcEnv
-   $env:PGPASSWORD = $env:TC_PG_SUPERUSER_PASSWORD
-   $db = Get-TcDatabaseName; $pg = Get-TcPgBin; $port = Get-TcPgPort
-   & "$pg\psql.exe" -h 127.0.0.1 -p $port -U postgres -d postgres -c "drop database $db with (force)" -c "create database $db owner tc_owner"
-   & "$pg\pg_restore.exe" -h 127.0.0.1 -p $port -U postgres -d $db --no-owner --role=tc_owner .data\backups\<file>.dump
-   ```
+   - **v0.5.0 or later:** `scripts\restore-db.ps1 -Backup <file> -InPlace` with the older program. See the
+     [administrator guide](administrator.md#restore).
+   - **Older than v0.5.0** has no restore script. In the folder of the older version, with its `.data` and `.env`, and only the
+     database running:
+
+     ```powershell
+     . .\scripts\common.ps1; Import-TcEnv
+     $env:PGPASSWORD = $env:TC_PG_SUPERUSER_PASSWORD
+     $db = Get-TcDatabaseName; $pg = Get-TcPgBin; $port = Get-TcPgPort
+     & "$pg\psql.exe" -h 127.0.0.1 -p $port -U postgres -d postgres -c "drop database $db with (force)" -c "create database $db owner tc_owner"
+     & "$pg\pg_restore.exe" -h 127.0.0.1 -p $port -U postgres -d $db --no-owner --role=tc_owner .data\backups\<file>.dump
+     ```
+
+     Easier: keep the old folder with a copy of `.data` and `.env` until you trust the new version, and just start it again.
 
 4. Start the older version.
 
@@ -71,3 +100,9 @@ It works only on throwaway databases:
 - checks that no old start got a time, and that a new start time can be saved;
 - checks that the old program refuses the upgraded database, and works again on the restored backup;
 - with `-CopyOf`, also upgrades a copy of that database. The original is only read, and the copy is deleted afterwards.
+
+From a published package, with everything as a person would do it (start, use, stop, move the folder, start the new version):
+
+```powershell
+node scripts\rehearse-release-upgrade.mjs <folder of the extracted KanbanCraft-0.4.0-alpha-windows-x64 or 0.5.0>
+```

@@ -4,7 +4,7 @@
 import "@/lib/i18n-extra";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ArchiveIcon,
   ArchiveXIcon,
@@ -41,7 +41,7 @@ import { api, type List, type SortBy } from "@/lib/api";
 import { errorMessage } from "@/app/errors";
 import { useBoardMeta } from "./boardMeta";
 import type { BoardCommand } from "./BoardToolbar";
-import { browserZone } from "@/lib/dates";
+import { userZone } from "@/lib/dates";
 
 const ListActionDialog = lazy(() => import("./ListActionDialog"));
 const SeveralCards = lazy(() => import("./SeveralCards"));
@@ -79,7 +79,7 @@ export default function ListMenu({ list, workspaceId, boardId, cardCount, defaul
   const { extensions } = useBoardMeta();
   // Board tools live on the board page; the menu asks for them by event.
   const board = (detail: BoardCommand) => window.dispatchEvent(new CustomEvent<BoardCommand>("kc:board", { detail }));
-  const tz = browserZone();
+  const tz = userZone();
   const whenAdded = () => ({
     name: t("v3.listMenu.whenAddedName", { defaultValue: "When a card is added to {{list}}", list: list.title }),
     kind: "rule",

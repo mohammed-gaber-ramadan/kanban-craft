@@ -69,7 +69,7 @@ macro_rules! in_ws {
 async fn upgrade_from_phase_1a_schema_preserves_data() {
     let t = TestDb::at_migration(1).await;
     // Representative Phase 1A data, written with the Phase 1A columns only.
-    let u = user(&t.db, "owner@example.com").await;
+    let u = t.first_user("owner@example.com", "Tester").await;
     let (ws, board, l1, l2, c1, c2) = (
         Uuid::now_v7(),
         Uuid::now_v7(),

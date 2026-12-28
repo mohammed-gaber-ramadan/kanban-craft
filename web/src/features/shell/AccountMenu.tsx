@@ -1,9 +1,9 @@
 import "@/lib/i18n-extra";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { lazy, Suspense, useState } from "react";
-import { LifeBuoyIcon, LogOutIcon, PaletteIcon, PlugZapIcon } from "lucide-react";
+import { CircleUserRoundIcon, LifeBuoyIcon, LogOutIcon, PaletteIcon, PlugZapIcon, ServerCogIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { api, type InstanceState, type User } from "@/lib/api";
-import { keys, useInstance } from "@/app/queries";
+import { forget, keys, useInstance } from "@/app/queries";
 import { errorMessage } from "@/app/errors";
 import { navigate } from "@/lib/router";
 import { useTheme, type ThemePreference } from "@/lib/theme";
@@ -40,9 +40,7 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
     try {
       await api.signOut();
     } finally {
-      // Back to the sign-in screen, and forget every workspace's cached data.
-      qc.setQueryData(keys.me, null);
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.me[0] && q.queryKey[0] !== keys.instance[0] });
+      forget(qc);
     }
   }
 
@@ -78,6 +76,10 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
+        <DropdownMenuItem onClick={() => navigate("/account")} data-testid="open-account">
+          <CircleUserRoundIcon aria-hidden="true" />
+          {t("v3.account.title", { defaultValue: "My account" })}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t("shell.theme")}</DropdownMenuLabel>
@@ -115,6 +117,10 @@ export default function AccountMenuContent({ user, defaultOpen = false }: { user
                   </span>
                 </span>
               </DropdownMenuCheckboxItem>
+              <DropdownMenuItem onClick={() => navigate("/admin")} data-testid="open-admin">
+                <ServerCogIcon aria-hidden="true" />
+                {t("v3.admin.title", { defaultValue: "Instance administration" })}
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </>
         )}

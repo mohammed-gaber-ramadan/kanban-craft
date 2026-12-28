@@ -1,7 +1,7 @@
 ---
 title: Activity, notifications and watching
 summary: See what happened, and hear about what matters to you.
-keywords: history log who changed activity notification bell watch follow unread changes audit
+keywords: history log who changed activity notification bell watch follow unread changes audit checklist reminder overdue blocker mute turn off
 ---
 ## What happened on a card
 
@@ -20,9 +20,17 @@ The bell at the top shows how many are unread. You are told when someone
 - assigns you to a card,
 - mentions you or replies to you,
 - changes a card or list you watch,
-- and when a reminder is due.
+- assigns a [checklist item](help:checklists) to you,
 
-Select a notification to open its card. **Mark all as read** clears the number. Your own changes never notify you.
+and when
+
+- a reminder is due, for a card or for a checklist item,
+- a checklist item of yours is overdue,
+- a card that [yours waited for](help:linked-cards#when-a-blocker-is-done) is complete.
+
+Select a notification to open its card, right at the item it is about. **Mark all as read** clears the number. Your own changes never notify you, and nothing is said twice.
+
+To hear nothing about checklist items, untick **Tell me about checklist items: assignments, reminders and overdue ones** below the list.
 
 ## Watch
 

@@ -2,7 +2,7 @@
 //! activity feed, saved filters, card priority and bulk card changes.
 //!
 //! Reads need board view rights; changes to cards need board edit rights.
-//! Saved filters are personal: each person only ever sees their own.
+//! Saved filters are personal until their owner shares one with the board.
 
 use crate::boards::require_board;
 use crate::collab::commit;
@@ -36,7 +36,8 @@ pub struct SearchQuery {
     limit: Option<i64>,
 }
 
-/// Workspaces, boards and cards the caller can see, matching `q`.
+/// Workspaces, boards, cards, and comments, attachment names and checklist items
+/// of cards the caller can see, matching `q`.
 pub async fn search(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -229,6 +230,8 @@ pub struct FilterBody {
     query: Option<String>,
     #[serde(default)]
     is_default: Option<bool>,
+    #[serde(default)]
+    shared: Option<bool>,
 }
 
 fn filter_name(raw: &str) -> Result<String, ApiError> {
@@ -269,7 +272,13 @@ pub async fn create_filter(
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
     require_board(&mut ws, board_id, BoardAction::View).await?;
     let filter = ws
-        .create_saved_filter(board_id, &name, &query, body.is_default.unwrap_or(false))
+        .create_saved_filter(
+            board_id,
+            &name,
+            &query,
+            body.is_default.unwrap_or(false),
+            body.shared.unwrap_or(false),
+        )
         .await?;
     ws.commit().await?;
     Ok((StatusCode::CREATED, Json(json!({ "filter": filter }))).into_response())
@@ -292,6 +301,7 @@ pub async fn update_filter(
             name.as_deref(),
             query.as_deref(),
             body.is_default,
+            body.shared,
         )
         .await?;
     ws.commit().await?;

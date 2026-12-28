@@ -290,7 +290,7 @@ async fn every_background_is_accepted_boards_are_independent_and_unknown_ones_re
 async fn upgrade_from_phase_1b_keeps_saved_backgrounds() {
     let t = TestDb::at_migration(2).await;
     // Boards written exactly as the Phase 1B code wrote them (no board members yet).
-    let user = user(&t.db, "owner@example.com").await;
+    let user = t.first_user("owner@example.com", "Tester").await;
     let ws = t.db.create_workspace(user, "Studio", "").await.unwrap().id;
     let (board, classic) = (Uuid::now_v7(), Uuid::now_v7());
     let mut tx = t.db.pool.begin().await.unwrap();

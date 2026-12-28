@@ -21,7 +21,7 @@ test("help: from the menus to an article, search, and links to a heading", async
   // Three ways in: navigation, account menu, command palette.
   await page.getByRole("link", { name: "Help Center" }).first().click();
   await expect(page).toHaveURL(/#\/help$/);
-  await expect(page.getByTestId("help-category")).toHaveCount(8);
+  await expect(page.getByTestId("help-category")).toHaveCount(9);
   await expect(page).toHaveTitle("Help Center · Kanban Craft");
   await screenshot(page, "help-center.png");
   await page.goto("/#/");
@@ -58,7 +58,7 @@ test("help: from the menus to an article, search, and links to a heading", async
   await expect(page.getByTestId("help-results")).toContainText("Nothing found");
   await expect(page.getByTestId("help-result")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear the search" }).click();
-  await expect(page.getByTestId("help-category")).toHaveCount(8);
+  await expect(page.getByTestId("help-category")).toHaveCount(9);
 
   // A link to a heading opens there, also in a fresh page.
   await page.goto("/#/help/claude-desktop?at=start-using-it");
@@ -105,7 +105,7 @@ test("help: every article opens, with its pictures, and nothing is asked of the 
   page.on("pageerror", (e) => failed.push(e.message));
   await signIn(page, ADMIN);
   await page.goto("/#/help");
-  await expect(page.getByTestId("help-category")).toHaveCount(8);
+  await expect(page.getByTestId("help-category")).toHaveCount(9);
   const links = await page.getByTestId("help-category").getByRole("link").evaluateAll((all) => all.map((a) => a.getAttribute("href")!));
   expect(links.length).toBeGreaterThan(40);
   let pictures = 0;
@@ -167,7 +167,7 @@ test("help: phone, tablet and keyboard", async ({ page }) => {
   await page.goto("/#/help/find-your-way");
   const contents = page.getByTestId("help-contents-small");
   await contents.locator("summary").first().click();
-  await contents.getByText("Views and productivity").or(contents.locator("summary").nth(4)).first().click();
+  await contents.locator("summary", { hasText: "Views and productivity" }).click();
   await contents.getByRole("link", { name: /six views/i }).click();
   await expect(page).toHaveURL(/#\/help\/six-views/);
   // By keyboard alone: type, go to the first result, open it.
@@ -188,7 +188,7 @@ test("help: before signing in, and Help beside complex things", async ({ page, b
   const guest = await (await browser.newContext()).newPage();
   await guest.goto("/");
   await guest.getByTestId("auth-help").click();
-  await expect(guest.getByTestId("help-category")).toHaveCount(8);
+  await expect(guest.getByTestId("help-category")).toHaveCount(9);
   expect(await axe(guest)).toEqual([]);
   await guest.goto("/#/help/first-account");
   await expect(guest.getByTestId("help-article")).toBeVisible();

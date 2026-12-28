@@ -11,6 +11,9 @@ const PEOPLE = {
   sam: { name: "Sam Okafor", email: "sam@example.com" },
 };
 
+export const MAYA = { ...PEOPLE.maya, password: PASSWORD };
+export const SAM = { ...PEOPLE.sam, password: PASSWORD };
+
 export interface Ids {
   ws: string;
   board: string;

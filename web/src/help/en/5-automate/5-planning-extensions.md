@@ -7,10 +7,12 @@ First [switch the extension on](help:extensions#switch-one-on) for the board. Th
 
 ## Dependencies and blockers
 
-1. Open the card that has to wait. Choose **Add**, then **Dependencies**.
-2. Choose **Add a card that blocks this one** and pick the card that has to be done first.
+1. Open the card that has to wait. Choose **Add**, then **Link card**.
+2. Under **This card**, choose **is blocked by**, and pick the card that has to be done first.
 
-The waiting card shows **Blocked** until all its blockers are complete. If you mark a blocked card complete, you are warned; you can switch that off in the settings. It is a hint, not a lock.
+The waiting card shows **Blocked** until all its blockers are complete. Then its members are told that they can go on. If you mark a blocked card complete, you are warned; you can switch that off in the settings. It is a hint, not a lock.
+
+More about links, previews and the Timeline: [Link cards that belong together](help:linked-cards).
 
 ## Repeating tasks
 

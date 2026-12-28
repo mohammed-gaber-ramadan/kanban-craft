@@ -4,6 +4,7 @@
 import "@/lib/i18n-extra";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { clock, parseTime, uses12h } from "@/lib/calendar";
+import { formatLocale } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
 
@@ -27,7 +28,7 @@ const wrap = (n: number, size: number) => ((n % size) + size) % size;
 
 export function TimeField({ label, value, onChange, invalid, describedBy, className, "data-testid": testId }: Props) {
   const { tt, i18n } = useText();
-  const half = uses12h(i18n.language === "en-XA" ? "en" : i18n.language);
+  const half = uses12h(formatLocale(i18n.language)!);
   const minuteField = useRef<HTMLInputElement>(null);
   /** What is being typed, until the field is left. */
   const [draft, showDraft] = useState<Draft | null>(null);

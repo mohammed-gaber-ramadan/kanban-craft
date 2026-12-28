@@ -221,8 +221,7 @@ test("dropdowns: text style keeps the selection, empty and read-only menus", asy
   await expect(editor.locator("h1, h2, h3").first()).toHaveText("Heading goes on");
   await page.keyboard.press("Escape");
 
-  // A menu with nothing in it says so.
-  await apiCall(page, "PATCH", `${m.B}/extensions/dependencies`, { enabled: true });
+  // A search with nothing to offer says so.
   const solo = (await apiCall<{ board: { id: string } }>(page, "POST", `/api/workspaces/${m.ws}/boards`, { title: "Solo" })).board.id;
   const S = `/api/workspaces/${m.ws}/boards/${solo}`;
   await apiCall(page, "PATCH", `${S}/extensions/dependencies`, { enabled: true });
@@ -230,11 +229,12 @@ test("dropdowns: text style keeps the selection, empty and read-only menus", asy
   const c = (await apiCall<{ card: { id: string } }>(page, "POST", `${S}/lists/${l}/cards`, { title: "Alone" })).card.id;
   await page.goto(`/#/w/${m.ws}/b/${solo}/c/${c}`);
   await panel.getByTestId("bar-add").click();
-  await page.getByTestId("add-dependencies").click();
-  await panel.getByTestId("card-add-blocker").click();
-  await expect(page.getByRole("option", { name: "Nothing to choose from" })).toHaveAttribute("aria-disabled", "true");
+  await page.getByTestId("add-link").click();
+  await choose(page.getByTestId("link-relation"), { label: "is blocked by" });
+  await page.getByTestId("link-search").fill("nothing is called this");
+  await expect(page.getByTestId("link-card-form")).toContainText("No card matches");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(page.getByTestId("link-card-form")).toHaveCount(0);
 });
 
 const VIEWS = {

@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Attachment } from "@/lib/api";
 import { formatDateTime } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { isImported } from "@/features/import/isImported";
 import { useText } from "@/features/v3/text";
 import { AttachmentForm } from "./CardPopovers";
 
@@ -103,7 +104,7 @@ export function Section({ id, icon, title, aside, actions, label, testId, data, 
 // -------------------------------------------------------------- attachments
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-export const isImage = (a: Attachment) => a.kind === "file" && IMAGE_TYPES.includes(a.content_type ?? "");
+export const isImage = (a: Attachment) => a.kind === "file" && !a.unavailable && IMAGE_TYPES.includes(a.content_type ?? "");
 
 function size(bytes: number | null): string {
   if (bytes === null) return "";
@@ -142,59 +143,74 @@ function AttachmentRow({ a, editable, fileUrl, onDelete }: { a: Attachment; edit
   const link = a.kind === "link" ? a.url : null;
   const opens = !!link || (isImage(a) && !broken);
   const href = link || fileUrl(a, !opens);
-  const about = [link, a.uploader_name, formatDateTime(a.created_at)].filter(Boolean).join(" · ");
-  return (
-    <li className="flex min-w-0 items-center gap-2 border-b py-1.5 last:border-b-0" data-testid="attachment" data-name={a.name}>
-      <a
-        href={href}
-        {...(opens ? { target: "_blank", rel: link ? "noopener noreferrer nofollow" : "noopener" } : { download: a.name })}
-        className="group/file flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="sr-only">{opens ? t("attachments.open", { name: a.name }) : t("attachments.download", { name: a.name })}</span>
-        <FileMark a={a} src={fileUrl(a)} broken={broken} onBroken={() => setBroken(true)} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm font-medium wrap-anywhere group-hover/file:underline" dir="auto" title={a.name} aria-hidden="true">
-            {a.name}
-          </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {broken && `${tt("card.fileUnavailable", "The preview is unavailable.")} `}
-            {about}
-          </span>
+  const by = a.uploader_name && isImported(a.uploader_id, a.uploader_name) ? `${a.uploader_name} (${tt("import.marker", "imported")})` : a.uploader_name;
+  const about = [link, by, formatDateTime(a.created_at)].filter(Boolean).join(" · ");
+  const row = (
+    <>
+      <FileMark a={a} src={fileUrl(a)} broken={broken || !!a.unavailable} onBroken={() => setBroken(true)} />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-medium wrap-anywhere group-hover/file:underline" dir="auto" title={a.name} aria-hidden={!a.unavailable}>
+          {a.name}
         </span>
-      </a>
+        <span className={cn("block text-xs text-muted-foreground", !a.unavailable && "truncate")}>
+          {a.unavailable ? `${tt("card.fileNotImported", "The file wasn't in the import, so it can't be opened.")} ` : broken && `${tt("card.fileUnavailable", "The preview is unavailable.")} `}
+          {about}
+        </span>
+      </span>
+    </>
+  );
+  return (
+    <li className="flex min-w-0 items-center gap-2 border-b py-1.5 last:border-b-0" data-testid="attachment" data-attachment-id={a.id} data-name={a.name}>
+      {a.unavailable ? (
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-3" data-testid="attachment-unavailable">
+          {row}
+        </div>
+      ) : (
+        <a
+          href={href}
+          {...(opens ? { target: "_blank", rel: link ? "noopener noreferrer nofollow" : "noopener" } : { download: a.name })}
+          className="group/file flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="sr-only">{opens ? t("attachments.open", { name: a.name }) : t("attachments.download", { name: a.name })}</span>
+          {row}
+        </a>
+      )}
       {a.kind === "file" && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{size(a.size_bytes)}</span>}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={tt("card.actionsFor", "Actions for {{name}}", { name: a.name })} data-testid="attachment-menu">
-              <EllipsisIcon aria-hidden="true" />
-            </Button>
-          }
-        />
-        <DropdownMenuContent align="end" className="w-48">
-          {opens && (
-            <DropdownMenuItem className={MENU_ITEM} render={<a href={href} target="_blank" rel="noopener noreferrer nofollow" />}>
-              <ExternalLinkIcon aria-hidden="true" />
-              {tt("card.openFile", "Open")}
-            </DropdownMenuItem>
-          )}
-          {a.kind === "file" && (
-            <DropdownMenuItem className={MENU_ITEM} render={<a href={fileUrl(a, true)} download={a.name} />} data-testid="attachment-download">
-              <DownloadIcon aria-hidden="true" />
-              {tt("card.downloadFile", "Download")}
-            </DropdownMenuItem>
-          )}
-          {editable && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className={MENU_ITEM} variant="destructive" onClick={() => onDelete(a)} data-testid="attachment-remove">
-                <Trash2Icon aria-hidden="true" />
-                {tt("card.removeFile", "Remove")}
+      {/* Without the file, removing its name is all there is to do. */}
+      {(!a.unavailable || editable) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label={tt("card.actionsFor", "Actions for {{name}}", { name: a.name })} data-testid="attachment-menu">
+                <EllipsisIcon aria-hidden="true" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-48">
+            {opens && (
+              <DropdownMenuItem className={MENU_ITEM} render={<a href={href} target="_blank" rel="noopener noreferrer nofollow" />}>
+                <ExternalLinkIcon aria-hidden="true" />
+                {tt("card.openFile", "Open")}
               </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            )}
+            {a.kind === "file" && !a.unavailable && (
+              <DropdownMenuItem className={MENU_ITEM} render={<a href={fileUrl(a, true)} download={a.name} />} data-testid="attachment-download">
+                <DownloadIcon aria-hidden="true" />
+                {tt("card.downloadFile", "Download")}
+              </DropdownMenuItem>
+            )}
+            {editable && (
+              <>
+                {!a.unavailable && <DropdownMenuSeparator />}
+                <DropdownMenuItem className={MENU_ITEM} variant="destructive" onClick={() => onDelete(a)} data-testid="attachment-remove">
+                  <Trash2Icon aria-hidden="true" />
+                  {tt("card.removeFile", "Remove")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   );
 }

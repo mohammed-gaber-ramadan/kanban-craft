@@ -23,12 +23,15 @@ licenses bans sources` and `gitleaks git` when they are present.
 
 ## Backups and upgrades
 
-- `scripts\backup-db.ps1 [-Label name]` writes `.data\backups\<db>-<time>.dump` and verifies it by restoring
+- `scripts\backup-db.ps1 [-Label name]` writes `.data\backups\<db>-<time>.dump`, the uploaded files and a `.json` with checksums, and verifies it by restoring
   into a temporary database and comparing row counts table by table.
 - The double-click launcher takes such a backup automatically before the server applies pending migrations.
 - `scripts\snapshot-db.ps1 -Out <file>` writes a read-only text snapshot (ids, names, ordering) for
   before/after comparisons. It may contain personal data; keep it under `.data\`.
-- Restore (overwrites the database): `pg_restore -h 127.0.0.1 -p 54329 -U postgres --clean --if-exists -d kanban_craft <file>`.
+- `scripts\restore-db.ps1 -Backup <file>` loads a backup beside the data and checks it; with `-InPlace` it replaces the data. See the
+  [administrator guide](administrator.md#restore).
+- `node scripts/rehearse-restore.mjs` and `node scripts/rehearse-release-upgrade.mjs <folder of a published package>` do all of it with
+  throwaway installations that have their own database servers. The first is a gate of `scripts\ci.ps1`.
 
 ## 2. One-time setup
 

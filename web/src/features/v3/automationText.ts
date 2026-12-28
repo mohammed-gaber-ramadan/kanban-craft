@@ -79,6 +79,12 @@ export function triggerText(a: Pick<AutomationInput, "kind" | "trigger" | "sched
       return tr.field_id ? tt("auto.t.fieldOne", "When {{field}} changes on a card", { field: n.field(tr.field_id) }) : tt("auto.t.field", "When a custom field changes");
     case "checklist_completed":
       return tt("auto.t.checklist", "When every checklist item on a card is done");
+    case "item_assigned":
+      return tr.user_id ? tt("auto.t.itemAssignedTo", "When a checklist item is assigned to {{who}}", { who: n.person(tr.user_id) }) : tt("auto.t.itemAssigned", "When a checklist item is assigned to someone");
+    case "item_completed":
+      return tt("auto.t.itemDone", "When a checklist item is ticked");
+    case "item_overdue":
+      return tt("auto.t.itemOverdue", "When a checklist item becomes overdue");
     case "due_date_set":
       return tt("auto.t.dueSet", "When a due date is set");
     case "completion":

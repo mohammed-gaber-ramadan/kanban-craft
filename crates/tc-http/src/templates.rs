@@ -8,7 +8,7 @@
 //! (row-level security).
 
 use crate::boards::{board_json, require_board};
-use crate::collab::{attachment_path, commit};
+use crate::collab::{copy_files, CopiedFiles};
 use crate::session::AuthUser;
 use crate::workspaces::require;
 use crate::{ApiError, AppState};
@@ -21,9 +21,9 @@ use serde_json::{json, Value};
 use tc_core::permissions::{Action, BoardAction};
 use tc_core::validation;
 use tc_core::WorkspaceRole;
-use tc_store::collab::NewFile;
 use tc_store::templates::{
-    starter_templates, ApplyOptions, TemplateBoard, TemplateCard, TemplateInput,
+    board_preview, starter_templates, AppliedBoard, ApplyOptions, TemplateBoard, TemplateCard,
+    TemplateContent, TemplateInput,
 };
 use uuid::Uuid;
 
@@ -38,6 +38,18 @@ fn not_viewer(role: WorkspaceRole) -> Result<(), ApiError> {
 #[derive(Deserialize, Default)]
 pub struct KindQuery {
     kind: Option<String>,
+    /// `preview`: board templates come with what the gallery shows of them
+    /// instead of all their content.
+    view: Option<String>,
+}
+
+/// A template as the gallery wants it.
+fn for_gallery(mut t: Value) -> Value {
+    if t["kind"] == "board" {
+        t["preview"] = board_preview(&t["payload"]);
+        t["payload"] = json!({});
+    }
+    t
 }
 
 pub async fn list(
@@ -54,6 +66,11 @@ pub async fn list(
         .into_iter()
         .filter(|t| kind.is_none_or_eq(t.kind))
         .collect();
+    if q.view.as_deref() == Some("preview") {
+        let templates: Vec<_> = templates.iter().map(|t| for_gallery(json!(t))).collect();
+        let starters: Vec<_> = starters.iter().map(|t| for_gallery(json!(t))).collect();
+        return Ok(Json(json!({ "templates": templates, "starters": starters })).into_response());
+    }
     Ok(Json(json!({ "templates": templates, "starters": starters })).into_response())
 }
 
@@ -91,6 +108,10 @@ pub struct BoardSource {
     board_id: Uuid,
     #[serde(default)]
     with_cards: bool,
+    /// Exactly what goes in; without it, everything that isn't a person, a date
+    /// or an attachment.
+    #[serde(default)]
+    include: Option<TemplateContent>,
 }
 
 pub async fn create(
@@ -103,6 +124,7 @@ pub async fn create(
     not_viewer(ws.role)?;
     ws.require_writable()?;
     let mut input = body.input;
+    let mut cards_left_out = 0;
     if let Some(src) = body.from_card {
         require_board(&mut ws, src.board_id, BoardAction::View).await?;
         let card = ws.card_as_template(src.board_id, src.card_id).await?;
@@ -110,7 +132,15 @@ pub async fn create(
         input.payload = Some(json!(card));
     } else if let Some(src) = body.from_board {
         require_board(&mut ws, src.board_id, BoardAction::View).await?;
-        let board = ws.board_as_template(src.board_id, src.with_cards).await?;
+        let content = src.include.unwrap_or_else(|| {
+            if src.with_cards {
+                TemplateContent::with_cards()
+            } else {
+                TemplateContent::structure()
+            }
+        });
+        let (board, more) = ws.board_as_template(src.board_id, &content).await?;
+        cards_left_out = more;
         input.kind = Some("board".into());
         input.payload = Some(json!(board));
     }
@@ -119,7 +149,11 @@ pub async fn create(
     }
     let template = ws.create_template(&input).await?;
     ws.commit().await?;
-    Ok((StatusCode::CREATED, Json(json!({ "template": template }))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "template": template, "cards_left_out": cards_left_out })),
+    )
+        .into_response())
 }
 
 pub async fn update(
@@ -236,42 +270,19 @@ pub async fn use_template(
                 body.options,
             )
             .await?;
-        // Files are copied on disk first, then recorded; a file that is gone
-        // or no longer visible is skipped.
-        let mut copied = Vec::new();
-        for file in &applied.files {
-            let Some((fname, ct, size, sha)) = ws.file_attachment(*file).await? else {
-                continue;
-            };
-            let new_id = Uuid::now_v7();
-            let from = attachment_path(&state, ws_id, *file);
-            let to = attachment_path(&state, ws_id, new_id);
-            if let Some(dir) = to.parent() {
-                let _ = tokio::fs::create_dir_all(dir).await;
+        let card_id = applied.card_id;
+        let files =
+            crate::collab::copy_files(&state, &mut ws, board_id, card_id, &applied.files).await?;
+        if !files.copied.is_empty() {
+            if let Err(e) = ws
+                .repoint_images(board_id, card_id, &files.copied, false)
+                .await
+            {
+                files.undo().await;
+                return Err(e.into());
             }
-            if tokio::fs::copy(&from, &to).await.is_err() {
-                continue;
-            }
-            copied.push(to);
-            ws.add_file_attachment(
-                board_id,
-                applied.card_id,
-                NewFile {
-                    id: new_id,
-                    name: &fname,
-                    content_type: &ct,
-                    size,
-                    sha256: &sha,
-                },
-            )
-            .await?;
         }
-        if let Err(e) = commit(&state, ws).await {
-            for p in copied {
-                let _ = tokio::fs::remove_file(p).await;
-            }
-            return Err(e);
-        }
+        files.commit(&state, ws).await?;
         state
             .hub
             .board(board_id, "card", Some(applied.card_id), None);
@@ -284,18 +295,42 @@ pub async fn use_template(
         require(&ws, Action::CreateBoard)?;
         let title = validation::board_title(body.title.as_deref().unwrap_or(&name))?;
         let board: TemplateBoard = serde_json::from_value(payload).map_err(|_| bad())?;
-        let board_id = ws
-            .apply_board_template(
-                &board,
-                &title,
-                body.private,
-                body.with_cards,
-                body.options.timezone.as_deref(),
-            )
+        let mut made = ws
+            .apply_board_template(&board, &title, body.private, body.with_cards, &body.options)
             .await?;
-        let summary = ws.board(board_id).await?;
-        let v = board_json(&ws, &summary);
-        ws.commit().await?;
-        Ok((StatusCode::CREATED, Json(json!({ "board": v }))).into_response())
+        let mut files = CopiedFiles::default();
+        let v = match finish_board(&state, &mut ws, &made, &mut files).await {
+            Ok(v) => v,
+            Err(e) => {
+                files.undo().await;
+                return Err(e);
+            }
+        };
+        made.skipped.files += files.missing;
+        files.commit(&state, ws).await?;
+        Ok((
+            StatusCode::CREATED,
+            Json(json!({ "board": v, "skipped": made.skipped })),
+        )
+            .into_response())
     }
+}
+
+/// Copies the files of a new board's cards and points their descriptions at
+/// the copies.
+async fn finish_board(
+    state: &AppState,
+    ws: &mut tc_store::WorkspaceTx,
+    made: &AppliedBoard,
+    files: &mut CopiedFiles,
+) -> Result<Value, ApiError> {
+    for card in &made.files {
+        let own = copy_files(state, ws, made.board_id, card.card_id, &card.files).await?;
+        let copied = own.copied.clone();
+        files.add(own);
+        ws.repoint_images(made.board_id, card.card_id, &copied, true)
+            .await?;
+    }
+    let summary = ws.board(made.board_id).await?;
+    Ok(board_json(ws, &summary))
 }

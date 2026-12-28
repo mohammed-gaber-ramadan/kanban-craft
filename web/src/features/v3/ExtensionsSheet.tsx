@@ -5,7 +5,7 @@ import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { DownloadIcon, PuzzleIcon, ShieldCheckIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";

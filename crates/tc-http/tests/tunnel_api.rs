@@ -135,7 +135,7 @@ async fn settings_are_checked_and_the_key_stays_secret() {
     let r = s.call(Method::DELETE, PATH, None, Some(&admin)).await;
     assert_eq!(
         (r.body["tunnel_id"].clone(), r.body["has_key"].clone()),
-        (Value::Null, json!(false))
+        (serde_json::Value::Null, json!(false))
     );
     let left = std::fs::read_dir(folder.join("chatgpt")).unwrap().count();
     assert_eq!(left, 0, "nothing stays behind");

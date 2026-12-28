@@ -132,7 +132,8 @@ test("mobile: board background customisation and archived items", async ({ page 
   await page.getByRole("menuitem", { name: "Archive card" }).tap();
   await archived;
   await expect(panel).toBeHidden();
-  await page.getByTestId("open-archived").tap();
+  await page.getByTestId("board-menu").tap();
+  await page.getByTestId("board-menu-archived").tap();
   const sheet = page.getByTestId("archived-sheet");
   const row = sheet.locator('[data-testid="archived-card"][data-title="Draft"]');
   await expect(row).toBeVisible();

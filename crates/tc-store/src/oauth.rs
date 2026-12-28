@@ -289,21 +289,23 @@ impl Db {
     }
 
     /// The client gives a connection up (RFC 7009): any of its secrets ends it.
+    /// Returns whose it was and its name, if it was still working.
     pub async fn revoke_oauth(
         &self,
         secret_hash: &[u8],
         client_id: Uuid,
-    ) -> Result<(), StoreError> {
-        sqlx::query(
-            "update access_tokens t set revoked_at = coalesce(revoked_at, now())
+    ) -> Result<Option<(Uuid, String)>, StoreError> {
+        Ok(sqlx::query_as(
+            "update access_tokens t set revoked_at = now()
              from oauth_secrets s
-             where s.secret_hash = $1 and s.token_id = t.id and t.oauth_client_id = $2",
+             where s.secret_hash = $1 and s.token_id = t.id and t.oauth_client_id = $2
+               and t.revoked_at is null
+             returning t.user_id, t.name",
         )
         .bind(secret_hash)
         .bind(client_id)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     /// Housekeeping: approvals and secrets that no longer open anything, and

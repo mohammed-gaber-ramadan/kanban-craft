@@ -159,10 +159,12 @@ alternative (sequence per board via a dedicated table / batched sequence) if mea
 
 | Data | Default retention | Control |
 |---|---|---|
-| Archived boards/lists/cards | Kept | Optional purge after N days (instance or workspace setting) |
-| Activities | Kept | Optional purge after N days |
+| Archived boards/lists/cards | Kept | Optional purge after 7–3650 days, per workspace (v0.5.0) |
+| Activities | Kept | Optional purge after 30–3650 days, per workspace (v0.5.0) |
 | Board events (replay log) | 24 h | Fixed, purged by job |
 | Sessions | Until expiry | Purged by job after expiry |
-| Security events | 180 days | Configurable |
+| Security events | 180 days | 30–3650 days, instance administrator (v0.5.0) |
+| Password reset links | 30 minutes, once | Fixed; only a hash is stored (v0.5.0) |
+| Deleted accounts | The row stays, without personal data, so that shared content keeps its order | (v0.5.0, ADR-0034) |
 | Attachments | Until deleted | Orphans removed by job; deleted with card/board hard delete |
 | Deleted accounts | Personal data erased; authored content shown as "Former member" | Immediate on request |

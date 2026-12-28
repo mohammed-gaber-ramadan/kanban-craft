@@ -1,31 +1,63 @@
 //! Kanban Craft server.
 //!
-//! Usage:
-//!   kanban-craft            start the server (runs migrations first unless
-//!                           TC_MIGRATE_ON_START=false)
-//!   kanban-craft migrate    apply database migrations and exit
-//!   kanban-craft check-config   validate configuration and exit
+//! `kanban-craft` starts the server (migrating the database first unless
+//! TC_MIGRATE_ON_START=false); `kanban-craft help` lists the other commands.
 //!
 //! Configuration comes from environment variables (and a `.env` file in the
 //! working directory, if present). See `.env.example`.
 
+mod admin;
 mod config;
 
 use anyhow::Context;
 use config::Config;
 use std::net::SocketAddr;
+use std::process::ExitCode;
 use std::time::Duration;
 use tc_http::{router, AppState};
 use tc_store::Db;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match start(&args).await {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("Error: {e:?}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn start(args: &[String]) -> anyhow::Result<ExitCode> {
+    let command = args.first().map(String::as_str);
+    match command {
+        Some("help" | "--help" | "-h") => {
+            println!("{}", admin::HELP);
+            return Ok(ExitCode::SUCCESS);
+        }
+        Some("version" | "--version") => {
+            println!(
+                "Kanban Craft {} ({} migrations)",
+                env!("CARGO_PKG_VERSION"),
+                tc_store::MIGRATOR.iter().count()
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
+    }
     let _ = dotenvy::dotenv();
     let config = Config::from_env()?;
+    if let Some(name) = command.filter(|c| admin::is_command(c)) {
+        let outcome = admin::run(name, &args[1..], &config).await?;
+        if let admin::Outcome::Usage(why) = &outcome {
+            eprintln!("{why}\nRun `kanban-craft help` to see every command.");
+        }
+        return Ok(ExitCode::from(outcome.code()));
+    }
     init_logging(&config);
-
-    match std::env::args().nth(1).as_deref() {
+    let done = match command {
         None | Some("serve") => serve(config).await,
         Some("migrate") => {
             tc_store::migrate(&config.database_owner_url()?)
@@ -35,13 +67,17 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Some("check-config") => {
+            // Finds mistakes that only show when an email is sent, too.
+            let _ = config.http_settings()?;
             tracing::info!(bind = %config.bind, env = %config.env, "configuration is valid");
             Ok(())
         }
         Some(other) => {
-            anyhow::bail!("unknown command `{other}` (expected serve, migrate or check-config)")
+            eprintln!("Unknown command `{other}`. Run `kanban-craft help` to see every command.");
+            return Ok(ExitCode::from(2));
         }
-    }
+    };
+    done.map(|()| ExitCode::SUCCESS)
 }
 
 fn init_logging(config: &Config) {
@@ -57,6 +93,7 @@ fn init_logging(config: &Config) {
 }
 
 async fn serve(config: Config) -> anyhow::Result<()> {
+    let settings = config.http_settings()?;
     if config.migrate_on_start {
         tc_store::migrate(&config.database_owner_url()?)
             .await
@@ -71,9 +108,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(&config.data_dir).context("cannot create TC_DATA_DIR")?;
 
-    // Housekeeping: drop expired sessions, old access tokens and remembered AI
-    // client requests hourly.
-    let housekeeping = db.clone();
+    let state = AppState::new(db, settings);
+
+    // Housekeeping: drop expired sessions, old access tokens, remembered AI
+    // client requests, old recovery links and security log entries hourly.
+    let housekeeper = state.clone();
+    let housekeeping = state.db.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3600));
         loop {
@@ -86,13 +126,22 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             if let Err(e) = housekeeping.prune_agent_records().await {
                 tracing::warn!(error = %e, "access token cleanup failed");
             }
+            if let Err(e) = housekeeping.prune_resets().await {
+                tracing::warn!(error = %e, "recovery link cleanup failed");
+            }
+            match housekeeping.prune_security_events().await {
+                Ok(n) if n > 0 => tracing::info!(removed = n, "old security log entries removed"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "security log cleanup failed"),
+            }
+            tc_http::retention::remove_files(&housekeeper).await;
         }
     });
 
-    let state = AppState::new(db, config.http_settings());
     let hub = state.hub.clone();
     let tunnel = state.tunnel.clone();
     state.exports.clean_up().await;
+    state.imports.clean_up(&state).await;
     // The automation scheduler (scheduled, due-date and rule runs).
     if state.settings.automation.worker {
         tc_http::automation::spawn_worker(state.clone());

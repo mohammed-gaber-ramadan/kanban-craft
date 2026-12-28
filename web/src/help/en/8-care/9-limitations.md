@@ -1,7 +1,7 @@
 ---
 title: Known limitations
 summary: What this Alpha version can’t do yet.
-keywords: limitation alpha missing not supported roadmap known issues email mobile offline network import browser
+keywords: limitation alpha missing not supported roadmap known issues two-factor 2fa email mobile offline network import browser
 ---
 This is an Alpha version. It is tested thoroughly, but things may still change. Keep [backups](help:backups).
 
@@ -15,16 +15,19 @@ This is an Alpha version. It is tested thoroughly, but things may still change. 
 
 ## Accounts
 
-- Passwords can’t be changed or reset, and there is no second factor for signing in.
-- An account can’t be removed on the screen.
+- There is no second factor for signing in, and no sign-in with other services.
+- Your email address can’t be changed.
+- An administrator can’t delete or block another person’s account; they can remove the person from workspaces.
 
 ## Features
 
-- No emails and no messages to your phone or desktop. Notifications appear in the app.
-- No import, neither of an [export](help:export) nor from other programs.
+- Emails only for reset links, if a [mail server](help:mail-server) is set up. No messages to your phone or desktop. Notifications appear in the app.
+- [Import](help:import-workspace) takes workspaces that Kanban Craft exported, always as a new workspace, and [cards from a CSV file](help:import-csv). Files of other programs, such as Excel, can’t be read directly.
+- Imported people are names only. Who does what has to be assigned again.
+- Search doesn’t look inside attached files.
 - The app is in English only.
 - The map doesn’t look up addresses.
-- A board of your own can’t be saved as a template; cards can.
+- Board templates hold up to 500 cards, and no automations or comments.
 - Dates in the calendar can’t be moved with the keyboard.
 - No extensions from other makers.
 

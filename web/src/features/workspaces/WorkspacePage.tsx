@@ -2,7 +2,7 @@ import "@/lib/i18n-extra";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -324,7 +324,7 @@ export function WorkspacePage() {
         )}
         {deleting && <DeleteBoardDialog workspaceId={workspaceId} board={deleting} onClose={() => setDeleting(null)} />}
         {templatesOpen && (
-          <TemplatesDialog workspaceId={workspaceId} canEdit={!!perms?.edit_content} kind="board" onClose={() => setTemplatesOpen(false)} />
+          <TemplatesDialog workspaceId={workspaceId} canEdit={!!perms?.edit_content} canCreate={!!perms?.create_board} kind="board" onClose={() => setTemplatesOpen(false)} />
         )}
       </Suspense>
     </div>

@@ -3,7 +3,7 @@
 // its computer.
 import { afterEach, describe, expect, it } from "vitest";
 import { daysBetween, dayKey, localInstant, parseDay, parseTime, shiftDays } from "./calendar";
-import { browserZone, localParts } from "./dates";
+import { localParts, userZone } from "./dates";
 import { formatDateTime } from "./i18n";
 
 const zone = process.env.TZ;
@@ -28,7 +28,7 @@ describe("the same deadline for people in different places", () => {
     ["Asia/Tokyo", "2027-07-28", "23:00", "Jul 28, 2027, 11:00 PM"],
   ])("%s", (tz, date, time, shown) =>
     within(tz, () => {
-      expect(browserZone()).toBe(tz);
+      expect(userZone()).toBe(tz);
       expect(localParts(iso)).toEqual({ date, time });
       expect(plain(formatDateTime(iso, "en"))).toBe(shown);
       // Opened and saved again, it is still the same moment.

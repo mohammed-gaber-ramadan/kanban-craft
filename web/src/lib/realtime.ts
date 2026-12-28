@@ -10,7 +10,7 @@ const PING_MS = 25_000;
 const STALE_MS = 65_000;
 
 export interface RealtimeMessage {
-  type: "hello" | "event" | "subscribed" | "error" | "revoked" | "resync" | "pong" | "reconnected";
+  type: "hello" | "event" | "subscribed" | "error" | "revoked" | "resync" | "pong" | "reconnected" | "signed_out";
   kind?: string;
   board_id?: string | null;
   card_id?: string | null;
@@ -103,7 +103,9 @@ class Realtime {
     ws.onmessage = (e) => {
       this.lastMessage = Date.now();
       try {
-        this.emit(JSON.parse(String(e.data)) as RealtimeMessage);
+        const m = JSON.parse(String(e.data)) as RealtimeMessage;
+        if (m.type === "signed_out") this.stop();
+        this.emit(m);
       } catch {
         /* ignore malformed messages */
       }

@@ -4,7 +4,7 @@ import "@/lib/i18n-extra";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ArchiveIcon, CheckIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
@@ -15,6 +15,8 @@ import { pro } from "@/lib/api-productivity";
 import { PRIORITY_KEY, PRIORITY_LEVELS } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
+import { useText } from "@/features/v3/text";
+import { confirmWaiting } from "./confirmWaiting";
 
 interface Props {
   workspaceId: string;
@@ -28,6 +30,7 @@ interface Props {
 
 export default function BulkBar({ workspaceId, board, selected, onSelectAll, onClear, onClose, onDone }: Props) {
   const { t } = useTranslation();
+  const { tt } = useText();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -170,7 +173,7 @@ export default function BulkBar({ workspaceId, board, selected, onSelectAll, onC
             {t("bulk.clearDue")}
           </Button>
         </span>
-        <Button variant="outline" size="sm" disabled={none} onClick={() => act({ type: "complete", done: true }, "bulk.completed")} data-testid="bulk-complete">
+        <Button variant="outline" size="sm" disabled={none} onClick={() => confirmWaiting(board, ids, tt) && act({ type: "complete", done: true }, "bulk.completed")} data-testid="bulk-complete">
           <CheckIcon aria-hidden="true" />
           {t("bulk.complete")}
         </Button>

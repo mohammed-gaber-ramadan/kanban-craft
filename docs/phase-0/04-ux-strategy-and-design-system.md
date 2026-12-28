@@ -134,8 +134,9 @@ All shadcn components are restyled with our tokens and audited for logical-prope
 7. Notifications panel
 8. Workspace settings (general, members & invitations, export, archive, retention)
 9. Board settings (name, background, visibility, members, labels, delete)
-10. Account settings (profile, password, sessions, security log, delete account)
-11. Instance admin (registration policy, limits, email status)
+10. Account settings (profile, security, active sessions, security activity, privacy and data) — built in v0.5.0
+11. Instance administration (security activity of the installation, password recovery and email status, backups and
+    retention) — built in v0.5.0; the registration switch is in the account menu
 
 ## 4.8 Accessibility and localisation checklist
 

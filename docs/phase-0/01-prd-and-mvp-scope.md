@@ -1,7 +1,8 @@
 # 1. Product Requirements Document and MVP Scope
 
 Status: **Approved by the Product Owner (Phase 0)** · Updated 2026-12-22 for the Phase 1A decisions and for the
-combined **Alpha milestone (Phase 1D)**, see 1.11 · Updated 2026-12-25 with v0.4.0 (1.14) and what is still open (1.15)
+combined **Alpha milestone (Phase 1D)**, see 1.11 · Updated 2026-12-25 with v0.4.0 (1.14)
+· v0.5.0 combines account security and privacy (1.15) with Smarter Kanban (1.17).
 
 ## 1.1 Product summary
 
@@ -88,13 +89,13 @@ IDs are referenced by the roadmap (document 6).
 
 ### Accounts and authentication
 - **FR-AUTH-01** Register with email, display name, password (min 10 chars, checked against a bundled list of common passwords).
-- **FR-AUTH-02** Sign in / sign out with secure cookie session; "sign out of all sessions".
+- **FR-AUTH-02** Sign in / sign out with secure cookie session; "sign out of all sessions". *The list of sessions and signing out everywhere: v0.5.0, see 1.15.*
 - **FR-AUTH-03** Sessions expire after 14 days idle and 30 days absolute (configurable).
 - **FR-AUTH-04** Rate limiting on sign-in, registration and password recovery (per IP and per account).
-- **FR-AUTH-05** Change password (requires current password; revokes other sessions).
+- **FR-AUTH-05** Change password (requires current password; revokes other sessions). *v0.5.0.*
 - **FR-AUTH-06** Password recovery by single-use, time-limited link sent by email; if the instance has no
-  email configured, an administrator can generate a reset link from the command line.
-- **FR-AUTH-07** Profile: display name, avatar colour/initials, preferred locale and time zone.
+  email configured, an administrator can generate a reset link from the command line. *v0.5.0.*
+- **FR-AUTH-07** Profile: display name, avatar colour/initials, preferred locale and time zone. *v0.5.0.*
 - **FR-AUTH-08** The first registered user becomes **instance administrator** through a concurrency-safe one-time initialisation. Afterwards registration is **invite-only by default**; the administrator can enable open registration (decision D1).
 
 ### Workspaces
@@ -142,10 +143,10 @@ IDs are referenced by the roadmap (document 6).
 
 ### Privacy and administration
 - **FR-PRV-01** Export a workspace as JSON (plus attachments as a ZIP) — owner/admin. *Built for v0.4.0, see 1.14.*
-- **FR-PRV-02** Delete my account (with handling of sole-owner workspaces); anonymise authored content.
-- **FR-PRV-03** Configurable retention: purge archived items and activity older than N days (off by default).
-- **FR-PRV-04** Security log of sign-ins, password changes and role changes (visible to the user / instance admin).
-- **FR-PRV-05** Documented backup and restore of database and attachment volume.
+- **FR-PRV-02** Delete my account (with handling of sole-owner workspaces); anonymise authored content. *v0.5.0.*
+- **FR-PRV-03** Configurable retention: purge archived items and activity older than N days (off by default). *v0.5.0, per workspace.*
+- **FR-PRV-04** Security log of sign-ins, password changes and role changes (visible to the user / instance admin). *v0.5.0.*
+- **FR-PRV-05** Documented backup and restore of database and attachment volume. *Backups since v0.1.0, restoring in v0.5.0.*
 
 ## 1.7 Non-functional requirements
 
@@ -272,22 +273,50 @@ See ADR-0027 through ADR-0033 and the [release notes](../releases/v0.4.0-alpha.m
 | FR-PRV-01 — Workspace export | ZIP (data and uploaded files) or JSON, for owners and admins, with format version, manifest, counts and SHA-256 checksums. Runs in the background, is kept for an hour for the person who asked, and is recorded. A portable copy of one workspace, not a backup of the installation; there is no import. |
 | New: FR-HLP-01 — Help Center | Guide inside the app with categories, full-text search, links to single articles, numbered pictures of sample data, copy buttons, and Help beside complex screens. Works without internet and before signing in. |
 
-## 1.15 What is still open for the MVP
+## 1.15 v0.5.0 Alpha scope
 
-Compared with 1.6 and 1.7, on 2026-12-25. Releases as in the [roadmap](06-implementation-roadmap.md#release-sequence).
+**Implemented — release candidate.** Not published yet. See ADR-0034 to ADR-0036, the
+[combined release notes](../releases/v0.5.0-alpha.md).
+
+| Requirement | v0.5.0 scope |
+|---|---|
+| FR-AUTH-02 (completed) — Sessions | List of the own sessions with browser, system and last use; end one, all others, or everything. An open page of an ended session closes at once. No network addresses, no places. |
+| FR-AUTH-05 — Change password | Needs the current password, ends the other sessions, keeps this one. Access tokens and connected apps stay unless the person chooses otherwise. |
+| FR-AUTH-06 — Recovery | Link of 256 random bits, stored as a hash, once, 30 minutes; a new one cancels the old. By email with an optional SMTP server; otherwise the administrator makes it on the command line. Neutral answers, limits per address and per account. |
+| FR-AUTH-07 — Profile | Display name, avatar colour and initials, format of dates and numbers, time zone. Stored times never change; days without a time stay the same day. |
+| FR-PRV-02 — Delete the account | Shows first what will happen. Shared content stays as from "Former member"; the only owner of a shared workspace and the last administrator hand over first; workspaces of one person go with the account. Typed text is never rewritten, and the page says so. |
+| FR-PRV-03 — Retention | Per workspace, owners and admins: archived items after 7 to 3650 days, activity after 30 to 3650. Off by default, preview, first run after at least 24 hours, small steps, recorded. |
+| FR-PRV-04 — Security log | For the person their own events, for the instance administrator all, without names of workspaces they aren't in. Kept 180 days, adjustable from 30 to 3650. |
+| FR-PRV-05 (completed) — Restore | Verified backups with checksums; a rehearsal beside the data; going back with a safety backup, a swap at the end, and the old data kept. Deleted accounts are deleted again. Rehearsed in the quality check. |
+| New: FR-ADM-01 — Administrator commands | `reset-link`, `make-admin`, `retention`, `check-data`, `check-config` on the computer Kanban Craft runs on. Nothing of it is reachable over the network. |
+
+## 1.16 What is still open for the MVP
+
+Compared with 1.6 and 1.7, on 2026-12-28. Releases as in the [roadmap](06-implementation-roadmap.md#release-sequence).
 
 | Open | Requirement | Planned |
 |---|---|---|
-| Change a password; recover a forgotten one | FR-AUTH-05, FR-AUTH-06 | v0.5.0 |
-| Change the own name, avatar, locale and time zone | FR-AUTH-07 | v0.5.0 |
-| See the own sessions, sign out everywhere | FR-AUTH-02 (part) | v0.5.0 |
-| Delete the own account | FR-PRV-02 | v0.5.0 |
-| Retention of archived items and activity | FR-PRV-03 | v0.5.0 |
-| Security log | FR-PRV-04 | v0.5.0 |
-| Restoring a backup as a documented and tested procedure (making and checking backups exists) | FR-PRV-05 (part) | v0.5.0 |
 | Email for invitations and notifications | FR-WS-02, FR-COL-04 (optional parts) | After the MVP unless the PO decides otherwise |
 | Conflict warning for small card fields such as labels and dates | FR-COL-03 (part) | After the MVP unless the PO decides otherwise |
 | Reordering checklist items | FR-CRD-09 (part) | Not scheduled |
-| Saving a whole board as a template in the app (the API can) | FR-TPL-01 (part) | Not scheduled |
 | Container image, installation guide for servers, HTTPS | 1.2 O1, 1.7 | v0.9.0 |
 | Full benchmark, accessibility and security review, other browsers and real phones | 1.7 | v0.9.0 |
+
+## 1.17 v0.5.0 Alpha scope — Smarter Kanban
+
+**Implemented — release candidate.** Not published yet. See ADR-0037 to ADR-0039, the
+[combined release notes](../releases/v0.5.0-alpha.md).
+
+The rule for all of it: Kanban Craft stays a simple board. Nothing here is mandatory, adds a page to the navigation, or shows on a card
+that doesn't use it.
+
+| Requirement | v0.5.0 scope |
+|---|---|
+| FR-CRD-09, FR-COL-04 (expanded) — Checklist follow-up | Notices for assignments, reminders and overdue items, once each, with one switch. An item can become a card and stays as a link to it. |
+| FR-AUT-02 (expanded) — Triggers | Checklist item assigned, ticked or overdue; checklist completed. |
+| New: FR-CRD-15 — Card relationships | Related and duplicate cards across boards of a workspace, with preview. Dependencies refuse circles, tell people when they can continue, and show on the Timeline when switched on. |
+| FR-PRD-02 (expanded) — Search | Also in comments, names of attached files and checklist items, always within what the person may see. |
+| FR-PRD-01 (expanded) — Filters | Blocked, blocking, related, duplicate, linked and unlinked cards. Saved filters can be shared with a board. |
+| FR-TPL-01 (completed) — Templates | A board becomes a template in the app: structure, structure and cards, or chosen parts. Preview before use. Copies of cards take chosen parts along. |
+| New: FR-PRV-06 — Workspace import | Exports from v0.4.0 on become a new workspace, after checks and a preview. No accounts, access or invitations come from a file; automations come in turned off. All or nothing. |
+| New: FR-PRV-07 — CSV import | Rows become cards after choosing what the columns are. Never changes existing cards, asks when a date is ambiguous, lists what needs a look. |

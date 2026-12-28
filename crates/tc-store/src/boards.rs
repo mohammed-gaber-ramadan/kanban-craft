@@ -127,6 +127,16 @@ pub struct BoardCard {
     pub votes: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub blockers: i64,
+    /// v0.6.0: open cards waiting for this one, cards it is related to, and
+    /// whether it is a duplicate or has duplicates (only what the reader sees).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blocking: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub related: i64,
+    #[serde(skip_serializing_if = "is_false")]
+    pub duplicate: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub duplicates: i64,
     #[serde(skip_serializing_if = "is_false")]
     pub repeats: bool,
     #[serde(with = "time::serde::rfc3339")]
@@ -529,7 +539,16 @@ impl WorkspaceTx {
              tim as (select t.card_id, sum(t.minutes) n from time_entries t join bc on bc.id = t.card_id group by t.card_id),
              vot as (select v.card_id, count(*) n from card_votes v join bc on bc.id = v.card_id group by v.card_id),
              blk as (select d.card_id, count(*) n from card_dependencies d join bc on bc.id = d.card_id
-                     join cards b on b.id = d.blocker_id where not b.due_complete and b.archived_at is null group by d.card_id)
+                     join cards b on b.id = d.blocker_id where not b.due_complete and b.archived_at is null group by d.card_id),
+             wai as (select d.blocker_id as card_id, count(*) n from card_dependencies d join bc on bc.id = d.blocker_id
+                     join cards w on w.id = d.card_id
+                     where not w.due_complete and w.archived_at is null and not bc.due_complete group by d.blocker_id),
+             lnk as (select x.card_id, count(*) filter (where x.how = 'related') as related,
+                            bool_or(x.how = 'duplicate') as duplicate, count(*) filter (where x.how = 'original') as duplicates
+                     from (select k.card_id, k.kind as how from card_links k join bc on bc.id = k.card_id
+                           union all
+                           select k.other_id, case when k.kind = 'related' then 'related' else 'original' end
+                           from card_links k join bc on bc.id = k.other_id) x group by x.card_id)
              select bc.id, bc.list_id, bc.title, bc.position, bc.version,
                     coalesce(lab.ids, '{}') as labels, coalesce(asg.ids, '{}') as assignees,
                     bc.start_at, bc.start_has_time, bc.due_at, bc.due_complete, bc.has_description,
@@ -538,6 +557,8 @@ impl WorkspaceTx {
                     wat.card_id is not null as watching, bc.priority, bc.updated_at, bc.reminder_minutes,
                     fv.obj as fields, bc.location_name, bc.location_lat, bc.location_lng, bc.estimate_minutes,
                     coalesce(tim.n, 0)::bigint as spent_minutes, coalesce(vot.n, 0) as votes, coalesce(blk.n, 0) as blockers,
+                    coalesce(wai.n, 0) as blocking, coalesce(lnk.related, 0) as related,
+                    coalesce(lnk.duplicate, false) as duplicate, coalesce(lnk.duplicates, 0) as duplicates,
                     bc.repeats, bc.created_at
              from bc
              left join lab on lab.card_id = bc.id
@@ -550,6 +571,8 @@ impl WorkspaceTx {
              left join tim on tim.card_id = bc.id
              left join vot on vot.card_id = bc.id
              left join blk on blk.card_id = bc.id
+             left join wai on wai.card_id = bc.id
+             left join lnk on lnk.card_id = bc.id
              order by bc.list_id, bc.position",
         )
         .bind(board_id)

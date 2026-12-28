@@ -8,6 +8,7 @@ import { dueState, shortDate } from "@/lib/dates";
 import { labelColor } from "@/lib/labels";
 import { PRIORITY_KEY, PriorityIcon, priorityOf } from "@/lib/priority";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/Avatar";
 import { useBoardMeta } from "./boardMeta";
 
 interface TileProps {
@@ -15,14 +16,6 @@ interface TileProps {
   lifted?: boolean;
   pending?: boolean;
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
 
 const DUE_STYLE = {
   complete: "bg-moss/15 text-emerald-900 dark:text-emerald-200",
@@ -126,12 +119,8 @@ function Badges({ card }: { card: Card }) {
           {assignees.length > 0 && (
             <span className="ms-auto flex -space-x-1.5 rtl:space-x-reverse" data-testid="tile-assignees">
               {assignees.slice(0, 3).map((p) => (
-                <span
-                  key={p.id}
-                  title={p.display_name}
-                  className="grid size-6 place-items-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground ring-2 ring-card"
-                >
-                  <span aria-hidden="true">{initials(p.display_name)}</span>
+                <span key={p.id} title={p.display_name}>
+                  <Avatar name={p.display_name} avatar={p.avatar} className="size-6 text-[10px] ring-2 ring-card" />
                   <span className="sr-only">{p.display_name}</span>
                 </span>
               ))}
@@ -179,24 +168,11 @@ interface SortableProps {
  * A list item wrapping the card control: the `<li>` keeps list semantics for
  * assistive technology; the inner element is the focusable drag handle that also
  * opens the card (click, or Enter — Space is reserved for keyboard dragging).
+ * Its accessible name comes from its title and badges.
  */
 export const SortableCard = memo(function SortableCard({ card, disabled, pending, onOpen, suppressOpen }: SortableProps) {
-  const { t } = useTranslation();
-  const { labels, people, selecting, selected, toggleSelected, dragLocked } = useBoardMeta();
-  const isSelected = !!selected?.has(card.id);
-  // The tile is one button: its name carries the badges for screen readers.
-  const summary = [
-    t("card.open", { card: card.title }),
-    ...(priorityOf(card.priority) > 0 ? [t(`priority.${PRIORITY_KEY[priorityOf(card.priority)]}`)] : []),
-    ...(card.labels ?? []).map((id) => labels.get(id)).filter((l) => l !== undefined).map((l) => `${t("tile.label")} ${l.name || t(`labels.color.${l.color}`)}`),
-    ...(card.due_at ? [`${t(`due.${dueState(card.due_at, card.due_complete) ?? "later"}`)} ${shortDate(card.due_at)}`] : []),
-    ...((card.checklist_total ?? 0) > 0 ? [t("tile.checklistOf", { done: card.checklist_done ?? 0, total: card.checklist_total })] : []),
-    ...((card.comments ?? 0) > 0 ? [t("tile.comments", { count: card.comments })] : []),
-    ...((card.attachments ?? 0) > 0 ? [t("tile.attachments", { count: card.attachments })] : []),
-    ...((card.assignees ?? []).length > 0
-      ? [t("tile.assignedTo", { names: (card.assignees ?? []).map((id) => people.get(id)?.display_name).filter(Boolean).join(", ") })]
-      : []),
-  ].join(". ");
+  const { selecting, selected, toggleSelected, dragLocked } = useBoardMeta();
+  const isSelected = selected?.has(card.id) ?? false;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: card.id,
     disabled: disabled || !!dragLocked || !!selecting,
@@ -241,7 +217,6 @@ export const SortableCard = memo(function SortableCard({ card, disabled, pending
         data-selected={isSelected || undefined}
         role="button"
         tabIndex={0}
-        aria-label={selecting ? t("select.card", { card: summary }) : summary}
         onKeyDown={onKeyDown}
         onClick={(e: MouseEvent) => {
           e.preventDefault();

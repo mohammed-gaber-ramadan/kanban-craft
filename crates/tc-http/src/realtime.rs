@@ -16,7 +16,7 @@
 //! * Events carry a global sequence number. A slow client that falls behind gets
 //!   `resync` and reloads; a reconnecting client always reloads.
 
-use crate::session::{Agent, AuthUser};
+use crate::session::{Agent, AtBrowser};
 use crate::{ApiError, AppState};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{Request, State};
@@ -107,6 +107,12 @@ impl Hub {
         }
     }
 
+    /// One or more of a person's sessions ended: each of their sockets asks
+    /// whether its own is still good, and closes if not.
+    pub fn check_sessions(&self, user: Uuid) {
+        self.publish(Topic::User(user), json!({ "kind": "session" }));
+    }
+
     /// Closes every socket (server shutdown).
     pub fn close(&self) {
         let _ = self.shutdown.send(true);
@@ -147,6 +153,8 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request, next: N
                 None | Some("archive") | Some("restore") => ("board", None),
                 // Personal settings: nothing changes for anyone else.
                 Some("favorite") | Some("filters") => return res,
+                // Looking at a file changes nothing.
+                Some("card-imports") if parts.len() > 1 => return res,
                 Some("members") => ("access", None),
                 Some("labels") => ("labels", None),
                 // A new card: POST lists/{list}/cards.
@@ -210,7 +218,10 @@ enum ClientMessage {
 /// `GET /api/ws`: upgrades to a WebSocket for the signed-in user.
 pub async fn connect(
     State(state): State<AppState>,
-    AuthUser(user): AuthUser,
+    AtBrowser {
+        user,
+        session: session_id,
+    }: AtBrowser,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
@@ -222,7 +233,7 @@ pub async fn connect(
     Ok(ws
         .max_message_size(4 * 1024)
         .max_frame_size(4 * 1024)
-        .on_upgrade(move |socket| session(socket, state, user.id))
+        .on_upgrade(move |socket| session(socket, state, user.id, session_id))
         .into_response())
 }
 
@@ -260,7 +271,13 @@ async fn send(socket: &mut WebSocket, v: Value) -> bool {
         .is_ok()
 }
 
-async fn session(mut socket: WebSocket, state: AppState, user: Uuid) {
+/// Whether the session a socket was opened with still stands. While the
+/// database can't be asked, the socket stays.
+async fn signed_in(state: &AppState, session_id: Uuid) -> bool {
+    state.db.session_alive(session_id).await.unwrap_or(true)
+}
+
+async fn session(mut socket: WebSocket, state: AppState, user: Uuid, session_id: Uuid) {
     let hub = state.hub.clone();
     let mut mine = Some(hub.subscribe(Topic::User(user)));
     let mut board_rx: Option<broadcast::Receiver<Utf8Bytes>> = None;
@@ -277,6 +294,11 @@ async fn session(mut socket: WebSocket, state: AppState, user: Uuid) {
             _ = shutdown.changed() => break,
             _ = heartbeat.tick() => {
                 if last_seen.elapsed() > Duration::from_secs(70) { break; }
+                // Also when it ran out by itself.
+                if !signed_in(&state, session_id).await {
+                    let _ = send(&mut socket, json!({ "type": "signed_out" })).await;
+                    break;
+                }
                 if socket.send(Message::Ping(Default::default())).await.is_err() { break; }
             }
             msg = socket.recv() => {
@@ -319,6 +341,11 @@ async fn session(mut socket: WebSocket, state: AppState, user: Uuid) {
                 if !forward(&mut socket, ev, &state, user, &mut current, &mut board_rx, &mut ws_rx).await { break; }
             }
             ev = next_event(&mut mine) => {
+                if ev.as_ref().is_ok_and(|t| t.as_str().contains("\"kind\":\"session\"")) {
+                    if signed_in(&state, session_id).await { continue; }
+                    let _ = send(&mut socket, json!({ "type": "signed_out" })).await;
+                    break;
+                }
                 let ok = match ev {
                     Ok(text) => socket.send(Message::Text(text)).await.is_ok(),
                     Err(broadcast::error::RecvError::Lagged(_)) => send(&mut socket, json!({ "type": "event", "kind": "notification" })).await,

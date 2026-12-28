@@ -170,7 +170,12 @@ describe("search", () => {
     expect(first("backup")).toBe("backups");
     expect(first("wip limit")).toBe("planning-extensions");
     expect(first("time zone")).toBe("dates");
-    expect(["first-account", "connection-problems"]).toContain(first("forgot password"));
+    expect(first("forgot password")).toBe("forgot-password");
+    expect(first("change password")).toBe("change-password");
+    expect(first("restore a backup")).toBe("restore-backup");
+    expect(first("delete my account")).toBe("delete-account");
+    expect(first("sign out another device")).toBe("sessions");
+    expect(first("smtp")).toBe("mail-server");
     expect(first("custom fields")).toBe("people-labels-fields");
   });
 

@@ -4,9 +4,11 @@
 //! requests) → session extractor → workspace context (membership checked in
 //! `tc-store`) → handler.
 
+pub mod account;
 pub mod auth;
 pub mod automation;
 mod boards;
+mod card_imports;
 mod cards;
 mod collab;
 mod error;
@@ -14,12 +16,15 @@ pub mod exports;
 mod extensions;
 mod fields;
 mod health;
+pub mod imports;
+pub mod mail;
 pub mod mcp;
 mod members;
 mod oauth;
 mod productivity;
 mod rate_limit;
 pub mod realtime;
+pub mod retention;
 mod security;
 mod session;
 mod templates;
@@ -47,6 +52,9 @@ pub struct RateLimits {
     pub signin_per_minute_ip: u32,
     pub signin_per_minute_account: u32,
     pub register_per_hour_ip: u32,
+    /// Asking for a recovery link.
+    pub reset_per_hour_ip: u32,
+    pub reset_per_hour_account: u32,
 }
 
 impl Default for RateLimits {
@@ -55,6 +63,8 @@ impl Default for RateLimits {
             signin_per_minute_ip: 10,
             signin_per_minute_account: 5,
             register_per_hour_ip: 10,
+            reset_per_hour_ip: 20,
+            reset_per_hour_account: 5,
         }
     }
 }
@@ -90,6 +100,10 @@ pub struct HttpSettings {
     /// Map image tiles (`https://…/{z}/{x}/{y}.png`), chosen by the administrator;
     /// `None` keeps the map view offline (no outside requests).
     pub map_tiles: Option<String>,
+    /// The mail server for recovery links; `None` sends no email at all.
+    pub mail: Option<mail::MailSettings>,
+    /// This installation's address, for links in emails (`https://kanban.example`).
+    pub public_url: String,
 }
 
 impl Default for HttpSettings {
@@ -110,6 +124,8 @@ impl Default for HttpSettings {
             oauth_hosts: vec!["chatgpt.com".into()],
             tunnel: None,
             map_tiles: None,
+            mail: None,
+            public_url: "http://localhost:8787".into(),
         }
     }
 }
@@ -125,6 +141,8 @@ pub struct AppState {
     pub tunnel: Arc<tunnel::Tunnel>,
     /// Workspace exports being made, and finished files.
     pub exports: Arc<exports::Exports>,
+    /// Files being checked and taken over as new workspaces.
+    pub imports: Arc<imports::Imports>,
 }
 
 impl AppState {
@@ -134,6 +152,7 @@ impl AppState {
             db,
             tunnel: Arc::new(tunnel),
             exports: Arc::new(exports::Exports::new(&settings.data_dir)),
+            imports: Arc::new(imports::Imports::new(&settings.data_dir)),
             settings: Arc::new(settings),
             limiter: Arc::new(RateLimiter::default()),
             hub: Arc::new(realtime::Hub::default()),
@@ -147,7 +166,27 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/register", post(auth::register))
         .route("/auth/sign-in", post(auth::sign_in))
         .route("/auth/sign-out", post(auth::sign_out))
+        .route("/auth/password-reset", post(account::request_reset))
+        .route("/auth/password-reset/check", post(account::check_reset))
+        .route(
+            "/auth/password-reset/complete",
+            post(account::complete_reset),
+        )
         .route("/me", get(auth::me))
+        // My account
+        .route(
+            "/me/profile",
+            get(account::profile).put(account::update_profile),
+        )
+        .route("/me/password", post(account::change_password))
+        .route("/me/sessions", get(account::sessions))
+        .route("/me/sessions/end", post(account::end_sessions))
+        .route("/me/sessions/{session}", delete(account::end_session))
+        .route("/me/security-events", get(account::my_events))
+        .route(
+            "/me/deletion",
+            get(account::assess).post(account::delete_account),
+        )
         // Access tokens for AI clients (MCP).
         .route("/me/tokens", get(tokens::list).post(tokens::create))
         .route("/me/tokens/{token}/revoke", post(tokens::revoke))
@@ -156,6 +195,11 @@ pub fn router(state: AppState) -> Router {
         .route("/oauth/decision", post(oauth::decide))
         .nest("/chatgpt/tunnel", tunnel::router())
         .route("/admin/registration", put(auth::set_registration))
+        .route(
+            "/admin/installation",
+            get(account::show_installation).put(account::update_installation),
+        )
+        .route("/admin/security-events", get(account::all_events))
         // Workspaces
         .route(
             "/workspaces",
@@ -167,6 +211,15 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/workspaces/{ws}/archive", post(workspaces::archive))
         .route("/workspaces/{ws}/restore", post(workspaces::restore))
+        // Deleting old archived items and activity
+        .route(
+            "/workspaces/{ws}/retention",
+            get(retention::show).put(retention::update),
+        )
+        .route(
+            "/workspaces/{ws}/retention/preview",
+            post(retention::preview),
+        )
         // A copy of a workspace's data
         .route(
             "/workspaces/{ws}/exports",
@@ -177,6 +230,26 @@ pub fn router(state: AppState) -> Router {
             "/workspaces/{ws}/exports/{export}/file",
             get(exports::download),
         )
+        // Cards from a CSV file
+        .route(
+            "/workspaces/{ws}/boards/{board}/card-imports",
+            post(card_imports::add).layer(DefaultBodyLimit::max(card_imports::MAX_BYTES)),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/card-imports/check",
+            post(card_imports::check).layer(DefaultBodyLimit::max(card_imports::MAX_BYTES)),
+        )
+        // An exported workspace, taken over as a new one
+        .route(
+            "/workspace-imports",
+            get(imports::list).post(imports::upload),
+        )
+        .route(
+            "/workspace-imports/{import}",
+            get(imports::show).delete(imports::remove),
+        )
+        .route("/workspace-imports/{import}/start", post(imports::start))
+        .route("/workspaces/{ws}/import", get(imports::record))
         // Members, invitations, ownership
         .route("/workspaces/{ws}/members", get(members::list))
         .route(
@@ -297,6 +370,10 @@ pub fn router(state: AppState) -> Router {
             patch(collab::update_item).delete(collab::delete_item),
         )
         .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/checklist-items/{item}/card",
+            post(collab::item_to_card),
+        )
+        .route(
             "/workspaces/{ws}/boards/{board}/cards/{card}/attachments",
             post(collab::add_link),
         )
@@ -357,6 +434,22 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/workspaces/{ws}/cards/{card}/locate",
             get(collab::locate_card),
+        )
+        .route(
+            "/workspaces/{ws}/cards/{card}/preview",
+            get(fields::card_preview),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/dependencies",
+            get(fields::board_dependencies),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/links",
+            post(fields::add_link),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/cards/{card}/links/{other}",
+            delete(fields::remove_link),
         )
         // Phase 1E: search, personal views, board history, saved filters,
         // priority and bulk changes.
@@ -525,6 +618,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/notifications", get(collab::notifications))
         .route("/notifications/read", post(collab::mark_read))
+        .route(
+            "/notifications/preferences",
+            put(collab::set_notice_preferences),
+        )
         .route("/ws", get(realtime::connect))
         .route(
             "/workspaces/{ws}/boards/{board}/cards/{card}/move",

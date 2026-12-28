@@ -6,7 +6,7 @@ import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
 import { useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   CopyIcon,
   FlaskConicalIcon,
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { actionText, conditionText, sentence, triggerText } from "./automationText";
 import { inFieldOrder } from "./fieldFormat";
 import { useText, type TT } from "./text";
-import { browserZone } from "@/lib/dates";
+import { userZone } from "@/lib/dates";
 
 type Obj = Record<string, unknown> & { type: string };
 type Tab = AutomationKind | "suggestions" | "reports" | "activity";
@@ -66,7 +66,7 @@ function blank(kind: AutomationKind): AutomationInput {
     trigger,
     conditions: { op: "and", items: [] },
     actions: [],
-    schedule: kind === "scheduled" ? { freq: "weekly", time: "09:00", weekdays: [1], tz: browserZone() } : null,
+    schedule: kind === "scheduled" ? { freq: "weekly", time: "09:00", weekdays: [1], tz: userZone() } : null,
   };
 }
 
@@ -493,7 +493,7 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
   const labels: [string, string][] = [["", tt("auto.anyLabel", "any label")], ...(board.labels ?? []).map((l) => [l.id, l.name || l.color] as [string, string])];
   const fields: [string, string][] = [["", tt("auto.anyField", "any field")], ...inFieldOrder(board.fields).map((f) => [f.id, f.name] as [string, string])];
   if (a.kind === "scheduled") {
-    const s = a.schedule ?? { freq: "weekly", time: "09:00", weekdays: [1], tz: browserZone() };
+    const s = a.schedule ?? { freq: "weekly", time: "09:00", weekdays: [1], tz: userZone() };
     const setS = (p: Partial<Schedule>) => set({ schedule: { ...s, ...p } });
     const DAYS = [tt("auto.mon", "Mon"), tt("auto.tue", "Tue"), tt("auto.wed", "Wed"), tt("auto.thu", "Thu"), tt("auto.fri", "Fri"), tt("auto.sat", "Sat"), tt("auto.sun", "Sun")];
     return (
@@ -585,6 +585,9 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
           ["priority_changed", tt("auto.tr.priority", "the priority changes")],
           ["field_changed", tt("auto.tr.field", "a custom field changes")],
           ["checklist_completed", tt("auto.tr.checklist", "a checklist is finished")],
+          ["item_assigned", tt("auto.tr.itemAssigned", "a checklist item is assigned")],
+          ["item_completed", tt("auto.tr.itemDone", "a checklist item is ticked")],
+          ["item_overdue", tt("auto.tr.itemOverdue", "a checklist item becomes overdue")],
           ["due_date_set", tt("auto.tr.due", "a due date is set")],
           ["completion", tt("auto.tr.completion", "a card is completed or reopened")],
           ["comment_added", tt("auto.tr.comment", "a comment is added")],
@@ -596,7 +599,7 @@ function TriggerStep({ a, set, board }: { a: AutomationInput; set: (p: Partial<A
       {(tr.type === "assignment" || tr.type === "label") && (
         <PickSelect label={tt("auto.change", "Change")} value={tr.change} onChange={(v) => setT({ change: v })} options={[["added", tt("auto.added", "added")], ["removed", tt("auto.removed", "removed")]]} />
       )}
-      {tr.type === "assignment" && <PickSelect label={tt("auto.whoLabel", "Who")} value={tr.user_id ?? ""} onChange={(v) => setT({ user_id: v || undefined })} options={people} />}
+      {(tr.type === "assignment" || tr.type === "item_assigned") && <PickSelect label={tt("auto.whoLabel", "Who")} value={tr.user_id ?? ""} onChange={(v) => setT({ user_id: v || undefined })} options={people} />}
       {tr.type === "label" && <PickSelect label={tt("auto.label", "Label")} value={tr.label_id ?? ""} onChange={(v) => setT({ label_id: v || undefined })} options={labels} />}
       {tr.type === "priority_changed" && (
         <PickSelect
@@ -749,6 +752,7 @@ function ActionStep({ a, set, board, workspaceId }: { a: AutomationInput; set: (
         </Button>
         <p className="text-xs text-muted-foreground">
           {tt("auto.vars", "Text can use {card.title}, {card.list}, {board.name}, {date}, {member.name} and {trigger.member}; they are filled in when it runs.")}
+          {String(a.trigger.type).startsWith("item_") && ` ${tt("auto.varsItem", "Here also {item.title}, {item.member}, {item.due} and {checklist.name}.")}`}
         </p>
       </section>
     </div>
@@ -1019,7 +1023,7 @@ function Suggestions({ workspaceId, board, canEdit, onUse }: { workspaceId: stri
               <p className="text-xs text-muted-foreground">{s.reason}</p>
             </div>
             {canEdit && (
-              <Button size="sm" onClick={() => onUse({ ...blank(s.draft.kind), ...s.draft, schedule: s.draft.schedule ? { ...s.draft.schedule, tz: browserZone() } : null })} data-testid="auto-suggestion-use">
+              <Button size="sm" onClick={() => onUse({ ...blank(s.draft.kind), ...s.draft, schedule: s.draft.schedule ? { ...s.draft.schedule, tz: userZone() } : null })} data-testid="auto-suggestion-use">
                 {tt("auto.useSuggestion", "Set it up")}
               </Button>
             )}
@@ -1078,7 +1082,7 @@ function Reports({ workspaceId, board, canEdit, onCreate }: { workspaceId: strin
             onCreate({
               ...blank("scheduled"),
               name: tt("auto.weeklyReport", "Weekly board summary"),
-              schedule: { freq: "weekly", time: "16:00", weekdays: [5], tz: browserZone() },
+              schedule: { freq: "weekly", time: "16:00", weekdays: [5], tz: userZone() },
               actions: [{ type: "report", to: "me" }],
             })
           }

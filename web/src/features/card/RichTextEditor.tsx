@@ -464,7 +464,7 @@ export function RichTextEditor({
                     insertMention(p);
                   }}
                 >
-                  <Avatar name={p.display_name} className="size-6 text-[10px]" />
+                  <Avatar name={p.display_name} avatar={p.avatar} className="size-6 text-[10px]" />
                   <span className="truncate">{p.display_name}</span>
                   <span className="truncate text-xs text-muted-foreground" dir="ltr">
                     {p.email}

@@ -4,6 +4,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "@/locales/en/common.json";
+import { written } from "./dates";
 
 export type AppLanguage = "en" | "pseudo";
 const STORAGE_KEY = "tc-lang";
@@ -87,12 +88,8 @@ export function addStrings(tree: Record<string, unknown>) {
 }
 
 /** Locale-aware formatting helpers (Intl), ready for Arabic numerals and dates. */
-export function formatDate(iso: string, locale = i18n.language === "en-XA" ? "en" : i18n.language): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
-}
+export const formatDate = (iso: string, language = i18n.language) => written(iso, { dateStyle: "medium" }, language);
 
 export default i18n;
 
-export function formatDateTime(iso: string, locale = i18n.language === "en-XA" ? "en" : i18n.language): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
-}
+export const formatDateTime = (iso: string, language = i18n.language) => written(iso, { dateStyle: "medium", timeStyle: "short" }, language);

@@ -3,7 +3,8 @@
 // with Shift for years) and its month and year from the lists above it.
 //
 // `DateTimePicker` works with exact moments: shown and typed in the time zone of
-// this device, which is named, and stored as UTC, so nobody sees them shifted.
+// the person's profile, or else of this device. It is named, and moments are
+// stored as UTC, so nobody sees them shifted.
 // `DatePicker` works with plain days ("2030-06-15") that have no time zone.
 import "@/lib/i18n-extra";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -12,8 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { TimeField } from "@/components/TimeField";
-import { addDays, addMonths, dayDate, dayKey, localInstant, monthDays, monthNames, parseDay, showDay, VALID_DAY } from "@/lib/calendar";
-import { fromLocalParts, localParts } from "@/lib/dates";
+import { addDays, addMonths, dayDate, dayOf, localInstant, monthDays, monthNames, parseDay, showDay, startDay, VALID_DAY } from "@/lib/calendar";
+import { formatLocale, fromLocalParts, localParts, userZone, zoneChosen } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
 
@@ -42,7 +43,10 @@ interface MomentProps extends Common {
 
 export function DateTimePicker({ value, wholeDay = false, defaultTime = "12:00", check, onSave, ...rest }: MomentProps) {
   const { tt } = useText();
-  const start = useMemo(() => localParts(value), [value]);
+  const start = useMemo(() => {
+    const parts = localParts(value);
+    return value && wholeDay ? { ...parts, date: startDay(value) } : parts;
+  }, [value, wholeDay]);
   const time = value ? (wholeDay ? "" : start.time) : defaultTime;
   return (
     <Picker
@@ -86,8 +90,8 @@ interface PickerProps extends Common {
 
 function Picker({ withTime = false, timeOptional = false, had, startDay, startTime, onClear, onChoose, onDone, sunday = false, clearLabel, children, changed }: PickerProps) {
   const { t, tt, i18n } = useText();
-  const locale = i18n.language === "en-XA" ? "en" : i18n.language;
-  const today = dayKey(new Date());
+  const locale = formatLocale(i18n.language)!;
+  const today = dayOf();
   const [date, setDate] = useState(startDay);
   const [text, setText] = useState(startDay && showDay(startDay, locale));
   const [time, setTime] = useState(startTime);
@@ -117,7 +121,7 @@ function Picker({ withTime = false, timeOptional = false, had, startDay, startTi
     };
     return { month: f({ month: "long", year: "numeric" }), weekday: f({ weekday: "short" }), weekdayLong: f({ weekday: "long" }), full: f({ dateStyle: "full" }) };
   }, [locale]);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = userZone();
   const unreadable = tt("date.unreadable", "This isn’t a date. Type it like {{example}}.", { example: showDay(today, locale) });
 
   function choose(day: string) {
@@ -188,7 +192,7 @@ function Picker({ withTime = false, timeOptional = false, had, startDay, startTi
   const arrow = "pointer-coarse:size-11";
 
   return (
-    <form className="grid gap-3" onSubmit={submit} noValidate data-testid="date-picker">
+    <form className="grid grid-cols-1 gap-3" onSubmit={submit} noValidate data-testid="date-picker">
       <div className="grid gap-2">
         <div className="flex items-center gap-2">
           <label htmlFor={`${ids}-date`} className={caption}>
@@ -295,7 +299,7 @@ function Picker({ withTime = false, timeOptional = false, had, startDay, startTi
                       aria-current={d === today ? "date" : undefined}
                       onClick={() => choose(d)}
                       className={cn(
-                        "inline-grid size-9 place-items-center rounded-md text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-10",
+                        "inline-grid h-9 w-full max-w-9 place-items-center rounded-md text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10 pointer-coarse:max-w-10",
                         !d.startsWith(month) && "text-muted-foreground",
                         d === today && "font-bold underline underline-offset-4",
                         d === date && "bg-primary text-primary-foreground hover:bg-primary/85",
@@ -313,7 +317,7 @@ function Picker({ withTime = false, timeOptional = false, had, startDay, startTi
       {children}
       {withTime && (
         <p id={`${ids}-zone`} className="text-xs text-muted-foreground">
-          {tt("card.zone", "Times are in this device’s time zone: {{zone}}.", { zone })}
+          {zoneChosen() ? tt("card.zoneChosen", "Times are in the time zone of your profile: {{zone}}.", { zone }) : tt("card.zone", "Times are in this device’s time zone: {{zone}}.", { zone })}
         </p>
       )}
       {error && (

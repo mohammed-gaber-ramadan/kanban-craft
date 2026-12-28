@@ -7,7 +7,7 @@ import "@/lib/i18n-extra";
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ChevronLeftIcon,
   CopyIcon,
@@ -209,7 +209,7 @@ function MemberList({ data, workspaceId }: { data: MembersData; workspaceId: str
           const removable = writable && !soleOwner && canRemoveMember(data.role, m.role, self);
           return (
             <li key={m.user_id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap" data-testid="member-row" data-email={m.email}>
-              <Avatar name={m.display_name} />
+              <Avatar name={m.display_name} avatar={m.avatar} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 truncate font-medium" dir="auto">
                   {m.display_name}

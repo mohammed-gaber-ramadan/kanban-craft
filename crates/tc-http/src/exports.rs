@@ -42,8 +42,7 @@ use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-pub const FORMAT: &str = "kanban-craft-workspace";
-pub const FORMAT_VERSION: u32 = 1;
+pub use tc_store::import::{FORMAT, FORMAT_VERSION};
 
 /// Exports being made at the same time, for everyone together.
 const MAX_RUNNING: usize = 2;

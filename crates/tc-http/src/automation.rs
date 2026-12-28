@@ -198,6 +198,7 @@ async fn interactive(
         reason: reason.into(),
         card_id: card,
         activity_id: None,
+        item_id: None,
         depth: 0,
         dry_run,
         started_at: OffsetDateTime::now_utc(),
@@ -299,6 +300,17 @@ pub async fn tick(state: &AppState) -> Result<TickReport, StoreError> {
             tracing::warn!(automation = %id, error = %e, "could not queue automation");
         }
     }
+    match state
+        .db
+        .send_checklist_notices(OffsetDateTime::now_utc(), 500)
+        .await
+    {
+        Ok(told) => state.hub.notify(&told),
+        Err(e) => tracing::warn!(error = %e, "could not send checklist notices"),
+    }
+    if let Err(e) = state.db.queue_retention().await {
+        tracing::warn!(error = %e, "could not queue retention");
+    }
     let worker = format!("kanban-craft-{}", std::process::id());
     loop {
         let jobs = state.db.claim_jobs(&worker, 20).await?;
@@ -316,6 +328,9 @@ pub async fn tick(state: &AppState) -> Result<TickReport, StoreError> {
             );
             let result = match kind.as_str() {
                 "repeat" => repeat_job(state, ws_id, &payload.0).await,
+                "retention" => crate::retention::run(state, ws_id)
+                    .await
+                    .map_err(JobError::from),
                 _ => automation_job(state, ws_id, &payload.0, &mut report).await,
             };
             let (status, error, retry_at) = match result {
@@ -410,6 +425,15 @@ async fn queue_due(
                     "Missed: Kanban Craft wasn't running at the scheduled time (more than a day ago).",
                     json!({ "slot": slot.unix_timestamp() })).await?;
                 report.missed += 1;
+            }
+        }
+    } else if kind == "item_overdue" {
+        for (card, item, due_at) in ws.overdue_items(id).await? {
+            let key = format!("item:{id}:{item}:{}", due_at.unix_timestamp());
+            let payload = json!({ "automation_id": id, "run_as": run_as, "reason": "due", "card_id": card,
+                "item_id": item, "depth": 0 });
+            if ws.enqueue_run(payload, &key).await? {
+                report.queued += 1;
             }
         }
     } else {
@@ -519,6 +543,7 @@ async fn automation_job(
         reason: reason.clone(),
         card_id: payload_uuid(p, "card_id"),
         activity_id: payload_uuid(p, "activity_id"),
+        item_id: payload_uuid(p, "item_id"),
         depth: p.get("depth").and_then(Value::as_i64).unwrap_or(0) as i32,
         dry_run: false,
         started_at: OffsetDateTime::now_utc(),

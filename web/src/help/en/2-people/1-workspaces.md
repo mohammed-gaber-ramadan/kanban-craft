@@ -9,6 +9,8 @@ A workspace holds boards, the people who work on them, templates and branding. W
 
 Choose **New workspace** in the navigation, enter a name, and choose **Create workspace**. You are its owner. You can have as many as you like, for example one for each team or client.
 
+From an [exported file](help:export) you make one with **Import workspace…** in the same window: see [Import a workspace](help:import-workspace).
+
 ![A workspace page, numbered](workspace.webp)
 
 1. **Members:** people, roles and invitations.

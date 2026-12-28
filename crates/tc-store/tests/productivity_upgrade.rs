@@ -1,22 +1,13 @@
 //! Phase 1E upgrade (v0.1.0 → v0.2.0): cards written before migration 7 keep
 //! everything, get "no priority", become searchable, and no history is invented.
 
-use tc_store::identity::NewUser;
 use tc_store::testing::TestDb;
 use uuid::Uuid;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upgrade_from_v010_keeps_cards_and_makes_them_searchable() {
     let t = TestDb::at_migration(6).await;
-    let user =
-        t.db.register_user(NewUser {
-            email: "owner@example.com",
-            display_name: "Owner",
-            password_hash: "$argon2id$x",
-        })
-        .await
-        .unwrap()
-        .id;
+    let user = t.first_user("owner@example.com", "Owner").await;
     let ws =
         t.db.create_workspace(user, "Northwind", "")
             .await

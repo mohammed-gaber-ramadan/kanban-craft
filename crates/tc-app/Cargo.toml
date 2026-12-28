@@ -11,6 +11,7 @@ name = "kanban-craft"
 path = "src/main.rs"
 
 [dependencies]
+tc-core = { workspace = true }
 tc-store = { workspace = true }
 tc-http = { workspace = true }
 tokio = { workspace = true }

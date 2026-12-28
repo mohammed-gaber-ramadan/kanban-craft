@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tc_core::permissions::BoardAction;
 use tc_store::fields::{FieldInput, Location};
+use tc_store::relations::LinkKind;
 use tc_store::WorkspaceTx;
 use uuid::Uuid;
 
@@ -284,6 +285,77 @@ pub async fn remove_blocker(
     Path(ids): Path<Ids4>,
 ) -> Result<Response, ApiError> {
     dependency(state, user.id, ids, false).await
+}
+
+/// What blocks what on a board, for the Timeline's connecting lines.
+pub async fn board_dependencies(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, board_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
+    require_board(&mut ws, board_id, BoardAction::View).await?;
+    ws.require_extension(board_id, "dependencies").await?;
+    let found = ws.board_dependencies(board_id).await?;
+    ws.commit().await?;
+    Ok(Json(found).into_response())
+}
+
+// ---------------------------------------------------------------- links
+
+#[derive(Deserialize)]
+pub struct LinkBody {
+    /// related, or duplicate_of (the other card is the original)
+    kind: String,
+    card_id: Uuid,
+}
+
+/// Links this card to another one of the workspace.
+pub async fn add_link(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, board_id, card_id)): Path<Ids3>,
+    Json(body): Json<LinkBody>,
+) -> Result<Response, ApiError> {
+    let kind = LinkKind::parse(&body.kind).ok_or(ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "invalid_link",
+    ))?;
+    let mut ws = edit(&state, user.id, ws_id, board_id).await?;
+    let other = ws.link_cards(board_id, card_id, body.card_id, kind).await?;
+    commit(&state, ws).await?;
+    if other != board_id {
+        state.hub.board(other, "card", Some(body.card_id), None);
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn remove_link(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, board_id, card_id, other_id)): Path<Ids4>,
+) -> Result<Response, ApiError> {
+    let mut ws = edit(&state, user.id, ws_id, board_id).await?;
+    let other = ws.unlink_cards(board_id, card_id, other_id).await?;
+    commit(&state, ws).await?;
+    if other != board_id {
+        state.hub.board(other, "card", Some(other_id), None);
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// A small look at a card from anywhere in the workspace. Asked for each time
+/// it is shown, so lost access counts at once.
+pub async fn card_preview(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, card_id)): Path<(Uuid, Uuid)>,
+) -> Result<Response, ApiError> {
+    let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
+    let preview = ws.card_preview(card_id).await?;
+    require_board(&mut ws, preview.card.board_id, BoardAction::View).await?;
+    ws.commit().await?;
+    Ok(Json(preview).into_response())
 }
 
 async fn vote(state: AppState, user: Uuid, ids: Ids3, on: bool) -> Result<Response, ApiError> {

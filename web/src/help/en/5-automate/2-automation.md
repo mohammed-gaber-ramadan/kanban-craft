@@ -46,6 +46,7 @@ Choose a card under **Card to try it on**, then **Test**. You read what would ha
 | Give every new card a checklist | **Rules**: a card is added. Action: add a checklist with your items |
 | Never forget a deadline | **Due date**: 1 day before. Action: notify the card’s members |
 | Clean up each week | **Scheduled**: every Friday. Condition: it is complete. Action: archive the card |
+| Send a card on when its steps are done | **Rules**: every checklist item on a card is done. Action: move the card to *Review* |
 | Hand work to the tester | **Rules**: a card moves into *Testing*. Action: assign the tester and add a comment |
 | Get a weekly report | **Scheduled**: **Weekly board summary**. Action: send me a board summary |
 

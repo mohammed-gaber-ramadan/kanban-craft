@@ -2,11 +2,12 @@
 // replies, editing (own) and deletion (own, or anyone's for board managers),
 // interleaved with the card's recorded history (who did what, when). History
 // starts when this version was installed; nothing earlier is invented.
+import { Imported } from "@/features/import/Imported";
 import "@/lib/i18n-extra";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { InfoIcon, MessageSquareIcon } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,16 @@ export function activityText(t: TFunction, a: Activity): string {
       return t("activity.checklist_item_due_set", { ...d, due });
     case "location_changed":
       return d.cleared ? t("activity.locationCleared") : d.name ? t("activity.location_changed", d) : t("activity.locationUnnamed");
+    case "card_linked":
+    case "card_unlinked": {
+      // The other card is only named when it is on this board.
+      const how = { duplicate_of: "DuplicateOf", has_duplicate: "HasDuplicate" }[String(d.link)] ?? "Related";
+      return t(`activity.${a.kind === "card_linked" ? "linked" : "unlinked"}${how}`, { card: d.card ? `“${String(d.card)}”` : t("activity.cardElsewhere") });
+    }
+    case "dependency_added":
+    case "dependency_removed":
+      if (!d.card && !d.elsewhere) return t(`activity.${a.kind}`);
+      return t(`activity.${a.kind === "dependency_added" ? "blockedBy" : "unblocked"}`, { card: d.card ? `“${String(d.card)}”` : t("activity.cardElsewhere") });
     case "field_changed":
       return d.value ? t("activity.field_changed", d) : t("activity.fieldCleared", d);
     case "time_logged":
@@ -65,6 +76,8 @@ interface Props {
   tab: boolean;
   people: Person[];
   editable: boolean;
+  /** A comment someone came for: shown however old it is. */
+  shownComment?: string;
   api: {
     add: (body: string, parent?: string) => Promise<boolean>;
     edit: (id: string, body: string) => Promise<boolean>;
@@ -72,7 +85,7 @@ interface Props {
   };
 }
 
-export function CardActivity({ data, tab, people, editable, api }: Props) {
+export function CardActivity({ data, tab, people, editable, shownComment, api }: Props) {
   const { t } = useTranslation();
   const { tt } = useText();
   const [details, setDetails] = useState(true);
@@ -90,14 +103,18 @@ export function CardActivity({ data, tab, people, editable, api }: Props) {
     ...(details ? activity.filter((a) => !HIDDEN_KINDS.has(a.kind)).map((a) => ({ at: a.created_at, activity: a })) : []),
   ].sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
 
+  const parent = shownComment && comments.find((c) => c.id === shownComment)?.parent_id;
+  const at = shownComment ? entries.findIndex((e) => e.comment?.id === (parent || shownComment)) : -1;
+  const visible = Math.max(limit, at + 1);
+
   const commentView = (c: Comment, nested = false) => {
     const mine = c.author_id === data.me;
     return (
       <li key={c.id} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-3", !nested && LINE)} data-testid="comment" data-comment-id={c.id}>
-        <Avatar name={c.author_name ?? "?"} className={nested ? "size-7 text-[10px]" : "size-8 text-[11px]"} />
+        <Avatar name={c.author_name ?? "?"} avatar={c.author_avatar} className={nested ? "size-7 text-[10px]" : "size-8 text-[11px]"} />
         <div className="min-w-0">
           <p className="text-sm">
-            <span className="font-semibold">{c.author_name ?? t("activity.formerMember")}</span>{" "}
+            <span className="font-semibold">{c.author_name ?? t("activity.formerMember")}</span> <Imported id={c.author_id} name={c.author_name} />{" "}
             <time className="text-xs text-muted-foreground" dateTime={c.created_at}>
               {formatDateTime(c.created_at)}
             </time>
@@ -191,10 +208,10 @@ export function CardActivity({ data, tab, people, editable, api }: Props) {
     const to = a.kind === "priority_changed" && typeof a.data.to === "number" ? priorityOf(a.data.to) : null;
     return (
       <li key={a.id} className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-sm", LINE)} data-testid="activity-entry" data-kind={a.kind}>
-        <Avatar name={a.actor_name ?? "?"} className="size-8 text-[11px]" />
+        <Avatar name={a.actor_name ?? "?"} avatar={a.actor_avatar} className="size-8 text-[11px]" />
         <div className="min-w-0">
           <p className="wrap-anywhere">
-            <span className="font-semibold">{a.actor_name ?? t("activity.formerMember")}</span> {activityText(t, a)}
+            <span className="font-semibold">{a.actor_name ?? t("activity.formerMember")}</span> <Imported id={a.actor_id} name={a.actor_name} /> {activityText(t, a)}
             {to !== null && (
               <span className="ms-1.5 inline-flex items-center gap-1 rounded-md border px-1.5 align-middle text-xs font-medium">
                 <PriorityIcon priority={to} className="size-3" />
@@ -268,7 +285,7 @@ export function CardActivity({ data, tab, people, editable, api }: Props) {
         />
       ) : (
         <div className="flex items-center gap-3">
-          <Avatar name={people.find((p) => p.id === data.me)?.display_name ?? "?"} className="size-8 text-[11px]" />
+          <Avatar name={people.find((p) => p.id === data.me)?.display_name ?? "?"} avatar={people.find((p) => p.id === data.me)?.avatar} className="size-8 text-[11px]" />
           <button
             type="button"
             className="min-h-11 min-w-0 flex-1 rounded-lg border bg-card px-3 py-2 text-start text-sm text-muted-foreground shadow-xs outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
@@ -285,12 +302,12 @@ export function CardActivity({ data, tab, people, editable, api }: Props) {
   const feed = (
     <div key="feed" className="grid min-w-0 grid-cols-1 content-start gap-4">
       <ul className="grid grid-cols-1 gap-4" data-testid="activity-feed">
-        {entries.slice(0, limit).map((e) => (e.comment ? commentView(e.comment) : activityView(e.activity!)))}
+        {entries.slice(0, visible).map((e) => (e.comment ? commentView(e.comment) : activityView(e.activity!)))}
       </ul>
       {entries.length === 0 && <p className="text-sm text-muted-foreground">{tt("card.noComments", "No comments yet.")}</p>}
-      {entries.length > limit && (
-        <Button variant="outline" size="sm" className="justify-self-start pointer-coarse:h-11" onClick={() => setLimit(limit + 100)} data-testid="activity-older">
-          {tt("card.showOlder", "Show older ({{n}})", { n: entries.length - limit })}
+      {entries.length > visible && (
+        <Button variant="outline" size="sm" className="justify-self-start pointer-coarse:h-11" onClick={() => setLimit(visible + 100)} data-testid="activity-older">
+          {tt("card.showOlder", "Show older ({{n}})", { n: entries.length - visible })}
         </Button>
       )}
       {details && (

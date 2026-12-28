@@ -5,9 +5,11 @@
 // A card can hold hundreds of items, so the rows are plain buttons and share one
 // panel (person or deadline) and one menu, opened next to the button used.
 import "@/lib/i18n-extra";
-import { memo, useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import {
   AlarmClockIcon,
+  ArrowRightIcon,
+  BellIcon,
   CalendarIcon,
   CheckIcon,
   CircleAlertIcon,
@@ -15,6 +17,7 @@ import {
   ListChecksIcon,
   PencilIcon,
   PlusIcon,
+  SquareArrowOutUpRightIcon,
   Trash2Icon,
   UserPlusIcon,
   UserRoundIcon,
@@ -24,16 +27,23 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import type { Checklist, ChecklistItem, ItemChange, Person } from "@/lib/api";
+import { SelectField } from "@/components/ui/select";
+import type { Checklist, ChecklistItem, ItemChange, List, Person } from "@/lib/api";
 import { dueState } from "@/lib/dates";
+import { wall, written } from "@/lib/dates";
 import { formatDateTime } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useText } from "@/features/v3/text";
 import { MENU_ITEM, Section } from "./CardSections";
 import { PeoplePicker } from "./CardPopovers";
+import { ItemToCard, type NewCard } from "./ItemToCard";
 import { DateTimePicker } from "@/components/DateTimePicker";
 
-type Panel = "person" | "due" | "menu";
+type Panel = "person" | "due" | "menu" | "convert";
+type LinkedCard = NonNullable<ChecklistItem["linked_card"]>;
+
+/** Minutes before an item's deadline. */
+const REMINDERS = [null, 0, 15, 60, 1440, 2880, 10080] as const;
 type OpenPanel = (item: string, panel: Panel, at: HTMLElement) => void;
 
 /** Checkbox, text, person, deadline, menu. */
@@ -43,14 +53,15 @@ const CHIP =
 
 /** "25 Dec, 14:00", with the year when it is another one. */
 function shortDue(iso: string, language: string): string {
-  const d = new Date(iso);
-  return new Intl.DateTimeFormat(language === "en-XA" ? "en" : language, {
+  const thisYear = wall(iso).getFullYear() === wall().getFullYear();
+  const parts: Intl.DateTimeFormatOptions = {
     day: "numeric",
     month: "short",
     hour: "numeric",
     minute: "2-digit",
-    ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
-  }).format(d);
+    ...(thisYear ? {} : { year: "numeric" }),
+  };
+  return written(iso, parts, language);
 }
 
 interface RowProps {
@@ -62,6 +73,7 @@ interface RowProps {
   onEdit: (item: string | null) => void;
   onSaveText: (item: string, text: string) => Promise<boolean>;
   onPanel: OpenPanel;
+  onOpenCard: (card: LinkedCard) => void;
 }
 
 /** Edits an item's text in place; starts from the current text every time. */
@@ -94,7 +106,7 @@ function TextForm({ text, onSave, onClose }: { text: string; onSave: (text: stri
   );
 }
 
-const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, onEdit, onSaveText, onPanel }: RowProps) {
+const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, onEdit, onSaveText, onPanel, onOpenCard }: RowProps) {
   const { t, tt, i18n } = useText();
   const state = dueState(item.due_at, item.done);
   const open = (panel: Panel) => (e: MouseEvent<HTMLElement>) => onPanel(item.id, panel, e.currentTarget);
@@ -102,7 +114,7 @@ const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, on
 
   const person = item.assignee_id && (
     <>
-      <Avatar name={item.assignee_name ?? "?"} className="size-7 text-[10px]" />
+      <Avatar name={item.assignee_name ?? "?"} avatar={item.assignee_avatar} className="size-7 text-[10px]" />
       <span className="hidden truncate @[34rem]:inline" aria-hidden={editable || undefined}>
         {item.assignee_name}
       </span>
@@ -113,7 +125,10 @@ const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, on
     <>
       <DueIcon className="size-4 shrink-0" aria-hidden="true" />
       <span className="grid min-w-0 text-start leading-tight" aria-hidden={editable || undefined}>
-        <span className="truncate">{shortDue(item.due_at, i18n.language)}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate">{shortDue(item.due_at, i18n.language)}</span>
+          {item.reminder_minutes != null && !item.done && <BellIcon className="size-3 shrink-0" data-testid="item-reminder-mark" />}
+        </span>
         {(state === "overdue" || state === "soon") && <span className="text-[11px] font-semibold">{t(`due.${state}`)}</span>}
       </span>
     </>
@@ -134,12 +149,18 @@ const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, on
     <li
       className={cn("grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 border-b py-1", COLUMNS)}
       data-testid="checklist-item"
+      data-item-id={item.id}
       data-due={state ?? undefined}
     >
-      <label className={cn("-m-1 grid size-9 cursor-pointer place-items-center self-start pointer-coarse:size-11", !editable && "cursor-default")}>
-        <input type="checkbox" className="size-4.5 accent-primary" checked={item.done} disabled={!editable} onChange={() => onToggle(item)} aria-label={item.text} />
+      <label
+        className={cn("-m-1 grid size-9 cursor-pointer place-items-center self-start pointer-coarse:size-11", (!editable || item.is_card) && "cursor-default")}
+        title={item.is_card ? tt("card.itemTicksItself", "Ticked when its card is complete") : undefined}
+      >
+        <input type="checkbox" className="size-4.5 accent-primary" checked={item.done} disabled={!editable || item.is_card} onChange={() => onToggle(item)} aria-label={item.text} />
       </label>
-      {editing ? (
+      {item.is_card ? (
+        <LinkedRow item={item} editable={editable} popup={popup("menu")} onMenu={open("menu")} onOpenCard={onOpenCard} />
+      ) : editing ? (
         <TextForm text={item.text} onSave={(text) => onSaveText(item.id, text)} onClose={() => onEdit(null)} />
       ) : (
         <>
@@ -226,6 +247,81 @@ const Row = memo(function Row({ item, editable, editing, openPanel, onToggle, on
   );
 });
 
+/** An item that became a card: the card's own title and list, and a way in. */
+function LinkedRow({ item, editable, popup, onMenu, onOpenCard }: { item: ChecklistItem; editable: boolean; popup: object; onMenu: (e: MouseEvent<HTMLElement>) => void; onOpenCard: (card: LinkedCard) => void }) {
+  const { tt } = useText();
+  const card = item.linked_card;
+  return (
+    <>
+      <span className="grid min-w-0 py-1 text-sm @[34rem]:col-span-3" data-testid="item-card">
+        {card ? (
+          <button type="button" className="group/card flex min-w-0 items-start gap-1.5 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-9" onClick={() => onOpenCard(card)} data-testid="item-open-card">
+            <SquareArrowOutUpRightIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="sr-only">{tt("rel.open", "Open card")}: </span>
+              <span className={cn("wrap-anywhere group-hover/card:underline", item.done && "text-muted-foreground line-through")} dir="auto">
+                {card.title}
+              </span>
+              <span className="block text-xs wrap-anywhere text-muted-foreground" dir="auto">
+                {card.archived ? tt("card.itemCardArchived", "Card in {{list}} (archived)", { list: card.list_title }) : tt("card.itemCard", "Card in {{list}}", { list: card.list_title })}
+              </span>
+            </span>
+          </button>
+        ) : (
+          <>
+            <span className={cn("wrap-anywhere", item.done && "text-muted-foreground line-through")} dir="auto">
+              {item.text}
+            </span>
+            <span className="text-xs text-muted-foreground">{tt("card.itemCardHidden", "This is a card you can’t open.")}</span>
+          </>
+        )}
+      </span>
+      {editable && (
+        <Button variant="ghost" size="icon" className="col-start-3 row-start-1 self-start pointer-coarse:size-11 @[34rem]:col-start-5" aria-label={tt("card.actionsFor", "Actions for {{name}}", { name: item.text })} {...popup} onClick={onMenu} data-testid="item-menu">
+          <EllipsisIcon aria-hidden="true" />
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The deadline of an item, with its reminder. */
+function ItemDue({ item, sunday, onItem, onDone }: { item: ChecklistItem; sunday: boolean; onItem: Props["onItem"]; onDone: () => void }) {
+  const { t, tt } = useText();
+  const [reminder, setReminder] = useState(item.reminder_minutes == null ? "none" : String(item.reminder_minutes));
+  const id = useId();
+  const minutes = reminder === "none" ? null : Number(reminder);
+  return (
+    <DateTimePicker
+      value={item.due_at}
+      sunday={sunday}
+      clearLabel={tt("card.clearDue", "Clear due date")}
+      changed={minutes !== (item.reminder_minutes ?? null)}
+      onSave={(due_at) => onItem(item.id, due_at ? { due_at, reminder_minutes: minutes } : { due_at })}
+      onDone={onDone}
+    >
+      <div className="grid gap-1.5">
+        <label htmlFor={id} className="text-xs font-medium">
+          {t("dates.reminder")}
+        </label>
+        <SelectField
+          id={id}
+          className="pointer-coarse:data-[size=default]:h-11"
+          value={reminder}
+          onValueChange={setReminder}
+          options={REMINDERS.map((m) => ({ value: m === null ? "none" : String(m), label: t(`dates.reminders.${m === null ? "none" : m}`) }))}
+          data-testid="item-reminder"
+        />
+        <p className="text-xs text-muted-foreground">
+          {item.assignee_id
+            ? tt("card.itemReminderTo", "{{name}} gets it in the app.", { name: item.assignee_name })
+            : tt("card.itemReminderAll", "It goes to the person this item is assigned to, or else to the card’s members.")}
+        </p>
+      </div>
+    </DateTimePicker>
+  );
+}
+
 interface Props {
   checklist: Checklist;
   people: Person[];
@@ -237,6 +333,13 @@ interface Props {
   /** Applies a change to one item at once and saves it. */
   onItem: (item: string, change: ItemChange) => Promise<boolean>;
   onDeleteItem: (item: string) => void;
+  /** Where a card made of an item can go, and where it goes unless changed. */
+  lists: List[];
+  listId: string;
+  onConvert: (item: string, card: NewCard) => Promise<boolean>;
+  onOpenCard: (card: LinkedCard) => void;
+  /** An item someone came for: shown even among hidden ones. */
+  shownItem?: string;
 }
 
 export function ChecklistSection(props: Props) {
@@ -253,7 +356,7 @@ export function ChecklistSection(props: Props) {
   const total = checklist.items.length;
   const done = checklist.items.filter((i) => i.done).length;
   const pct = total ? Math.round((done / total) * 100) : 0;
-  const items = hideDone ? checklist.items.filter((i) => !i.done) : checklist.items;
+  const items = hideDone ? checklist.items.filter((i) => !i.done || i.id === props.shownItem) : checklist.items;
   const current = at && checklist.items.find((i) => i.id === at.item);
   const name = checklist.title === t("checklist.defaultTitle") ? null : checklist.title;
 
@@ -263,10 +366,15 @@ export function ChecklistSection(props: Props) {
   latest.current = props;
   const onToggle = useCallback((i: ChecklistItem) => void latest.current.onItem(i.id, { done: !i.done }), []);
   const onSaveText = useCallback((id: string, value: string) => latest.current.onItem(id, { text: value }), []);
+  // "Convert to card" opens a form where the menu was: that gets the keyboard,
+  // however long the menu takes to close.
+  const converting = useRef(false);
   const onPanel = useCallback<OpenPanel>((item, panel, el) => {
+    if (panel !== "convert") converting.current = false;
     setAt({ item, panel, el });
     setOpen(true);
   }, []);
+  const onOpenCard = useCallback((c: LinkedCard) => latest.current.onOpenCard(c), []);
   const close = () => setOpen(false);
 
   // Someone else removed the item whose panel is open.
@@ -390,6 +498,7 @@ export function ChecklistSection(props: Props) {
               onEdit={setEditing}
               onSaveText={onSaveText}
               onPanel={onPanel}
+              onOpenCard={onOpenCard}
             />
           ))}
         </ul>
@@ -406,14 +515,19 @@ export function ChecklistSection(props: Props) {
             <PopoverContent
               anchor={at.el}
               finalFocus={() => at.el}
-              title={at.panel === "due" ? tt("card.colDue", "Due date and time") : tt("card.assignItem", "Assign this item")}
-              data-testid={at.panel === "due" ? "item-due-popover" : "item-person-popover"}
+              align={at.panel === "convert" ? "end" : "start"}
+              title={at.panel === "due" ? tt("card.colDue", "Due date and time") : at.panel === "convert" ? tt("convert.menu", "Convert to card") : tt("card.assignItem", "Assign this item")}
+              data-testid={at.panel === "due" ? "item-due-popover" : at.panel === "convert" ? "item-convert-popover" : "item-person-popover"}
             >
-              <p className="-mt-1 line-clamp-2 text-center text-xs wrap-anywhere text-muted-foreground" dir="auto">
-                {current.text}
-              </p>
+              {at.panel !== "convert" && (
+                <p className="-mt-1 line-clamp-2 text-center text-xs wrap-anywhere text-muted-foreground" dir="auto">
+                  {current.text}
+                </p>
+              )}
               {at.panel === "due" ? (
-                <DateTimePicker key={current.id} value={current.due_at} sunday={sunday} clearLabel={tt("card.clearDue", "Clear due date")} onSave={(due_at) => props.onItem(current.id, { due_at })} onDone={close} />
+                <ItemDue key={current.id} item={current} sunday={sunday} onItem={props.onItem} onDone={close} />
+              ) : at.panel === "convert" ? (
+                <ItemToCard key={current.id} item={current} lists={props.lists} listId={props.listId} onConvert={async (c) => (await props.onConvert(current.id, c)) && (close(), true)} onCancel={close} />
               ) : (
                 <>
                   {current.assignee_id && (
@@ -443,18 +557,39 @@ export function ChecklistSection(props: Props) {
             </PopoverContent>
           </Popover>
           <DropdownMenu open={open && at.panel === "menu"} onOpenChange={(o) => !o && close()}>
-            <DropdownMenuContent anchor={at.el} align="end" className="w-56" finalFocus={() => at.el}>
-              <DropdownMenuItem className={MENU_ITEM} onClick={() => setEditing(current.id)} data-testid="item-edit">
-                <PencilIcon aria-hidden="true" />
-                {tt("card.editItem", "Edit text")}
-              </DropdownMenuItem>
-              {current.assignee_id && (
+            <DropdownMenuContent anchor={at.el} align="end" className="w-56" finalFocus={() => (converting.current ? false : at.el)}>
+              {!current.is_card && (
+                <>
+                  <DropdownMenuItem className={MENU_ITEM} onClick={() => setEditing(current.id)} data-testid="item-edit">
+                    <PencilIcon aria-hidden="true" />
+                    {tt("card.editItem", "Edit text")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className={MENU_ITEM}
+                    onClick={() => {
+                      converting.current = true;
+                      window.setTimeout(() => onPanel(current.id, "convert", at.el), 0);
+                    }}
+                    data-testid="item-convert"
+                  >
+                    <SquareArrowOutUpRightIcon aria-hidden="true" />
+                    {tt("convert.menu", "Convert to card")}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {current.linked_card && (
+                <DropdownMenuItem className={MENU_ITEM} onClick={() => onOpenCard(current.linked_card!)}>
+                  <ArrowRightIcon className="rtl:rotate-180" aria-hidden="true" />
+                  {tt("rel.open", "Open card")}
+                </DropdownMenuItem>
+              )}
+              {!current.is_card && current.assignee_id && (
                 <DropdownMenuItem className={MENU_ITEM} onClick={() => void props.onItem(current.id, { assignee_id: null })}>
                   <UserRoundIcon aria-hidden="true" />
                   {tt("card.unassignItem", "Remove the person")}
                 </DropdownMenuItem>
               )}
-              {current.due_at && (
+              {!current.is_card && current.due_at && (
                 <DropdownMenuItem className={MENU_ITEM} onClick={() => void props.onItem(current.id, { due_at: null })}>
                   <CalendarIcon aria-hidden="true" />
                   {tt("card.clearDue", "Clear due date")}
@@ -463,7 +598,7 @@ export function ChecklistSection(props: Props) {
               <DropdownMenuSeparator />
               <DropdownMenuItem className={MENU_ITEM} variant="destructive" onClick={() => onDeleteItem(current.id)} data-testid="item-delete">
                 <Trash2Icon aria-hidden="true" />
-                {tt("card.deleteItem", "Delete item")}
+                {current.is_card ? tt("card.deleteItemLink", "Remove from checklist") : tt("card.deleteItem", "Delete item")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

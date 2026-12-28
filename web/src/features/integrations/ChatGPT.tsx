@@ -3,7 +3,7 @@
 // server with a public address is entered in ChatGPT directly.
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { BotIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleIcon, DownloadIcon, ExternalLinkIcon, Loader2Icon, MessageSquareIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { errorMessage } from "@/app/errors";
 import { Badge } from "@/components/ui/badge";

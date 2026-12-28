@@ -234,6 +234,20 @@ pub const TABLES: &[Table] = &[
         order: "card_id, blocker_id",
     },
     Table {
+        // For a duplicate, card_id is the duplicate and other_id the original.
+        name: "card_links",
+        columns: &[
+            "id",
+            "kind",
+            "card_id",
+            "other_id",
+            "created_by",
+            "created_at",
+        ],
+        people: &["created_by"],
+        order: "created_at, id",
+    },
+    Table {
         name: "card_votes",
         columns: &["card_id", "user_id", "created_at"],
         people: &["user_id"],
@@ -257,6 +271,7 @@ pub const TABLES: &[Table] = &[
             "id",
             "card_id",
             "user_id",
+            "user_name",
             "minutes",
             "note",
             "spent_on",
@@ -291,6 +306,8 @@ pub const TABLES: &[Table] = &[
             "done_at",
             "assignee_id",
             "due_at",
+            "reminder_minutes",
+            "linked_card_id",
             "created_by",
             "created_at",
         ],
@@ -303,6 +320,7 @@ pub const TABLES: &[Table] = &[
             "id",
             "card_id",
             "uploader_id",
+            "uploader_name",
             "kind",
             "name",
             "url",
@@ -321,6 +339,7 @@ pub const TABLES: &[Table] = &[
             "id",
             "card_id",
             "author_id",
+            "author_name",
             "parent_id",
             "body",
             "created_at",
@@ -338,6 +357,7 @@ pub const TABLES: &[Table] = &[
             "card_id",
             "list_id",
             "actor_id",
+            "actor_name",
             "kind",
             "data",
             "automation_id",
@@ -357,6 +377,17 @@ pub const LEFT_OUT_TABLES: &[(&str, &str)] = &[
         "accounts; only names, and the email of members, are exported",
     ),
     ("sessions", "sign-in secrets"),
+    ("password_resets", "sign-in secrets"),
+    (
+        "security_events",
+        "about accounts, not the workspace's work",
+    ),
+    (
+        "workspace_retention",
+        "deletes things: switched on anew, never by loading a copy",
+    ),
+    ("retention_runs", "technical log"),
+    ("removed_files", "files waiting to be cleaned up"),
     ("access_tokens", "sign-in secrets"),
     ("agent_requests", "remembered answers to AI clients"),
     ("oauth_clients", "sign-in of AI clients"),
@@ -368,6 +399,8 @@ pub const LEFT_OUT_TABLES: &[(&str, &str)] = &[
     ),
     ("workspace_logos", "exported as a picture"),
     ("workspace_exports", "the record of exports itself"),
+    ("workspace_imports", "about this installation's copy"),
+    ("card_imports", "only so that a file isn't added twice"),
     ("notifications", "personal, and only pointers to the rest"),
     ("saved_filters", "personal"),
     ("board_favorites", "personal"),
@@ -378,8 +411,24 @@ pub const LEFT_OUT_TABLES: &[(&str, &str)] = &[
 
 /// Columns of exported tables that are not in an export, and why.
 pub const LEFT_OUT_COLUMNS: &[(&str, &str, &str)] = &[
+    (
+        "workspaces",
+        "notices_from",
+        "when this copy began to send notices",
+    ),
+    (
+        "workspaces",
+        "imported_at",
+        "about this installation's copy",
+    ),
+    (
+        "attachments",
+        "unavailable",
+        "a file that isn't there isn't in the export either",
+    ),
     ("boards", "event_seq", "counter for live updates"),
     ("cards", "search", "search index, made from the text"),
+    ("comments", "search", "search index, made from the text"),
 ];
 
 /// How many rows are held in memory at a time.

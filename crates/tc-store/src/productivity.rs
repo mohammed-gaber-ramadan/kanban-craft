@@ -65,11 +65,55 @@ pub struct SearchCard {
     pub rank: f32,
 }
 
+/// Something found inside a card: a comment or reply, an attachment by its
+/// name, or a checklist item.
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct SearchInside {
+    #[serde(skip)]
+    pub kind: String,
+    pub id: Uuid,
+    /// The part of the comment around the match, the file's name or the item's
+    /// text, with MARK_START / MARK_END around matched words.
+    pub text: String,
+    /// Further matches of this kind in the same card (on its last row).
+    pub more: i64,
+    #[sqlx(default)]
+    pub workspace_id: Uuid,
+    #[sqlx(default)]
+    pub workspace_name: String,
+    pub board_id: Uuid,
+    pub board_title: String,
+    pub list_title: String,
+    pub card_id: Uuid,
+    pub card_title: String,
+    pub card_done: bool,
+    /// Who wrote the comment, or who the item is assigned to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    pub is_link: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist_title: Option<String>,
+    pub done: bool,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub due_at: Option<OffsetDateTime>,
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SearchResults {
     pub workspaces: Vec<SearchWorkspace>,
     pub boards: Vec<SearchBoard>,
     pub cards: Vec<SearchCard>,
+    // v0.6.0: inside cards.
+    pub comments: Vec<SearchInside>,
+    pub files: Vec<SearchInside>,
+    pub items: Vec<SearchInside>,
 }
 
 /// A card assigned to the caller, with where it lives.
@@ -121,6 +165,8 @@ pub struct FeedEntry {
     pub list_title: Option<String>,
     pub actor_id: Option<Uuid>,
     pub actor_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_avatar: Option<String>,
     pub kind: String,
     pub data: Json<Value>,
     #[serde(with = "time::serde::rfc3339")]
@@ -149,7 +195,20 @@ pub struct SavedFilter {
     pub is_default: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    /// Everyone who can see the board sees this filter too.
+    pub shared: bool,
+    /// The caller's own.
+    pub mine: bool,
+    /// The caller may rename, update, stop sharing and delete it.
+    pub can_change: bool,
+    pub owner_name: String,
 }
+
+const FILTER_COLUMNS: &str = "f.id, f.board_id, f.name, f.query,
+    f.is_default and f.user_id = tc_current_user() as is_default, f.updated_at, f.shared,
+    f.user_id = tc_current_user() as mine,
+    coalesce(f.user_id = tc_current_user() or (f.shared and tc_can_manage_board(f.board_id)), false) as can_change,
+    coalesce((select u.display_name from users u where u.id = f.user_id), '') as owner_name";
 
 /// One bulk change: the same action on a set of cards of one board.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,7 +263,10 @@ pub fn activity_kinds(filter: &str) -> Option<&'static [&'static str]> {
             "card_renamed",
             "description_changed",
             "card_copied",
+            "card_from_item",
             "priority_changed",
+            "card_linked",
+            "card_unlinked",
         ],
         "moves" => &["card_moved", "card_moved_concurrently"],
         "members" => &["member_assigned", "member_unassigned"],
@@ -225,6 +287,7 @@ pub fn activity_kinds(filter: &str) -> Option<&'static [&'static str]> {
             "checklist_item_unassigned",
             "checklist_item_due_set",
             "checklist_item_due_cleared",
+            "checklist_item_converted",
         ],
         "lists" => &[
             "list_created",
@@ -254,6 +317,45 @@ pub fn prefix_query(q: &str) -> String {
         .join(" & ")
 }
 
+/// One ILIKE pattern per typed word (for short texts: file names, checklist items).
+pub fn word_patterns(q: &str) -> Vec<String> {
+    q.split_whitespace().take(8).map(contains_pattern).collect()
+}
+
+/// `text` with every typed word marked, wherever it is in a longer word.
+pub fn mark_words(text: &str, q: &str) -> String {
+    // Lower case can have another length ("İ"); such texts are only marked
+    // when positions still agree.
+    let low = text.to_lowercase();
+    if low.len() != text.len()
+        || !low
+            .char_indices()
+            .map(|c| c.0)
+            .eq(text.char_indices().map(|c| c.0))
+    {
+        return text.to_string();
+    }
+    let mut on = vec![false; text.len()];
+    for word in q.split_whitespace().take(8).map(str::to_lowercase) {
+        for (at, found) in low.match_indices(&word) {
+            on[at..at + found.len()].fill(true);
+        }
+    }
+    let mut out = String::with_capacity(text.len() + 6);
+    let mut inside = false;
+    for (at, c) in text.char_indices() {
+        if on[at] != inside {
+            out.push(if inside { MARK_END } else { MARK_START });
+            inside = !inside;
+        }
+        out.push(c);
+    }
+    if inside {
+        out.push(MARK_END);
+    }
+    out
+}
+
 /// A `%text%` pattern for ILIKE with the wildcard characters escaped.
 pub fn contains_pattern(q: &str) -> String {
     let mut out = String::from("%");
@@ -267,6 +369,12 @@ pub fn contains_pattern(q: &str) -> String {
     out
 }
 
+fn headline_options() -> String {
+    format!(
+        "StartSel={MARK_START}, StopSel={MARK_END}, MaxWords=16, MinWords=6, ShortWord=1, MaxFragments=1, FragmentDelimiter=\" … \""
+    )
+}
+
 pub(crate) const WORK_COLUMNS: &str = "c.id, c.workspace_id, c.board_id, b.title as board_title, c.list_id,
     l.title as list_title, c.title, c.priority, c.start_at, c.start_has_time, c.due_at, c.due_complete, c.updated_at,
     coalesce((select json_agg(json_build_object('id', lb.id, 'name', lb.name, 'color', lb.color)
@@ -276,7 +384,7 @@ pub(crate) const WORK_COLUMNS: &str = "c.id, c.workspace_id, c.board_id, b.title
 
 const FEED_COLUMNS: &str = "a.id, a.workspace_id, a.board_id, b.title as board_title, a.card_id,
     c.title as card_title, coalesce(a.list_id, c.list_id) as list_id,
-    coalesce(la.title, lc.title) as list_title, a.actor_id, u.display_name as actor_name,
+    coalesce(la.title, lc.title) as list_title, a.actor_id, coalesce(u.display_name, a.actor_name) as actor_name, u.avatar as actor_avatar,
     a.kind, a.data, a.created_at, a.automation_id,
     (select x.name from automations x where x.id = a.automation_id) as automation_name";
 
@@ -345,9 +453,7 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         let tsq = prefix_query(q);
-        let options = format!(
-            "StartSel={MARK_START}, StopSel={MARK_END}, MaxWords=16, MinWords=6, ShortWord=1, MaxFragments=1, FragmentDelimiter=\" … \""
-        );
+        let options = headline_options();
         let cards = sqlx::query_as::<_, SearchCard>(
             "with q as (select case when $3 = '' then null else to_tsquery('simple', $3) end as tsq)
              select c.id, c.workspace_id, c.board_id, b.title as board_title, l.title as list_title, c.title,
@@ -377,6 +483,31 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         Ok((boards, cards))
+    }
+
+    /// Comments, attachment names and checklist items matching `q` in the open
+    /// cards the caller can see. Several matches in one card stay together.
+    pub async fn search_inside(
+        &mut self,
+        q: &str,
+        limit: i32,
+    ) -> Result<Vec<SearchInside>, StoreError> {
+        let mut found = sqlx::query_as::<_, SearchInside>(
+            "select *, $5::uuid as workspace_id from tc_search_inside($1, $2, $3, $4)",
+        )
+        .bind(prefix_query(q))
+        .bind(word_patterns(q))
+        .bind(headline_options())
+        .bind(limit)
+        .bind(self.workspace_id)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        for x in &mut found {
+            if x.kind != "comment" {
+                x.text = mark_words(&x.text, q);
+            }
+        }
+        Ok(found)
     }
 
     /// Ids of the open cards of one board whose title or description matches
@@ -507,11 +638,11 @@ impl WorkspaceTx {
 
     pub async fn saved_filters(&mut self, board_id: Uuid) -> Result<Vec<SavedFilter>, StoreError> {
         self.board(board_id).await?;
-        Ok(sqlx::query_as::<_, SavedFilter>(
-            "select id, board_id, name, query, is_default, updated_at from saved_filters
-             where board_id = $1 and workspace_id = $2 and user_id = tc_current_user()
-             order by lower(name), id",
-        )
+        Ok(sqlx::query_as::<_, SavedFilter>(&format!(
+            "select {FILTER_COLUMNS} from saved_filters f
+             where f.board_id = $1 and f.workspace_id = $2 and (f.user_id = tc_current_user() or f.shared)
+             order by (f.user_id = tc_current_user()) desc, lower(f.name), f.id"
+        ))
         .bind(board_id)
         .bind(self.workspace_id)
         .fetch_all(&mut *self.tx)
@@ -540,16 +671,20 @@ impl WorkspaceTx {
         name: &str,
         query: &str,
         is_default: bool,
+        shared: bool,
     ) -> Result<SavedFilter, StoreError> {
         self.require_writable()?;
         self.active_board(board_id).await?;
+        if shared {
+            self.require_filter_sharing(board_id).await?;
+        }
         let id = Uuid::now_v7();
         if is_default {
             self.clear_default_filter(board_id, id).await?;
         }
         sqlx::query(
-            "insert into saved_filters (id, workspace_id, board_id, user_id, name, query, is_default)
-             values ($1, $2, $3, tc_current_user(), $4, $5, $6)",
+            "insert into saved_filters (id, workspace_id, board_id, user_id, name, query, is_default, shared)
+             values ($1, $2, $3, tc_current_user(), $4, $5, $6, $7)",
         )
         .bind(id)
         .bind(self.workspace_id)
@@ -557,17 +692,32 @@ impl WorkspaceTx {
         .bind(name)
         .bind(query)
         .bind(is_default)
+        .bind(shared)
         .execute(&mut *self.tx)
         .await
         .map_err(|e| crate::error::map_constraint(e, "name_taken"))?;
         self.saved_filter(board_id, id).await
     }
 
+    /// Sharing puts something on everybody's screen: for people who may change
+    /// the board's cards.
+    async fn require_filter_sharing(&mut self, board_id: Uuid) -> Result<(), StoreError> {
+        let may: bool = sqlx::query_scalar("select tc_can_edit_board($1)")
+            .bind(board_id)
+            .fetch_one(&mut *self.tx)
+            .await?;
+        if may {
+            Ok(())
+        } else {
+            Err(StoreError::Forbidden)
+        }
+    }
+
     async fn saved_filter(&mut self, board_id: Uuid, id: Uuid) -> Result<SavedFilter, StoreError> {
-        sqlx::query_as::<_, SavedFilter>(
-            "select id, board_id, name, query, is_default, updated_at from saved_filters
-             where id = $1 and board_id = $2 and user_id = tc_current_user()",
-        )
+        sqlx::query_as::<_, SavedFilter>(&format!(
+            "select {FILTER_COLUMNS} from saved_filters f
+             where f.id = $1 and f.board_id = $2 and (f.user_id = tc_current_user() or f.shared)"
+        ))
         .bind(id)
         .bind(board_id)
         .fetch_optional(&mut *self.tx)
@@ -575,6 +725,9 @@ impl WorkspaceTx {
         .ok_or(StoreError::NotFound)
     }
 
+    /// Changes a filter: one's own, or a shared one of a board one manages (who
+    /// may share or take off, but not choose it as someone else's preferred
+    /// one). `None` when it stopped being shared and isn't the caller's.
     pub async fn update_saved_filter(
         &mut self,
         board_id: Uuid,
@@ -582,25 +735,46 @@ impl WorkspaceTx {
         name: Option<&str>,
         query: Option<&str>,
         is_default: Option<bool>,
-    ) -> Result<SavedFilter, StoreError> {
+        shared: Option<bool>,
+    ) -> Result<Option<SavedFilter>, StoreError> {
         self.require_writable()?;
-        self.saved_filter(board_id, id).await?;
+        let before = self.saved_filter(board_id, id).await?;
+        if !before.can_change || (is_default.is_some() && !before.mine) {
+            return Err(StoreError::Forbidden);
+        }
+        if shared.unwrap_or(before.shared) {
+            // Also when it already is: someone who lost the right to change the
+            // board can still stop sharing, but not change what others see.
+            self.require_filter_sharing(board_id).await?;
+        }
         if is_default == Some(true) {
             self.clear_default_filter(board_id, id).await?;
         }
         sqlx::query(
             "update saved_filters set name = coalesce($2, name), query = coalesce($3, query),
-                    is_default = coalesce($4, is_default), updated_at = now()
-             where id = $1 and user_id = tc_current_user()",
+                    is_default = coalesce($4, is_default), shared = shared or coalesce($5, false),
+                    updated_at = now()
+             where id = $1",
         )
         .bind(id)
         .bind(name)
         .bind(query)
         .bind(is_default)
+        .bind(shared)
         .execute(&mut *self.tx)
         .await
         .map_err(|e| crate::error::map_constraint(e, "name_taken"))?;
-        self.saved_filter(board_id, id).await
+        if before.shared && shared == Some(false) {
+            sqlx::query("select tc_stop_sharing_filter($1, $2)")
+                .bind(board_id)
+                .bind(id)
+                .execute(&mut *self.tx)
+                .await?;
+            if !before.mine {
+                return Ok(None);
+            }
+        }
+        self.saved_filter(board_id, id).await.map(Some)
     }
 
     pub async fn delete_saved_filter(
@@ -609,16 +783,14 @@ impl WorkspaceTx {
         id: Uuid,
     ) -> Result<(), StoreError> {
         self.require_writable()?;
-        let deleted = sqlx::query(
-            "delete from saved_filters where id = $1 and board_id = $2 and user_id = tc_current_user()",
-        )
-        .bind(id)
-        .bind(board_id)
-        .execute(&mut *self.tx)
-        .await?;
-        if deleted.rows_affected() == 0 {
-            return Err(StoreError::NotFound);
+        if !self.saved_filter(board_id, id).await?.can_change {
+            return Err(StoreError::Forbidden);
         }
+        sqlx::query("delete from saved_filters where id = $1 and board_id = $2")
+            .bind(id)
+            .bind(board_id)
+            .execute(&mut *self.tx)
+            .await?;
         Ok(())
     }
 
@@ -862,9 +1034,13 @@ fn sort_work(cards: &mut [WorkCard]) {
     });
 }
 
+/// Rows shown per kind of match inside cards.
+const INSIDE_LIMIT: usize = 12;
+
 impl Db {
-    /// Workspaces, boards and cards the user can see that match `q` (only in the
-    /// workspaces of `only`, when given).
+    /// Workspaces, boards, cards and what is inside cards (comments, attachment
+    /// names, checklist items) that the user can see and that match `q` (only in
+    /// the workspaces of `only`, when given).
     pub async fn search(
         &self,
         user_id: Uuid,
@@ -890,7 +1066,16 @@ impl Db {
             }
             let mut tx = self.begin_workspace(user_id, ws.id).await?;
             let (boards, cards) = tx.search(q, limit).await?;
+            let inside = tx.search_inside(q, INSIDE_LIMIT as i32).await?;
             tx.commit().await?;
+            for mut x in inside {
+                x.workspace_name = ws.name.clone();
+                match x.kind.as_str() {
+                    "comment" => out.comments.push(x),
+                    "file" => out.files.push(x),
+                    _ => out.items.push(x),
+                }
+            }
             out.boards.extend(boards.into_iter().map(|mut b| {
                 b.workspace_name = ws.name.clone();
                 b
@@ -907,6 +1092,9 @@ impl Db {
         });
         out.cards.truncate(limit as usize);
         out.boards.truncate(20);
+        for list in [&mut out.comments, &mut out.files, &mut out.items] {
+            list.truncate(INSIDE_LIMIT);
+        }
         Ok(out)
     }
 
@@ -982,6 +1170,24 @@ mod tests {
         assert_eq!(prefix_query("  "), "");
         assert_eq!(prefix_query("café über"), "café:* & über:*");
         assert_eq!(contains_pattern("50%_off\\"), "%50\\%\\_off\\\\%");
+        assert_eq!(word_patterns(" a_b  c "), ["%a\\_b%", "%c%"]);
+    }
+
+    #[test]
+    fn typed_words_are_marked_inside_names() {
+        let show = |t: &str, q: &str| {
+            mark_words(t, q)
+                .replace(MARK_START, "[")
+                .replace(MARK_END, "]")
+        };
+        assert_eq!(
+            show("Product-Roadmap.xlsx", "road prod"),
+            "[Prod]uct-[Road]map.xlsx"
+        );
+        assert_eq!(show("aaa", "aa a"), "[aaa]");
+        assert_eq!(show("عقد العمل", "العمل"), "عقد [العمل]");
+        assert_eq!(show("İstanbul plan", "plan"), "İstanbul plan");
+        assert_eq!(show("Contract", ""), "Contract");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 // Shared formatting and comparison of custom field values (tiles, table,
 // filters, sorting, dashboard). Small and dependency-free.
 import type { CustomField, FieldValue } from "@/lib/api";
+import { formatLocale } from "@/lib/dates";
 import { labelColor } from "@/lib/labels";
 
 /** A board's fields in the server's order: position key (bytewise), then id when two share a key. */
@@ -24,10 +25,10 @@ export function fieldText(field: CustomField, value: FieldValue | undefined | nu
     case "checkbox":
       return value === true ? "✓" : "";
     case "number":
-      return typeof value === "number" ? value.toLocaleString() : String(value);
+      return typeof value === "number" ? value.toLocaleString(formatLocale()) : String(value);
     case "date": {
       const d = new Date(String(value).length === 10 ? `${value}T00:00:00` : String(value));
-      return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+      return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(formatLocale(), { month: "short", day: "numeric", year: "numeric" });
     }
     case "link":
       try {

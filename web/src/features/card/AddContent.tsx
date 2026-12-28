@@ -3,7 +3,7 @@
 // isn't repeated here, nor a section a card has only once and already has.
 import "@/lib/i18n-extra";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { BanIcon, ChevronDownIcon, ListChecksIcon, MapPinIcon, PaperclipIcon, PlusIcon, RepeatIcon, TimerIcon, ZapIcon } from "lucide-react";
+import { ChevronDownIcon, Link2Icon, ListChecksIcon, MapPinIcon, PaperclipIcon, PlusIcon, RepeatIcon, TimerIcon, ZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -19,6 +19,8 @@ interface Props {
   /** Unused optional sections this board offers. */
   sections: OptionalSection[];
   maxMb: number;
+  /** The form behind "Link card". */
+  linkForm: (done: () => void) => ReactNode;
   onSection: (s: OptionalSection) => void;
   onCardButton: () => void;
   onChecklist: (title: string) => Promise<boolean>;
@@ -26,9 +28,9 @@ interface Props {
   onLink: (url: string, name: string) => Promise<boolean>;
 }
 
-type Form = "checklist" | "attachment";
+type Form = "checklist" | "attachment" | "link";
 
-export function AddContent({ compact, sections, maxMb, onSection, onCardButton, onChecklist, onUpload, onLink }: Props) {
+export function AddContent({ compact, sections, maxMb, linkForm, onSection, onCardButton, onChecklist, onUpload, onLink }: Props) {
   const { t, tt } = useText();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -50,17 +52,17 @@ export function AddContent({ compact, sections, maxMb, onSection, onCardButton, 
   const SECTION: Record<OptionalSection, { icon: ReactNode; title: string; hint: string }> = {
     location: { icon: <MapPinIcon />, title: tt("card.location", "Location"), hint: tt("card.locationAddHint", "A place, from a map link or coordinates") },
     time: { icon: <TimerIcon />, title: tt("card.time", "Time"), hint: tt("card.timeHint", "An estimate and the time spent") },
-    dependencies: { icon: <BanIcon />, title: tt("card.deps", "Dependencies"), hint: tt("card.depsHint", "Cards that must be done first") },
     repeat: { icon: <RepeatIcon />, title: tt("card.repeat", "Repeat"), hint: tt("card.repeatHint", "Make a new card when this one is done") },
   };
   const items: { id: string; icon: ReactNode; title: string; hint: string; go: () => void }[] = [
     { id: "checklist", icon: <ListChecksIcon />, title: t("cardx.checklist"), hint: tt("card.checklistHint", "Steps, each with a person and a deadline"), go: () => setForm("checklist") },
     { id: "attachment", icon: <PaperclipIcon />, title: t("cardx.attachment"), hint: t("cardx.attachmentHint"), go: () => setForm("attachment") },
+    { id: "link", icon: <Link2Icon />, title: tt("rel.add", "Link card"), hint: tt("rel.addHint", "A related, duplicate or blocking card"), go: () => setForm("link") },
     { id: "card-button", icon: <ZapIcon />, title: tt("card.buttonOne", "Card button"), hint: tt("card.buttonHint", "Run several changes with one click"), go: leave(onCardButton) },
     ...sections.map((s) => ({ id: s, ...SECTION[s], go: leave(() => onSection(s)) })),
   ];
 
-  const title = form === "checklist" ? t("checklist.add") : form === "attachment" ? t("cardx.attachment") : tt("card.addTo", "Add to this card");
+  const title = form === "checklist" ? t("checklist.add") : form === "attachment" ? t("cardx.attachment") : form === "link" ? tt("rel.add", "Link card") : tt("card.addTo", "Add to this card");
   const finalFocus = () => !moved.current;
 
   /** Arrow keys, Home and End go through the choices, like in the Actions menu. */
@@ -90,6 +92,11 @@ export function AddContent({ compact, sections, maxMb, onSection, onCardButton, 
           setOpen(false);
         }}
       />
+    ) : form === "link" ? (
+      linkForm(() => {
+        moved.current = true;
+        setOpen(false);
+      })
     ) : form === "attachment" ? (
       <AttachmentForm maxMb={maxMb} onUpload={onUpload} onLink={onLink} onDone={() => setOpen(false)} />
     ) : (

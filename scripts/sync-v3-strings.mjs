@@ -2,6 +2,7 @@
 // web/src/locales/en/extra.json under "v3" (the on-demand string file).
 // Strings are written in the code next to their key:
 //   tt("fields.title", "Custom fields")            -> v3.fields.title
+//   tt("x.cards", "{{count}} cards", { one: "{{count}} card", count }) -> also v3.x.cards_one
 //   t("v3.toolbar.fields", { defaultValue: "Fields" }) -> v3.toolbar.fields
 // Run: node scripts/sync-v3-strings.mjs [--check]
 import fs from "node:fs";
@@ -42,6 +43,10 @@ for (const f of files) {
       found.set(m[1], value);
     }
 }
+
+for (const f of files)
+  for (const m of fs.readFileSync(f, "utf8").matchAll(new RegExp(String.raw`\btt\(\s*"([a-zA-Z0-9_.]+)",\s*` + str + String.raw`,\s*\{\s*one:\s*` + str, "g")))
+    found.set(`${m[1]}_one`, JSON.parse(`"${m[3]}"`));
 
 const extra = JSON.parse(fs.readFileSync(target, "utf8"));
 const v3 = {};

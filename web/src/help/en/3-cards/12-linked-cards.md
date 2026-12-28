@@ -1,0 +1,51 @@
+---
+title: Link cards that belong together
+summary: Connect related cards, mark duplicates, and show which card waits for which.
+keywords: link relate related relationship duplicate dependency depends blocks blocked blocker waiting predecessor connect preview original timeline
+---
+A card can point to other cards, also on other boards of the workspace. Cards without links look the same as before.
+
+![The relationships of a card](relationships.webp)
+
+## Link a card
+
+1. Open the card, choose **Add**, then **Link card**.
+2. Under **This card**, choose how the two belong together.
+3. Type a part of the other card’s title and choose it.
+
+| Choose | When | What happens |
+|---|---|---|
+| **is related to** | Both are about the same thing | Both cards show the link |
+| **is a duplicate of** | The other card is the original | Both show it. Nothing is archived or merged |
+| **has a duplicate** | This card is the original | The same, from the other side |
+| **is blocked by** | The other card must be done first | This card shows **Blocked** until then |
+| **blocks** | The other card has to wait for this one | The other card shows **Blocked** |
+
+The last two are there when a board admin has switched on the extension [Dependencies and blockers](help:planning-extensions#dependencies-and-blockers).
+
+Cards can’t wait for each other in a circle. Kanban Craft says so instead of saving the link.
+
+## Look at a linked card
+
+Choose it under **Relationships**. A small preview shows its board, list, state, people and the start of its description. **Open card** goes there.
+
+## When a blocker is done
+
+As soon as the card you wait for is complete, the members of the waiting card are told: “You can now continue”. If it still waits for others, the message says for how many. When the blocker is reopened, the message is taken back.
+
+If you mark a card complete that still waits for others, you are asked first. It is a hint, not a lock.
+
+## See it on the Timeline
+
+On the [Timeline](help:six-views#timeline), **Show dependencies** draws a line from each card to the one that waits for it, and lists dates that don’t fit together.
+
+## Find linked cards
+
+The [filter panel](help:filters#cards-that-belong-together) has **Relationships**: blocked cards, cards that block others, duplicates, related ones, and cards without any link.
+
+## Remove a link
+
+Choose the × beside it (**Remove link**). Both cards stay as they are.
+
+> [!NOTE]
+> You only see links to cards you may open. If a card is linked to one on a private board you aren’t on, you aren’t told about it.

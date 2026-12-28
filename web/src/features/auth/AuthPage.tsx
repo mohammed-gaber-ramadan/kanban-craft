@@ -131,6 +131,15 @@ export function AuthPage({ instance }: { instance: InstanceState }) {
                 hint={creating ? t("auth.passwordHint") : undefined}
                 error={fieldError("password")}
               />
+              {!creating && (
+                <Link
+                  to="/forgot-password"
+                  className="-mt-2 inline-flex min-h-6 items-center justify-self-start rounded-sm text-sm text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                  data-testid="forgot-password"
+                >
+                  {t("v3.recovery.forgot", { defaultValue: "Forgot password?" })}
+                </Link>
+              )}
               {generalError && (
                 <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   {generalError}

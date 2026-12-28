@@ -3,22 +3,13 @@
 //! fields, templates, extensions, branding and automations; and nothing runs
 //! or is invented by the upgrade.
 
-use tc_store::identity::NewUser;
 use tc_store::testing::TestDb;
 use uuid::Uuid;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upgrade_from_v020_keeps_everything_and_adds_empty_features() {
     let t = TestDb::at_migration(7).await;
-    let user =
-        t.db.register_user(NewUser {
-            email: "owner@example.com",
-            display_name: "Owner",
-            password_hash: "$argon2id$x",
-        })
-        .await
-        .unwrap()
-        .id;
+    let user = t.first_user("owner@example.com", "Owner").await;
     let ws =
         t.db.create_workspace(user, "Northwind", "")
             .await

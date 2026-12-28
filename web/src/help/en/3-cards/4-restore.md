@@ -23,3 +23,7 @@ A restored list comes back with its cards.
 ## What can’t be brought back
 
 These are gone after you confirm: a checklist or one of its items, a comment, an attachment, a label, a custom field with its values, and a board you delete permanently.
+
+## How long things stay archived
+
+Forever, unless an owner or admin of the workspace turned on [data retention](help:data-retention). Then old archived items are deleted for good after the days set there.

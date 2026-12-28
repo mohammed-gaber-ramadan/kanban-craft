@@ -242,8 +242,8 @@ impl WorkspaceTx {
                 .execute(&mut *self.tx)
                 .await?;
                 sqlx::query(
-                    "insert into checklist_items (id, workspace_id, checklist_id, card_id, text, position, done, done_by, done_at, created_by, due_at, assignee_id)
-                     select gen_random_uuid(), workspace_id, $1, $2, text, position, done, done_by, done_at, $3, due_at,
+                    "insert into checklist_items (id, workspace_id, checklist_id, card_id, text, position, done, done_by, done_at, created_by, due_at, reminder_minutes, assignee_id)
+                     select gen_random_uuid(), workspace_id, $1, $2, text, position, done, done_by, done_at, $3, due_at, reminder_minutes,
                             case when tc_user_can_view_board(assignee_id, $5) then assignee_id end
                      from checklist_items where checklist_id = $4",
                 )

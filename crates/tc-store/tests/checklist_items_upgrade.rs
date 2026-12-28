@@ -4,7 +4,6 @@
 
 use sqlx::postgres::PgPoolOptions;
 use tc_store::collab::ItemChange;
-use tc_store::identity::NewUser;
 use tc_store::testing::TestDb;
 use tc_store::Db;
 use time::macros::datetime;
@@ -24,15 +23,7 @@ async fn rows(t: &TestDb) -> Vec<Row> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn upgrading_keeps_every_item_and_starts_without_people_or_deadlines() {
     let mut t = TestDb::at_migration(9).await;
-    let user =
-        t.db.register_user(NewUser {
-            email: "owner@example.com",
-            display_name: "Owner",
-            password_hash: "$argon2id$x",
-        })
-        .await
-        .unwrap()
-        .id;
+    let user = t.first_user("owner@example.com", "Owner").await;
     let ws =
         t.db.create_workspace(user, "Northwind", "")
             .await

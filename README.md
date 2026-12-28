@@ -4,10 +4,10 @@
 
 # Kanban Craft
 
-**A fast, free and private Kanban board for small teams — runs on your own computer.**
+**A simple, fast and private Kanban board for small teams — runs on your own computer.**
 
-Boards, lists and cards with smooth drag and drop, live updates for everyone on the board,
-six views, custom fields, templates, automation, built-in extensions and five themes.
+Boards, lists and cards you can use in a minute. Everything else is there when you need it, and out of
+the way when you don't. Your data stays with you, and you can take it out and bring it back.
 
 <p>
   <a href="https://github.com/mohammed-gaber-ramadan/kanban-craft/actions/workflows/ci.yml"><img src="https://github.com/mohammed-gaber-ramadan/kanban-craft/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI status on main"></a>
@@ -30,14 +30,16 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 
 > **Alpha release.** Keep backups before upgrading. Kanban Craft also creates a verified backup before applying database migrations.
 
-## New in v0.4.0 Alpha
+## New in v0.5.0 Alpha — Smarter Kanban
 
-- **Workspace export** downloads ZIPs with attachments or JSON with workspace data.
-- **Help Center** includes 47 searchable articles, available before sign-in and without internet access.
-- **Developer integrations** connects Claude Code, Codex, and Claude Desktop through MCP. ChatGPT is experimental.
-- **Card and board updates** include checklist assignees and deadlines, a shared date and time picker, cross-board moves, and adding several cards at once.
+- **Checklists that are followed up** — people hear when an item is theirs, before it is due and when it is late. An
+  item that has grown becomes a card.
+- **Linked cards** — related, duplicate and blocking cards, with a quick preview and lines on the Timeline.
+- **Search inside cards** — comments, names of attached files and checklist items. Filters can be shared with the board.
+- **Reusable boards** — save a board as a template, choose what goes in, and look at it before you use it.
+- **Import** — an exported workspace becomes a workspace again, and a spreadsheet (CSV) becomes cards. You see a preview first.
 
-[See the v0.4.0 Alpha release notes](docs/releases/v0.4.0-alpha.md).
+**Account security and privacy.** Manage your profile, change or recover your password, revoke sessions, review security activity, and manage account deletion and workspace retention. The administrator guide covers backup and restore.
 
 ## Features
 
@@ -50,15 +52,18 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   - **Members:** assign several people; only people who can open the board are offered.
   - **Labels:** reusable per board, searchable, 20 accessible colours plus an optional colour-blind pattern mode.
   - **Dates:** start and due date, a "done" tick and in-app reminders.
-  - **Checklists:** several per card, with progress on the card tile; each item can have one person and a due date and time.
+  - **Checklists:** several per card, with progress on the card tile; each item can have one person, a due date and time
+    and a reminder, tells that person about it, and can become a card of its own.
+  - **Relationships:** link related and duplicate cards, and look at a linked card without leaving the one you are in.
   - **Attachments:** files up to 25 MB with image previews, and web links.
 - **Rich text** — headings, bold, italic, underline, lists, links, code and images in descriptions and comments,
   with undo and redo. Nothing unsafe is ever run.
-- **Find anything** — search every board you can open (titles and descriptions) from the search box or with
-  **Ctrl+K**, which also jumps to boards, opens panels and creates cards. Results never include boards you can't open.
-- **Filters, sorting and saved views** — filter a board by keyword, members, labels, priority, due date and
-  status; the filter lives in the address so it can be bookmarked. Sort by due date, priority, title or date
-  created without changing the board's own order. Save filters for yourself and pick one to open by default.
+- **Find anything** — search every board you can open (titles, descriptions, comments, file names and checklist items)
+  from the search box or with **Ctrl+K**, which also jumps to boards, opens panels and creates cards. Results never
+  include boards you can't open.
+- **Filters, sorting and saved views** — filter a board by keyword, members, labels, priority, due date,
+  status and relationships; the filter lives in the address so it can be bookmarked. Sort by due date, priority, title or date
+  created without changing the board's own order. Save filters for yourself or share them with the board, and pick one to open by default.
 - **Table and calendar views** — the same cards as a sortable table with quick edits, or on a month or week
   calendar where you drag cards to reschedule them.
 - **Priorities** — Urgent, High, Medium, Low or none, shown on the card and usable in filters and sorting.
@@ -75,8 +80,8 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   reschedule), **Dashboard** (clickable charts for status, priorities, deadlines, workloads, labels, custom fields
   and checklists) and **Map** (cards with a place as pins). Every view updates live.
 - **Templates** — start boards and cards from ten original starters (software, Scrum, bug tracking, projects,
-  marketing, personal planning), or save your own cards as templates; personal or shared with the workspace, in a
-  gallery by category. You choose whether people, dates and attachments are copied.
+  marketing, personal planning), or save your own boards and cards as templates; personal or shared with the workspace,
+  in a gallery with previews. You choose whether people, dates and attachments are copied.
 - **Automation without code** — rules (*when a card moves to Done, mark it complete*), schedules (*every Friday
   at 16:00, send me a board summary*), due-date reminders, card and board buttons, suggestions, run reports and
   history. Built step by step: trigger → conditions → actions → review. Automations act only with their author's
@@ -90,11 +95,17 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   and a notification bell for assignments, mentions, replies, watched cards and lists, and due dates.
 - **Teams and privacy** — workspaces with owner, admin, member and viewer roles, invitation links (no email
   server needed), and private boards with their own members. Workspaces are strictly separated in the database.
+- **Accounts and security** — change or recover a password with or without email, see and end sessions, a security
+  activity log for everyone and one for administrators, and account deletion that keeps shared work. Passwords are
+  stored with Argon2id; there is no default password and no master key.
+- **Data retention** — workspaces can have old archived items and activity deleted automatically, with a preview
+  first. Off by default.
 - **AI assistants** — let Claude Code, Claude Desktop or Codex read and change your
   boards through the open MCP standard. You decide with an access token what each may do and in which workspaces, and
   can end it at once. ChatGPT is experimental and has been tested with a stand-in.
-- **Workspace export** — owners and admins can export a workspace as a ZIP with all data and files,
-  or as JSON, with checksums. It is a copy to keep or to process, not a replacement for a backup; there is no import yet.
+- **Export and import** — owners and admins can export a workspace as a ZIP with all data and files, or as JSON,
+  with checksums. Import it here or on another computer as a new workspace. Rows of a CSV file become cards on a board.
+  An export is a copy of one workspace, not a replacement for a backup.
 - **Help Center** — a searchable guide inside the app, with numbered pictures, from the first start to
   automation and AI assistants. It works without internet.
 - **Comfortable everywhere** — desktop, tablet and phone layouts, light and dark appearance, full keyboard use and
@@ -141,6 +152,18 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 |---|---|
 | ![The Help Center with its categories and articles](docs/images/help-center.png) | ![Exporting a workspace as a ZIP](web/public/help/export.webp) |
 
+| Linked cards | Dependencies on the Timeline |
+|---|---|
+| ![The relationships of a card, with related and blocking cards](web/public/help/relationships.webp) | ![Lines on the Timeline from each card to the one that waits for it](web/public/help/dependencies.webp) |
+
+| Import cards from a spreadsheet | Save a board as a template |
+|---|---|
+| ![Choosing what each column of a CSV file is](web/public/help/import-csv.webp) | ![Choosing what of a board goes into the template](web/public/help/save-template.webp) |
+
+| Signed-in devices | Profile |
+|---|---|
+| ![The list of signed-in devices, each with a button to sign it out](web/public/help/sessions.webp) | ![The profile page with name, avatar, regional format and time zone](web/public/help/profile.webp) |
+
 <sub>All screenshots show fictional sample data.</sub>
 
 ## Install on Windows
@@ -168,18 +191,22 @@ first start only. No administrator rights, no Docker, nothing else to install.
 
 - Back up at any time (database and attachments, verified):
   `powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1` — files go to `.data\backups\`.
+- Try a backup out beside your data, or go back to it with `-InPlace`:
+  `powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -Backup .data\backups\<name>.dump`
 - To upgrade, stop Kanban Craft, extract the new version into a new folder, and move the `.data` folder and the
   `.env` file across. The new version backs up your data before it upgrades it.
 
 Your data lives in the `.data` folder; `.env` holds the private database passwords created on first start —
-keep both private.
+keep both private. Everything for the person who runs an installation is in the
+[administrator guide](docs/guides/administrator.md): backups, restoring, reset links, a mail server, and more.
 
 ### Good to know
 
 - Kanban Craft serves **this computer only** (`localhost`). Sharing it across a network needs HTTPS and is not
   part of the Alpha.
-- A forgotten password can't be reset and a password can't be changed yet. This is planned for v0.5.0.
-- Not in this version: email notifications, offline use, other languages and third-party extensions.
+- Someone forgot their password and there is no mail server? The administrator makes a link on the computer:
+  `powershell -ExecutionPolicy Bypass -File scripts\admin.ps1 reset-link --email name@example.com`
+- Not in this version: two-factor sign-in, changing an email address, email notifications, offline use, other languages and third-party extensions.
 - Automation runs inside Kanban Craft while it is running; scheduled automations that were missed while it was
   stopped run once on the next start (if less than a day late).
 
@@ -206,9 +233,9 @@ npm ci
 ```
 
 - **`Quick Check.bat`** — formatting, lint and unit tests (about 30 seconds).
-- **`Full Quality Check.bat`** — all 16 quality gates: Rust and web lint and tests, database and API tests,
-  production builds, the Claude Desktop extension, the 170 KB initial JavaScript budget, migrations, start-up smoke test, browser and
-  accessibility tests, dependency audits, licence checks and a secret scan. It uses throwaway databases only.
+- **`Full Quality Check.bat`** — all 17 quality gates: Rust and web lint and tests, database and API tests,
+  production builds, the Claude Desktop extension, the 170 KB initial JavaScript budget, migrations, start-up smoke test, a backup and
+  restore rehearsal, browser and accessibility tests, dependency audits, licence checks and a secret scan. It uses throwaway databases only.
 - **`View Test Results.bat`** — the quality dashboard with the latest results.
 - `scripts\dev.ps1` runs with hot reload; `scripts\package-release.ps1` builds the Windows ZIP (and checks that
   it contains no settings, data, test databases or reports).
@@ -221,8 +248,10 @@ More: [local development guide](docs/guides/local-development.md) ·
 [how to write Help Center articles](web/src/help/README.md) ·
 [MCP and access tokens](docs/guides/mcp-integration.md), [Claude Code](docs/guides/claude-code.md),
 [Claude Desktop](docs/guides/claude-desktop.md), [Codex](docs/guides/codex.md), [ChatGPT](docs/guides/chatgpt.md),
-[workspace export](docs/guides/workspace-export.md) ·
-[release notes](docs/releases/v0.4.0-alpha.md).
+[workspace export](docs/guides/workspace-export.md) and [import](docs/guides/workspace-import.md),
+[CSV import](docs/guides/csv-import.md) ·
+[administrator guide](docs/guides/administrator.md) ·
+[release notes](docs/releases/v0.5.0-alpha.md).
 
 ## Licence
 

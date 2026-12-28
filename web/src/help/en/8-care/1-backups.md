@@ -1,7 +1,7 @@
 ---
 title: Backups and upgrades
 summary: Where your data is, how to back it up, and how to move to a new version.
-keywords: backup restore upgrade update version data folder preserve move computer postgres dump safe
+keywords: backup upgrade update version data folder preserve move computer postgres dump safe verify check export
 ---
 ## Where your data is
 
@@ -16,12 +16,34 @@ Everything is in the `.data` folder beside the program: the database, uploaded f
    powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
    ```
 
-The backup covers the database and the uploaded files, and is checked by loading it into a temporary database. You find it in `.data\backups`. Your boards are only read.
+Kanban Craft can keep running, and your boards are only read. The backup is checked by loading it into a temporary database. Only when it ends with *Backup verified* is it good.
+
+You find it in `.data\backups`, as three files with the same name:
+
+| File | Holds |
+|---|---|
+| `….dump` | The database |
+| `….attachments.zip` | The uploaded files |
+| `….json` | The version, counts and checksums, to check the other two |
 
 > [!TIP]
-> Copy the folder `.data\backups` to another disk from time to time. A backup on the same disk doesn’t help if the disk breaks.
+> Copy all three to another disk from time to time. A backup on the same disk doesn’t help if the disk breaks.
 
-To keep a copy of just one workspace, use an [export](help:export).
+> [!WARNING]
+> Keep backups private. They hold every board of everyone, private ones too, email addresses, and scrambled passwords.
+
+## Try it out
+
+A backup is only worth something if it can be loaded. [Restore your data](help:restore-backup) shows how to try that beside your data, without changing anything. Do it once now, and again every few months.
+
+## A backup or an export?
+
+| | Backup | [Export](help:export) |
+|---|---|---|
+| Holds | The whole installation, with accounts and settings | One workspace |
+| Made by | Whoever has access to the computer | Owners and admins of the workspace, on the screen |
+| For | Getting everything back after a loss | Keeping a copy, or using the data elsewhere |
+| Can be loaded again | Yes, as a whole | Yes, as a [new workspace](help:import-workspace) |
 
 ## Move to a new version
 
@@ -37,8 +59,4 @@ Before it changes your data, the new version makes a backup and checks it. If th
 
 ## Move to another computer
 
-Stop Kanban Craft, copy the whole folder with `.data` and `.env` to the other computer, and start it there.
-
-## Load a backup
-
-This replaces everything with the state of the backup, so it isn’t a button. It takes a command of the database, which is in the first lines of `scripts\backup-db.ps1`. Make a new backup first, and ask someone with experience if you are unsure.
+Stop Kanban Craft, copy the whole folder with `.data` and `.env` to the other computer, and start it there. If you only have a backup, [load it there](help:restore-backup#on-another-computer).

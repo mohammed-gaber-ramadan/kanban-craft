@@ -82,6 +82,13 @@ const child = spawn(exe, ["serve"], {
     TC_RATE_SIGNIN_PER_MINUTE_IP: "1000",
     TC_RATE_SIGNIN_PER_MINUTE_ACCOUNT: "1000",
     TC_RATE_REGISTER_PER_HOUR_IP: "1000",
+    // Recovery emails go to account.spec.ts, on this computer (env.ts: MAIL_PORT).
+    // The pictures for the README and the Help Center show an installation without one.
+    TC_SMTP_HOST: process.env.TC_HELP_SHOTS || process.env.TC_README_SHOTS ? "" : "127.0.0.1",
+    TC_SMTP_PORT: String(8824 + PART),
+    TC_SMTP_SECURITY: "none",
+    TC_MAIL_FROM: "Kanban Craft <kanban@example.test>",
+    TC_PUBLIC_URL: "",
   },
 });
 const stop = () => child.kill();

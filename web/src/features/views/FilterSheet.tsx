@@ -1,19 +1,20 @@
 // Board filters (combine freely; results update live), the view-only sort and
-// personal saved filters (apply, rename, update, delete, mark one as preferred
-// for this board).
+// saved filters (apply, rename, update, delete, mark one as preferred for this
+// board, share one with the board or copy a shared one).
 import "@/lib/i18n-extra";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { BookmarkIcon, PencilIcon, SaveIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { toast } from "@/lib/toast";
+import { BookmarkIcon, CopyIcon, LockIcon, MoreHorizontalIcon, PencilIcon, SaveIcon, StarIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { type BoardDetail, type SavedFilter } from "@/lib/api";
 import { pro } from "@/lib/api-productivity";
-import { DUE_FILTERS, EMPTY_FILTERS, filterQuery, parseView, SORT_KEYS, type BoardViewState, type SortKey } from "@/lib/filters";
+import { DUE_FILTERS, EMPTY_FILTERS, filterQuery, hasRelation, parseView, RELATION_FILTERS, SORT_KEYS, type BoardViewState, type SortKey } from "@/lib/filters";
 import { labelColor } from "@/lib/labels";
 import { PRIORITY_KEY, PRIORITY_LEVELS, PriorityIcon } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
@@ -21,6 +22,8 @@ import { keys, useMe } from "@/app/queries";
 import { cn } from "@/lib/utils";
 import { FieldFilters } from "@/features/v3/FieldFilters";
 import { inFieldOrder } from "@/features/v3/fieldFormat";
+import { useText } from "@/features/v3/text";
+import { RELATION_TEXT } from "./relationText";
 import { Section, Toggle } from "./shared";
 
 interface Props {
@@ -36,6 +39,7 @@ const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x
 
 export default function FilterSheet({ workspaceId, board, state, onChange, shown, onClose }: Props) {
   const { t } = useTranslation();
+  const { tt } = useText();
   const qc = useQueryClient();
   const me = useMe().data?.id;
   const ids = useId();
@@ -71,14 +75,30 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
     void run(() => pro.createFilter(workspaceId, board.id, { name: name.trim(), query: current }), t("filters.saved", { name: name.trim() })).then(() => setName(""));
   }
 
+  /** `name`, or "name 2", "name 3"… when the person has one called that. */
+  function freeName(name: string) {
+    const taken = new Set(saved.data?.filter((x) => x.mine).map((x) => x.name));
+    for (let n = 1; ; n++) {
+      const tail = n > 1 ? ` ${n}` : "";
+      const next = name.slice(0, 60 - tail.length) + tail;
+      if (!taken.has(next)) return next;
+    }
+  }
+
   function apply(f: SavedFilter) {
     const p = parseView(f.query);
     // Filters only: the current view and view sort stay as they are.
-    onChange({ q: p.q, members: p.members, unassigned: p.unassigned, labels: p.labels, priorities: p.priorities, due: p.due, mine: p.mine, status: p.status });
+    onChange({ ...p, sort: state.sort, view: state.view });
     setQ(p.q);
     toast.success(t("filters.applied", { name: f.name }));
   }
 
+  // Only for boards whose cards are linked, so other boards keep a short list.
+  const dependencies = !!board.extensions?.dependencies;
+  const relations =
+    state.relations.length || board.cards.some((c) => hasRelation(c, "any", dependencies))
+      ? RELATION_FILTERS.filter((r) => dependencies || (r !== "blocked" && r !== "blocking"))
+      : [];
   const people = board.people ?? [];
   const labels = board.labels ?? [];
 
@@ -171,6 +191,18 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
             </div>
           </Section>
 
+          {relations.length > 0 && (
+            <Section title={tt("filters.relations", "Relationships")} id={`${ids}-r`}>
+              <div className="flex flex-wrap gap-2">
+                {relations.map((r) => (
+                  <Toggle key={r} pressed={state.relations.includes(r)} onClick={() => onChange({ relations: toggle(state.relations, r) })} testId={`filter-relation-${r}`}>
+                    {RELATION_TEXT[r](tt)}
+                  </Toggle>
+                ))}
+              </div>
+            </Section>
+          )}
+
           {(board.fields ?? []).length > 0 && (
             <Section title={t("v3.filters.fields", { defaultValue: "Custom fields" })} id={`${ids}-cf`}>
               <FieldFilters board={board} value={state.fields} onChange={(fields) => onChange({ fields })} />
@@ -205,7 +237,7 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
           </div>
 
           <Section title={t("filters.savedTitle")} id={`${ids}-saved`}>
-            <p className="text-xs text-muted-foreground">{t("filters.savedHint")}</p>
+            <p className="text-xs text-muted-foreground">{tt("filters.savedHint", "Only you see a filter you save, until you share it. Star one to open this board with it.")}</p>
             <form className="flex gap-2" onSubmit={save}>
               <Input
                 value={name}
@@ -240,12 +272,19 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
                     </form>
                   ) : (
                     <>
-                      <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start" onClick={() => apply(f)} data-testid="apply-saved-filter">
-                        <BookmarkIcon aria-hidden="true" />
-                        <span className="truncate">{f.name}</span>
+                      <Button variant="ghost" size="sm" className="h-auto min-h-8 min-w-0 flex-1 justify-start py-1" onClick={() => apply(f)} data-testid="apply-saved-filter">
+                        {f.shared ? <UsersIcon aria-hidden="true" /> : <BookmarkIcon aria-hidden="true" />}
+                        <span className="grid min-w-0 text-start">
+                          <span className="truncate">{f.name}</span>
+                          {f.shared && (
+                            <span className="truncate text-xs font-normal text-muted-foreground" data-testid="filter-shared">
+                              {f.mine ? tt("filters.sharedByYou", "Shared with everyone on this board") : tt("filters.sharedBy", "Shared by {{name}}", { name: f.owner_name })}
+                            </span>
+                          )}
+                        </span>
                         {f.is_default && <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">{t("filters.preferred")}</span>}
                       </Button>
-                      <Button
+                      {f.mine && <Button
                         variant="ghost"
                         size="icon-sm"
                         aria-pressed={f.is_default}
@@ -254,36 +293,73 @@ export default function FilterSheet({ workspaceId, board, state, onChange, shown
                         data-testid="prefer-saved-filter"
                       >
                         <StarIcon className={cn(f.is_default && "fill-amber text-amber")} aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("filters.updateWith", { name: f.name })}
-                        title={t("filters.updateWith", { name: f.name })}
-                        disabled={!current || current === f.query}
-                        onClick={() => void run(() => pro.updateFilter(workspaceId, board.id, f.id, { query: current }), t("filters.updated"))}
-                      >
-                        <SaveIcon aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("filters.renameNamed", { name: f.name })}
-                        onClick={() => {
-                          setRenaming(f.id);
-                          setRenameTo(f.name);
-                        }}
-                      >
-                        <PencilIcon aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("filters.deleteNamed", { name: f.name })}
-                        onClick={() => void run(() => pro.deleteFilter(workspaceId, board.id, f.id), t("filters.deleted"))}
-                      >
-                        <Trash2Icon aria-hidden="true" />
-                      </Button>
+                      </Button>}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button variant="ghost" size="icon-sm" aria-label={tt("filters.more", "More for “{{name}}”", { name: f.name })} data-testid="saved-filter-menu">
+                              <MoreHorizontalIcon aria-hidden="true" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" className="w-64">
+                          {f.can_change && (
+                            <DropdownMenuItem
+                              disabled={!current || current === f.query}
+                              onClick={() => void run(() => pro.updateFilter(workspaceId, board.id, f.id, { query: current }), t("filters.updated"))}
+                            >
+                              <SaveIcon aria-hidden="true" />
+                              {tt("filters.updateNow", "Update to the filters shown now")}
+                            </DropdownMenuItem>
+                          )}
+                          {f.can_change && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setRenaming(f.id);
+                                setRenameTo(f.name);
+                              }}
+                            >
+                              <PencilIcon aria-hidden="true" />
+                              {t("filters.rename")}
+                            </DropdownMenuItem>
+                          )}
+                          {f.mine && !f.shared && board.can_edit && (
+                            <DropdownMenuItem
+                              onClick={() => void run(() => pro.updateFilter(workspaceId, board.id, f.id, { shared: true }), tt("filters.nowShared", "Everyone on this board can use “{{name}}” now.", { name: f.name }))}
+                              data-testid="share-filter"
+                            >
+                              <UsersIcon aria-hidden="true" />
+                              {tt("filters.share", "Share with this board")}
+                            </DropdownMenuItem>
+                          )}
+                          {f.shared && f.can_change && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                void run(
+                                  () => pro.updateFilter(workspaceId, board.id, f.id, { shared: false }),
+                                  f.mine ? tt("filters.privateAgain", "Only you see “{{name}}” now.", { name: f.name }) : tt("filters.takenOff", "“{{name}}” is no longer shared. {{who}} still has it.", { name: f.name, who: f.owner_name }),
+                                )
+                              }
+                              data-testid="unshare-filter"
+                            >
+                              <LockIcon aria-hidden="true" />
+                              {tt("filters.unshare", "Stop sharing")}
+                            </DropdownMenuItem>
+                          )}
+                          {!f.mine && (
+                            <DropdownMenuItem onClick={() => void run(() => pro.createFilter(workspaceId, board.id, { name: freeName(f.name), query: f.query }), tt("filters.copied", "You have your own copy now."))} data-testid="copy-filter">
+                              <CopyIcon aria-hidden="true" />
+                              {tt("filters.copyToMine", "Save a copy for me")}
+                            </DropdownMenuItem>
+                          )}
+                          {f.can_change && (
+                            <DropdownMenuItem variant="destructive" onClick={() => void run(() => pro.deleteFilter(workspaceId, board.id, f.id), t("filters.deleted"))} data-testid="remove-filter">
+                              <Trash2Icon aria-hidden="true" />
+                              {f.shared ? tt("filters.deleteShared", "Delete for everyone") : tt("filters.remove", "Delete")}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </>
                   )}
                 </li>

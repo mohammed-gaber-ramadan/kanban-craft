@@ -550,3 +550,22 @@
       repeating-linear-gradient(90deg, rgb(255 255 255 / 0.22) 0 1px, transparent 1px 4px);
   }
 }
+
+/* What a notification or a search result was about, for a moment (CardDetailsPanel). */
+[data-found] { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 6px; background-color: color-mix(in oklab, var(--color-primary) 12%, transparent); }
+
+/*
+ * Avatar colours people choose in their profile (tc-core AVATAR_COLORS), all
+ * with white letters at WCAG AA contrast, in light and dark.
+ */
+[data-avatar] { color: #fff; }
+[data-avatar="blue"] { background-color: #2b64c4; }
+[data-avatar="teal"] { background-color: #0f766e; }
+[data-avatar="green"] { background-color: #23774a; }
+[data-avatar="olive"] { background-color: #5f6b14; }
+[data-avatar="amber"] { background-color: #8a5a00; }
+[data-avatar="orange"] { background-color: #b4470f; }
+[data-avatar="red"] { background-color: #b8322a; }
+[data-avatar="pink"] { background-color: #b02a6b; }
+[data-avatar="purple"] { background-color: #7550b8; }
+[data-avatar="slate"] { background-color: #475569; }

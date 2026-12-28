@@ -9,6 +9,7 @@
 //!   fields, checklists and estimate; assignments, dates and attachments only
 //!   when asked, and assignees only if they can open the destination board.
 
+use crate::copies::{map_images, Image};
 use crate::fields::{field_options, field_value, FieldOption};
 use crate::{StoreError, WorkspaceTx};
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,25 @@ pub struct TemplateList {
     pub title: String,
     #[serde(default)]
     pub cards: Vec<TemplateCard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wip_limit: Option<i32>,
+}
+
+/// How two cards of a board template relate. Cards are numbered from 0 through
+/// all lists, in order.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct TemplateRelation {
+    /// `blocked_by`, `related` or `duplicate_of`, read from `card` to `other`.
+    pub kind: String,
+    pub card: usize,
+    pub other: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct TemplateExtension {
+    pub id: String,
+    #[serde(default)]
+    pub settings: Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -112,7 +132,95 @@ pub struct TemplateBoard {
     pub fields: Vec<TemplateFieldDef>,
     #[serde(default)]
     pub lists: Vec<TemplateList>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<TemplateRelation>,
+    /// Built-in extensions turned on for the board, with their settings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<TemplateExtension>,
 }
+
+/// What of a board goes into a template. The person chooses; people, dates and
+/// attachments only when they say so.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct TemplateContent {
+    pub cards: bool,
+    pub descriptions: bool,
+    pub checklists: bool,
+    pub labels: bool,
+    pub priorities: bool,
+    /// Custom field definitions.
+    pub fields: bool,
+    pub field_values: bool,
+    /// Background and board description.
+    pub appearance: bool,
+    /// Extensions and list limits.
+    pub settings: bool,
+    pub relations: bool,
+    pub assignees: bool,
+    pub dates: bool,
+    pub attachments: bool,
+}
+
+impl Default for TemplateContent {
+    fn default() -> Self {
+        Self::structure()
+    }
+}
+
+impl TemplateContent {
+    /// Lists, labels, fields and looks, without cards.
+    pub fn structure() -> Self {
+        Self {
+            cards: false,
+            descriptions: true,
+            checklists: true,
+            labels: true,
+            priorities: true,
+            fields: true,
+            field_values: true,
+            appearance: true,
+            settings: true,
+            relations: true,
+            assignees: false,
+            dates: false,
+            attachments: false,
+        }
+    }
+
+    pub fn with_cards() -> Self {
+        Self {
+            cards: true,
+            ..Self::structure()
+        }
+    }
+}
+
+/// What a new board couldn't take from its template.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct TemplateSkipped {
+    /// Assignments of people who can't open the new board.
+    pub members: i64,
+    pub files: i64,
+    pub relations: i64,
+    /// Extensions an administrator has turned off.
+    pub extensions: Vec<String>,
+}
+
+/// A board made from a template, with the files still to copy for its cards.
+#[derive(Debug, Clone, Default)]
+pub struct AppliedBoard {
+    pub board_id: Uuid,
+    pub files: Vec<Applied>,
+    pub skipped: TemplateSkipped,
+}
+
+/// The extension behind "blocked by".
+const DEPENDENCIES: &str = "dependencies";
+/// Cards a template can hold.
+pub const MAX_TEMPLATE_CARDS: usize = 500;
+/// Files copied for one new board.
+const MAX_BOARD_FILES: usize = 200;
 
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct TemplateRow {
@@ -144,12 +252,14 @@ pub struct TemplateInput {
 /// What to copy besides the always-copied parts.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ApplyOptions {
+    /// Left out: no.
     #[serde(default)]
-    pub assignees: bool,
+    pub assignees: Option<bool>,
+    /// Left out: no for a card, yes for a board.
     #[serde(default)]
-    pub dates: bool,
+    pub dates: Option<bool>,
     #[serde(default)]
-    pub attachments: bool,
+    pub attachments: Option<bool>,
     /// The IANA time zone "09:00" and "17:00" of template dates are in (the
     /// person's own); UTC when left out.
     #[serde(default)]
@@ -198,7 +308,7 @@ pub fn check_payload(kind: &str, payload: &Value) -> Result<Value, StoreError> {
             if board.lists.len() > 50 || board.labels.len() > 100 || board.fields.len() > 50 {
                 return Err(StoreError::Invalid("template_too_large"));
             }
-            if board.lists.iter().map(|l| l.cards.len()).sum::<usize>() > 500 {
+            if board.lists.iter().map(|l| l.cards.len()).sum::<usize>() > MAX_TEMPLATE_CARDS {
                 return Err(StoreError::Invalid("template_too_large"));
             }
             for l in &board.lists {
@@ -210,6 +320,24 @@ pub fn check_payload(kind: &str, payload: &Value) -> Result<Value, StoreError> {
             }
             for f in &board.fields {
                 check_field_def(f)?;
+            }
+            let cards = board.lists.iter().map(|l| l.cards.len()).sum::<usize>();
+            let known = |r: &TemplateRelation| {
+                ["blocked_by", "related", "duplicate_of"].contains(&r.kind.as_str())
+                    && r.card < cards
+                    && r.other < cards
+                    && r.card != r.other
+            };
+            if board.relations.len() > 5000 || board.extensions.len() > 50 {
+                return Err(StoreError::Invalid("template_too_large"));
+            }
+            if !board.relations.iter().all(known)
+                || board
+                    .lists
+                    .iter()
+                    .any(|l| l.wip_limit.is_some_and(|n| !(1..=999).contains(&n)))
+            {
+                return Err(StoreError::Invalid("invalid_template"));
             }
             Ok(json!(board))
         }
@@ -383,6 +511,17 @@ impl WorkspaceTx {
         board_id: Uuid,
         card_id: Uuid,
     ) -> Result<TemplateCard, StoreError> {
+        self.card_template(board_id, card_id, OffsetDateTime::now_utc())
+            .await
+    }
+
+    /// The same with dates counted from `day`.
+    async fn card_template(
+        &mut self,
+        board_id: Uuid,
+        card_id: Uuid,
+        day: OffsetDateTime,
+    ) -> Result<TemplateCard, StoreError> {
         let detail = self.card_detail(board_id, card_id).await?;
         #[allow(clippy::type_complexity)]
         let (start, due, estimate): (
@@ -434,8 +573,8 @@ impl WorkspaceTx {
         .bind(card_id)
         .fetch_all(&mut *self.tx)
         .await?;
-        let today = OffsetDateTime::now_utc();
-        let offset = |t: Option<OffsetDateTime>| t.map(|t| (t - today).whole_days().max(0));
+        let utc = |t: OffsetDateTime| t.to_offset(time::UtcOffset::UTC).date();
+        let offset = |t: Option<OffsetDateTime>| t.map(|t| (utc(t) - utc(day)).whole_days().max(0));
         Ok(TemplateCard {
             title: detail.title,
             description: detail.description,
@@ -476,46 +615,91 @@ impl WorkspaceTx {
         })
     }
 
-    /// A board's lists, labels and fields (and optionally its cards) as a template.
+    /// The chosen content of a board as a template, and how many of its cards
+    /// didn't fit.
     pub async fn board_as_template(
         &mut self,
         board_id: Uuid,
-        with_cards: bool,
-    ) -> Result<TemplateBoard, StoreError> {
+        with: &TemplateContent,
+    ) -> Result<(TemplateBoard, i64), StoreError> {
         let board = self.board(board_id).await?;
-        let labels = self.board_labels(board_id).await?;
-        let fields = self.board_fields(board_id).await?;
-        let lists: Vec<(Uuid, String)> = sqlx::query_as(
-            "select id, title from lists where board_id = $1 and archived_at is null order by position limit 50",
+        let lists: Vec<(Uuid, String, Option<i32>)> = sqlx::query_as(
+            "select id, title, wip_limit from lists where board_id = $1 and archived_at is null order by position limit 50",
         )
         .bind(board_id)
         .fetch_all(&mut *self.tx)
         .await?;
         let mut out = Vec::new();
-        let mut total = 0;
-        for (id, title) in lists {
+        // The included cards in the order relations count them.
+        let mut included: Vec<Uuid> = Vec::new();
+        let mut left_out = 0;
+        // Dates keep their distance from each other: the first one becomes the
+        // day the new board is made.
+        let first: Option<OffsetDateTime> = if with.cards && with.dates {
+            sqlx::query_scalar(
+                "select min(least(c.start_at, c.due_at)) from cards c join lists l on l.id = c.list_id
+                 where c.board_id = $1 and c.archived_at is null and l.archived_at is null",
+            )
+            .bind(board_id)
+            .fetch_one(&mut *self.tx)
+            .await?
+        } else {
+            None
+        };
+        let first = first.unwrap_or_else(OffsetDateTime::now_utc);
+        for (id, title, wip_limit) in lists {
             let mut cards = Vec::new();
-            if with_cards {
+            if with.cards {
                 let ids: Vec<Uuid> = sqlx::query_scalar(
-                    "select id from cards where list_id = $1 and archived_at is null order by position limit 200",
+                    "select id from cards where list_id = $1 and archived_at is null order by position",
                 )
                 .bind(id)
                 .fetch_all(&mut *self.tx)
                 .await?;
                 for c in ids {
-                    if total >= 500 {
-                        break;
+                    if included.len() >= MAX_TEMPLATE_CARDS {
+                        left_out += 1;
+                        continue;
                     }
-                    let mut card = self.card_as_template(board_id, c).await?;
-                    card.files.clear();
-                    cards.push(card);
-                    total += 1;
+                    let card = self.card_template(board_id, c, first).await?;
+                    cards.push(chosen(card, with));
+                    included.push(c);
                 }
             }
-            out.push(TemplateList { title, cards });
+            out.push(TemplateList {
+                title,
+                cards,
+                wip_limit: wip_limit.filter(|_| with.settings),
+            });
         }
-        Ok(TemplateBoard {
-            description: board.description,
+        let mut relations = if with.relations && included.len() > 1 {
+            self.relations_between(&included).await?
+        } else {
+            Vec::new()
+        };
+        // What waits for what belongs to an extension and comes along with it.
+        let enabled = self.enabled_extensions(board_id).await?;
+        if !enabled.iter().any(|(id, _)| id == DEPENDENCIES) {
+            relations.retain(|r| r.kind != "blocked_by");
+        }
+        let waiting = relations.iter().any(|r| r.kind == "blocked_by");
+        let labels = if with.labels {
+            self.board_labels(board_id).await?
+        } else {
+            Vec::new()
+        };
+        let fields = if with.fields {
+            self.board_fields(board_id).await?
+        } else {
+            Vec::new()
+        };
+        let extensions = enabled
+            .into_iter()
+            .filter(|(id, _)| with.settings || (waiting && id == DEPENDENCIES))
+            .map(|(id, settings)| TemplateExtension { id, settings })
+            .collect();
+        let board = TemplateBoard {
+            description: board.description.clone(),
             background: board.background,
             labels: labels
                 .into_iter()
@@ -535,7 +719,46 @@ impl WorkspaceTx {
                 })
                 .collect(),
             lists: out,
-        })
+            relations,
+            extensions,
+        };
+        let plain = TemplateBoard {
+            description: String::new(),
+            background: String::new(),
+            ..board.clone()
+        };
+        Ok((if with.appearance { board } else { plain }, left_out))
+    }
+
+    /// Links and blockers with both ends in `cards`.
+    async fn relations_between(
+        &mut self,
+        cards: &[Uuid],
+    ) -> Result<Vec<TemplateRelation>, StoreError> {
+        let rows: Vec<(String, Uuid, Uuid)> = sqlx::query_as(
+            "select 'blocked_by', card_id, blocker_id from card_dependencies
+             where card_id = any($1) and blocker_id = any($1)
+             union all
+             select case kind when 'duplicate' then 'duplicate_of' else kind end, card_id, other_id from card_links
+             where card_id = any($1) and other_id = any($1)",
+        )
+        .bind(cards)
+        .fetch_all(&mut *self.tx)
+        .await?;
+        let place: std::collections::HashMap<Uuid, usize> =
+            cards.iter().enumerate().map(|(i, c)| (*c, i)).collect();
+        let mut out: Vec<TemplateRelation> = rows
+            .into_iter()
+            .filter_map(|(kind, a, b)| {
+                Some(TemplateRelation {
+                    kind,
+                    card: *place.get(&a)?,
+                    other: *place.get(&b)?,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| (a.card, a.other, &a.kind).cmp(&(b.card, b.other, &b.kind)));
+        Ok(out)
     }
 
     /// A stored file the caller can see (for copying a template's files):
@@ -707,7 +930,7 @@ impl WorkspaceTx {
                 }
             }
         }
-        if opts.assignees {
+        if opts.assignees == Some(true) {
             for user in card.assignees.iter().take(20) {
                 let ok: bool = sqlx::query_scalar("select tc_user_can_view_board($1, $2)")
                     .bind(user)
@@ -719,7 +942,9 @@ impl WorkspaceTx {
                 }
             }
         }
-        if opts.dates && (card.start_offset_days.is_some() || card.due_offset_days.is_some()) {
+        if opts.dates == Some(true)
+            && (card.start_offset_days.is_some() || card.due_offset_days.is_some())
+        {
             let tz = opts.timezone.as_deref().unwrap_or("UTC");
             self.require_time_zone(tz).await?;
             // Start at 09:00 and end at 17:00 where the person is.
@@ -749,7 +974,7 @@ impl WorkspaceTx {
             }
         }
         let mut files = Vec::new();
-        if opts.attachments {
+        if opts.attachments == Some(true) {
             for l in card.links.iter().take(20) {
                 if let (Ok(name), Ok(url)) = (
                     validation::attachment_name(&l.name),
@@ -763,15 +988,17 @@ impl WorkspaceTx {
         Ok(Applied { card_id: id, files })
     }
 
-    /// Creates a board from a template (lists, labels, fields and cards).
+    /// Creates a board from a template (lists, labels, fields, settings and
+    /// cards). Everything gets its own identity; what the caller or the new
+    /// board can't have is left out and counted.
     pub async fn apply_board_template(
         &mut self,
         board: &TemplateBoard,
         title: &str,
         private: bool,
         with_cards: bool,
-        timezone: Option<&str>,
-    ) -> Result<Uuid, StoreError> {
+        opts: &ApplyOptions,
+    ) -> Result<AppliedBoard, StoreError> {
         let background = validation::board_background(&board.background)
             .unwrap_or_else(|_| validation::DEFAULT_BOARD_BACKGROUND.to_string());
         let description = validation::board_description(&board.description).unwrap_or_default();
@@ -779,34 +1006,203 @@ impl WorkspaceTx {
             .create_board_with(title, &description, &background, private)
             .await?;
         let board_id = created.id;
+        let mut done = AppliedBoard {
+            board_id,
+            ..AppliedBoard::default()
+        };
         for l in board.labels.iter().take(100) {
             self.label_for(board_id, l).await?;
         }
         for f in board.fields.iter().take(50) {
             self.field_for(board_id, f).await?;
         }
-        for l in board.lists.iter().take(50) {
+        for e in &board.extensions {
+            match self
+                .set_board_extension(board_id, &e.id, Some(true), Some(&e.settings))
+                .await
+            {
+                Ok(_) => {}
+                Err(StoreError::Conflict(_)) => {
+                    let name = crate::extensions::manifest(&e.id).map_or("", |m| m.name);
+                    done.skipped.extensions.push(name.to_string());
+                }
+                // An extension or setting this version doesn't know.
+                Err(StoreError::NotFound | StoreError::Invalid(_)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let attachments = opts.attachments != Some(false);
+        let each = ApplyOptions {
+            assignees: None,
+            dates: Some(opts.dates != Some(false)),
+            attachments: Some(attachments),
+            timezone: opts.timezone.clone(),
+        };
+        // The new cards by their number in the template.
+        let mut cards: Vec<Option<Uuid>> = Vec::new();
+        let mut files = 0;
+        for l in &board.lists {
             let Ok(t) = validation::list_title(&l.title) else {
+                cards.extend(l.cards.iter().map(|_| None));
                 continue;
             };
             let list = self.create_list(board_id, &t).await?;
-            if with_cards {
-                for c in l.cards.iter().take(200) {
-                    let opts = ApplyOptions {
-                        assignees: false,
-                        dates: true,
-                        attachments: true,
-                        timezone: timezone.map(str::to_owned),
-                    };
-                    let mut c = c.clone();
-                    c.files.clear();
-                    self.apply_card_template(board_id, list.id, &c, None, opts)
-                        .await?;
+            if let Some(limit) = l.wip_limit.filter(|n| (1..=999).contains(n)) {
+                sqlx::query("update lists set wip_limit = $2 where id = $1")
+                    .bind(list.id)
+                    .bind(limit)
+                    .execute(&mut *self.tx)
+                    .await?;
+            }
+            if !with_cards {
+                continue;
+            }
+            for c in &l.cards {
+                let mut c = c.clone();
+                if !attachments {
+                    c.description = map_images(&c.description, |_| Image::Gone);
+                }
+                let mut applied = self
+                    .apply_card_template(board_id, list.id, &c, None, each.clone())
+                    .await?;
+                let id = applied.card_id;
+                cards.push(Some(id));
+                if opts.assignees == Some(true) {
+                    done.skipped.members += self.assign_quietly(board_id, id, &c.assignees).await?;
+                }
+                let room = MAX_BOARD_FILES - files;
+                done.skipped.files += applied.files.len().saturating_sub(room) as i64;
+                applied.files.truncate(room);
+                files += applied.files.len();
+                if !applied.files.is_empty() || c.description.contains("/attachments/") {
+                    done.files.push(applied);
                 }
             }
         }
-        Ok(board_id)
+        let blocking = self
+            .enabled_extensions(board_id)
+            .await?
+            .iter()
+            .any(|(id, _)| id == DEPENDENCIES);
+        for r in &board.relations {
+            let ends = (
+                cards.get(r.card).copied().flatten(),
+                cards.get(r.other).copied().flatten(),
+            );
+            let (Some(card), Some(other)) = ends else {
+                continue;
+            };
+            let made = match crate::relations::LinkKind::parse(&r.kind) {
+                Some(kind) => self
+                    .link_cards(board_id, card, other, kind)
+                    .await
+                    .map(|_| ()),
+                None if blocking => self.set_dependency(board_id, card, other, true).await,
+                None => Err(StoreError::Conflict("extension_disabled")),
+            };
+            match made {
+                Ok(()) => {}
+                Err(StoreError::Conflict(_) | StoreError::Invalid(_)) => {
+                    done.skipped.relations += 1
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(done)
     }
+
+    /// Assigns the people who can open the board, without a notice for every
+    /// card of a new board. Returns how many can't.
+    async fn assign_quietly(
+        &mut self,
+        board_id: Uuid,
+        card_id: Uuid,
+        people: &[Uuid],
+    ) -> Result<i64, StoreError> {
+        if people.is_empty() {
+            return Ok(0);
+        }
+        let people: Vec<Uuid> = people.iter().take(20).copied().collect();
+        let n = sqlx::query(
+            "insert into card_assignees (card_id, user_id, workspace_id, assigned_by)
+             select $1, u, $3, $4 from (select distinct unnest($5::uuid[]) as u) p
+             where tc_user_can_view_board(u, $2) on conflict do nothing",
+        )
+        .bind(card_id)
+        .bind(board_id)
+        .bind(self.workspace_id)
+        .bind(self.user_id)
+        .bind(&people)
+        .execute(&mut *self.tx)
+        .await?
+        .rows_affected();
+        Ok(people.len() as i64 - n as i64)
+    }
+}
+
+/// A card with only the chosen content.
+fn chosen(mut card: TemplateCard, with: &TemplateContent) -> TemplateCard {
+    if !with.descriptions {
+        card.description.clear();
+    }
+    if !with.checklists {
+        card.checklists.clear();
+    }
+    if !with.labels {
+        card.labels.clear();
+    }
+    if !with.priorities {
+        card.priority = 0;
+    }
+    if !(with.fields && with.field_values) {
+        card.fields.clear();
+        card.estimate_minutes = None;
+    }
+    if !with.assignees {
+        card.assignees.clear();
+    }
+    if !with.dates {
+        card.start_offset_days = None;
+        card.due_offset_days = None;
+    }
+    if !with.attachments {
+        card.links.clear();
+        card.files.clear();
+        card.description = map_images(&card.description, |_| Image::Gone);
+    }
+    card
+}
+
+/// What the gallery shows of a board template: enough to picture the board,
+/// without the content of its cards.
+pub fn board_preview(payload: &Value) -> Value {
+    const TITLES: usize = 4;
+    let Ok(b) = serde_json::from_value::<TemplateBoard>(payload.clone()) else {
+        return Value::Null;
+    };
+    let cards = || b.lists.iter().flat_map(|l| &l.cards);
+    let any = |f: fn(&TemplateCard) -> bool| cards().any(f);
+    json!({
+        "background": b.background,
+        "description": b.description,
+        "lists": b.lists.iter().map(|l| json!({
+            "title": l.title,
+            "cards": l.cards.len(),
+            "titles": l.cards.iter().take(TITLES).map(|c| &c.title).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "cards": cards().count(),
+        "checklists": cards().map(|c| c.checklists.len()).sum::<usize>(),
+        "items": cards().flat_map(|c| &c.checklists).map(|c| c.items.len()).sum::<usize>(),
+        "labels": b.labels,
+        "fields": b.fields.iter().map(|f| json!({ "name": f.name, "kind": f.kind })).collect::<Vec<_>>(),
+        "extensions": b.extensions.iter()
+            .filter_map(|e| crate::extensions::manifest(&e.id)).map(|m| m.name).collect::<Vec<_>>(),
+        "relations": b.relations.len(),
+        "descriptions": any(|c| !c.description.is_empty()),
+        "assignees": any(|c| !c.assignees.is_empty()),
+        "dates": any(|c| c.start_offset_days.is_some() || c.due_offset_days.is_some()),
+        "attachments": any(|c| !c.links.is_empty() || !c.files.is_empty()),
+    })
 }
 
 // --------------------------------------------------------------- starters

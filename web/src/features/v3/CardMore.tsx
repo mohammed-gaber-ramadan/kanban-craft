@@ -1,28 +1,52 @@
 // Card details additions (v0.3.0): custom fields, location, and the sections of
-// turned-on extensions (time and estimate, dependencies, votes, repetition).
+// turned-on extensions (time and estimate, votes, repetition). Links to other
+// cards are in features/card/Relations.tsx.
 // Unused optional sections stay away until chosen under "Add".
+import { Imported } from "@/features/import/Imported";
 import "@/lib/i18n-extra";
-import { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { BanIcon, ExternalLinkIcon, MapPinIcon, MapPinnedIcon, PencilIcon, RepeatIcon, TextCursorInputIcon, ThumbsUpIcon, TimerIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLinkIcon, MapPinIcon, MapPinnedIcon, PencilIcon, RepeatIcon, TextCursorInputIcon, ThumbsUpIcon, TimerIcon, Trash2Icon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { DateField } from "@/components/DateField";
-import type { BoardDetail, CustomField, FieldValue } from "@/lib/api";
+import type { BoardDetail, CardDates, CustomField, FieldValue } from "@/lib/api";
 import { v3, type CardMore as More } from "@/lib/api-v3";
 import { readLocation } from "@/lib/map-links";
+import { realtime } from "@/lib/realtime";
 import { keys } from "@/app/queries";
 import { Section } from "@/features/card/CardSections";
+import { relationGroups, RelationsSection } from "@/features/card/Relations";
 import { inFieldOrder, optionColors } from "./fieldFormat";
 import { duration, useText } from "./text";
-import { browserZone } from "@/lib/dates";
+import { userZone } from "@/lib/dates";
 
 /** Sections that are only shown when used, or when chosen under "Add". */
-export type OptionalSection = "location" | "time" | "dependencies" | "repeat";
+export type OptionalSection = "location" | "time" | "repeat";
 
 export function useCardMore(workspaceId: string, boardId: string, cardId: string) {
-  return useQuery({ queryKey: [...keys.card(workspaceId, boardId, cardId), "more"], queryFn: () => v3.cardMore(workspaceId, boardId, cardId), staleTime: 10_000 });
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: [...keys.card(workspaceId, boardId, cardId), "more"], queryFn: () => v3.cardMore(workspaceId, boardId, cardId), staleTime: 10_000 });
+  const links = relationGroups(query.data).length > 0;
+  // The board's own sync reads the open card again when that card changes; here
+  // it's the cards it is linked to (a blocker was finished, a duplicate renamed).
+  useEffect(() => {
+    if (!links) return;
+    let timer: number | undefined;
+    const off = realtime.on((e) => {
+      if (e.type !== "event" || e.board_id !== boardId || !e.card_id || e.card_id === cardId || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void qc.invalidateQueries({ queryKey: [...keys.card(workspaceId, boardId, cardId), "more"] });
+      }, 300);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, [links, qc, workspaceId, boardId, cardId]);
+  return query;
 }
 
 /** The optional sections this board offers, and whether the card uses them. */
@@ -31,7 +55,6 @@ export function optionalSections(more: More | undefined): { id: OptionalSection;
   const ext = more.extensions;
   const out: { id: OptionalSection; used: boolean }[] = [{ id: "location", used: !!more.location }];
   if (ext["time-tracking"]) out.push({ id: "time", used: !!more.estimate_minutes || more.spent_minutes > 0 || more.time_entries.length > 0 });
-  if (ext["dependencies"]) out.push({ id: "dependencies", used: more.blocked_by.length + more.blocking.length > 0 });
   if (ext["repeating-tasks"]) out.push({ id: "repeat", used: !!more.recurrence });
   return out;
 }
@@ -43,6 +66,8 @@ interface Props {
   board: BoardDetail;
   cardId: string;
   more: More | undefined;
+  /** The card's own dates. */
+  dates: CardDates | undefined;
   editable: boolean;
   /** Unused sections the person has just chosen to fill in. */
   opened: OptionalSection[];
@@ -52,7 +77,7 @@ interface Props {
   onOpenMap: () => void;
 }
 
-export function CardMore({ workspaceId, board, cardId, more, editable, opened, onDismiss, change, onOpenMap }: Props) {
+export function CardMore({ workspaceId, board, cardId, more, dates, editable, opened, onDismiss, change, onOpenMap }: Props) {
   const { tt } = useText();
   const ext = more?.extensions ?? {};
   const fields = inFieldOrder(board.fields);
@@ -103,45 +128,7 @@ export function CardMore({ workspaceId, board, cardId, more, editable, opened, o
         </Section>
       )}
 
-      {more && shown.includes("dependencies") && (
-        <Section id="dependencies" testId="card-dependencies" icon={<BanIcon />} title={tt("card.deps", "Dependencies")}>
-          <p className="text-sm">{tt("card.blockedBy", "Blocked by")}</p>
-          {more.blocked_by.length === 0 && <p className="text-xs text-muted-foreground">{tt("card.noBlockers", "Nothing blocks this card.")}</p>}
-          <ul className="grid grid-cols-1 gap-1 empty:hidden">
-            {more.blocked_by.map((c) => (
-              <li key={c.id} className="flex min-w-0 items-center gap-2 text-sm" data-testid="card-blocker">
-                <span className={c.due_complete ? "min-w-0 wrap-anywhere text-muted-foreground line-through" : "min-w-0 wrap-anywhere"}>{c.title}</span>
-                <span className="text-xs text-muted-foreground">{c.list_title}</span>
-                {editable && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="ms-auto pointer-coarse:size-11"
-                    aria-label={tt("card.removeBlocker", "Remove blocker {{card}}", { card: c.title })}
-                    onClick={() => void change(() => v3.setBlocker(workspaceId, board.id, cardId, c.id, false))}
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {editable && (
-            <SelectField
-              size="sm"
-              aria-label={tt("card.addBlocker", "Add a card that blocks this one")}
-              placeholder={tt("card.addBlocker", "Add a card that blocks this one")}
-              value=""
-              onValueChange={(v) => void change(() => v3.setBlocker(workspaceId, board.id, cardId, v, true))}
-              options={board.cards.filter((c) => c.id !== cardId && !more.blocked_by.some((b) => b.id === c.id)).map((c) => ({ value: c.id, label: c.title }))}
-              data-testid="card-add-blocker"
-            />
-          )}
-          {more.blocking.length > 0 && (
-            <p className="text-xs wrap-anywhere text-muted-foreground">{tt("card.blocking", "This card blocks: {{cards}}", { cards: more.blocking.map((c) => c.title).join(", ") })}</p>
-          )}
-        </Section>
-      )}
+      {more && <RelationsSection workspaceId={workspaceId} boardId={board.id} cardId={cardId} more={more} dates={dates} editable={editable} change={change} />}
 
       {more && ext["voting"] && (
         <Section id="votes" testId="card-votes" icon={<ThumbsUpIcon />} title={tt("card.votes", "Votes")}>
@@ -173,7 +160,7 @@ export function CardMore({ workspaceId, board, cardId, more, editable, opened, o
             disabled={!editable}
             value={more.recurrence?.unit ?? ""}
             onValueChange={(v) =>
-              void change(() => v3.setRecurrence(workspaceId, board.id, cardId, v ? { unit: v as "day" | "week" | "month", every: more.recurrence?.every ?? 1, timezone: browserZone() } : null))
+              void change(() => v3.setRecurrence(workspaceId, board.id, cardId, v ? { unit: v as "day" | "week" | "month", every: more.recurrence?.every ?? 1, timezone: userZone() } : null))
             }
             options={[
               { value: "", label: tt("card.repeatNever", "Doesn’t repeat") },
@@ -484,7 +471,9 @@ function TimeBlock({ more, editable, change, ids }: { more: More; editable: bool
           {more.time_entries.slice(0, 20).map((e) => (
             <li key={e.id} className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 tabular-nums">{duration(e.minutes)}</span>
-              <span className="truncate text-muted-foreground">{e.user_name}</span>
+              <span className="truncate text-muted-foreground">
+                {e.user_name} <Imported id={e.user_id} name={e.user_name} />
+              </span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{e.note}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{e.spent_on}</span>
               {editable && (

@@ -1,7 +1,7 @@
 ---
 title: Search and commands
-summary: Find any card, open any board, and do common things without the mouse.
-keywords: search find palette command ctrl+k keyboard shortcut jump global quick
+summary: Find any card, comment, file or checklist item, open any board, and do common things without the mouse.
+keywords: search find comment attachment file name checklist item palette command ctrl+k keyboard shortcut jump global quick
 ---
 Press <kbd>Ctrl+K</kbd>, or select **Search or jump to…** at the top.
 
@@ -12,9 +12,12 @@ Press <kbd>Ctrl+K</kbd>, or select **Search or jump to…** at the top.
 Type at least two letters. You find
 
 - cards by their title, description and custom fields,
+- cards by what is inside them: comments, checklist items, and the names of attached files and links,
 - boards and workspaces by name.
 
-Only what you may open appears. Archived items aren’t included; look in [Archived items](help:restore).
+A card comes up once, with the place where the words were found. If they are in it several times, it says how many more there are. Choosing it opens the card right at that comment, file or item.
+
+The text inside attached files isn’t searched. Only what you may open appears. Archived items aren’t included; look in [Archived items](help:restore).
 
 ## Do
 

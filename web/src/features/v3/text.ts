@@ -8,7 +8,8 @@ export type TT = (key: string, text: string, opts?: Record<string, unknown>) => 
 
 export function useText() {
   const { t, i18n } = useTranslation();
-  const tt: TT = (key, text, opts) => t(`v3.${key}`, { defaultValue: text, ...opts }) as string;
+  // `one` (given first) is the text for a count of one.
+  const tt: TT = (key, text, { one, ...opts } = {}) => t(`v3.${key}`, { defaultValue: text, ...(one ? { defaultValue_one: one } : {}), ...opts }) as string;
   return { t, tt, i18n };
 }
 

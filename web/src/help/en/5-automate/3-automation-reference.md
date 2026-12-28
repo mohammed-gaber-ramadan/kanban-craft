@@ -11,7 +11,7 @@ keywords: trigger condition action limit troubleshooting failed not running miss
 - The priority or a custom field changes.
 - A due date is set.
 - A card is marked complete or incomplete.
-- Every checklist item on a card is done.
+- A checklist item is assigned, is ticked, or becomes overdue. Or every checklist item on a card is done.
 - A comment is added, or one containing certain words.
 - A list is added.
 
@@ -39,7 +39,7 @@ Without a condition, a schedule or board button works on every open card.
 | New work | Create a card, also from a template |
 | Board | Sort a list, comment, send a board summary |
 
-Texts can use `{card.title}`, `{card.list}`, `{board.name}`, `{date}`, `{member.name}` and `{trigger.member}`. They are filled in when it runs. Notifications and summaries appear in Kanban Craft; no email is sent.
+Texts can use `{card.title}`, `{card.list}`, `{board.name}`, `{date}`, `{member.name}` and `{trigger.member}`. With a trigger about a checklist item, also `{item.title}`, `{item.member}`, `{item.due}` and `{checklist.name}`. They are filled in when it runs. Notifications and summaries appear in Kanban Craft; no email is sent.
 
 ## Whose permissions
 

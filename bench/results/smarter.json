@@ -1,0 +1,53 @@
+{
+  "board_load": {
+    "max_ms": 366.47,
+    "p50_ms": 319.43,
+    "p95_ms": 357.11,
+    "samples": 15
+  },
+  "board_payload_bytes": 1948205,
+  "card_with_100_links": {
+    "max_ms": 18.02,
+    "p50_ms": 4.88,
+    "p95_ms": 16.07,
+    "samples": 40
+  },
+  "card_with_300_items": {
+    "max_ms": 29.1,
+    "p50_ms": 10.78,
+    "p95_ms": 19.6,
+    "samples": 40
+  },
+  "csv_add_5000_rows_ms": 3091.85,
+  "csv_check_5000_rows_ms": 37.47,
+  "dataset": "One board: 5,000 cards, 20,000 comments, 3,000 links, 2,000 dependencies; one card with 300 checklist items, 100 links and 200 files (50 MB)",
+  "export_zip_bytes": 1091197,
+  "export_zip_ms": 1044.64,
+  "import_check_ms": 783.41,
+  "import_ms": 3425.82,
+  "method": "in-process Axum router + local PostgreSQL 16 (no network); release build",
+  "search_everywhere": {
+    "max_ms": 321.03,
+    "p50_ms": 207.71,
+    "p95_ms": 245.1,
+    "samples": 50
+  },
+  "search_on_the_board": {
+    "max_ms": 208.99,
+    "p50_ms": 160.74,
+    "p95_ms": 181.23,
+    "samples": 50
+  },
+  "search_one_comment_in_20000": {
+    "max_ms": 235.17,
+    "p50_ms": 201.51,
+    "p95_ms": 215.43,
+    "samples": 20
+  },
+  "timeline_2000_dependencies": {
+    "max_ms": 59.09,
+    "p50_ms": 50.01,
+    "p95_ms": 57.81,
+    "samples": 15
+  }
+}
