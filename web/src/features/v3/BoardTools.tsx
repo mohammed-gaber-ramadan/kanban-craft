@@ -1,7 +1,7 @@
 // The v0.3.0 board tools in one on-demand module (keeps the first board load
 // small): custom fields, automation, extensions and card templates.
 import "@/lib/i18n-extra";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type RefObject } from "react";
 import type { BoardDetail } from "@/lib/api";
 import AutomationSheet from "./AutomationSheet";
 import ExtensionsSheet from "./ExtensionsSheet";
@@ -14,6 +14,7 @@ const ImportCsvDialog = lazy(() => import("@/features/import/ImportCsvDialog"));
 export type BoardTool = "fields" | "automation" | "extensions" | "templates" | "save-template" | "import-csv";
 
 interface Props {
+  boardMenuTrigger: RefObject<HTMLButtonElement | null>;
   tool: BoardTool;
   workspaceId: string;
   board: BoardDetail;
@@ -25,7 +26,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function BoardTools({ tool, workspaceId, board, canEdit, draft, listId, onChanged, onCreatedCard, onClose }: Props) {
+export default function BoardTools({ tool, boardMenuTrigger, workspaceId, board, canEdit, draft, listId, onChanged, onCreatedCard, onClose }: Props) {
   switch (tool) {
     case "fields":
       return <FieldsSheet workspaceId={workspaceId} board={board} canEdit={canEdit} onChanged={onChanged} onClose={onClose} />;
@@ -34,7 +35,7 @@ export default function BoardTools({ tool, workspaceId, board, canEdit, draft, l
     case "extensions":
       return <ExtensionsSheet workspaceId={workspaceId} board={board} onChanged={onChanged} onClose={onClose} />;
     case "save-template":
-      return <SaveTemplateDialog workspaceId={workspaceId} board={board} onClose={onClose} />;
+      return <SaveTemplateDialog workspaceId={workspaceId} board={board} finalFocus={boardMenuTrigger} onClose={onClose} />;
     case "import-csv":
       return (
         <Suspense fallback={null}>

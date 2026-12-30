@@ -2,6 +2,7 @@
 // board now and then. On phones it also holds the archive.
 import "@/lib/i18n-extra";
 import { useTranslation } from "react-i18next";
+import type { RefObject } from "react";
 import { ArchiveIcon, BookmarkPlusIcon, EllipsisIcon, FileUpIcon, SparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,6 +11,7 @@ import { useText } from "@/features/v3/text";
 const ITEM = "pointer-coarse:min-h-11";
 
 interface Props {
+  triggerRef: RefObject<HTMLButtonElement | null>;
   canEdit: boolean;
   onArchived: () => void;
   onSaveTemplate: () => void;
@@ -17,12 +19,12 @@ interface Props {
   onAgent: () => void;
 }
 
-export default function BoardMenu({ canEdit, onArchived, onSaveTemplate, onImportCsv, onAgent }: Props) {
+export default function BoardMenu({ triggerRef, canEdit, onArchived, onSaveTemplate, onImportCsv, onAgent }: Props) {
   const { t } = useTranslation();
   const { tt } = useText();
   return (
     <DropdownMenu defaultOpen>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="size-9" aria-label={t("board.more")} data-testid="board-menu" />}>
+      <DropdownMenuTrigger ref={triggerRef} render={<Button variant="ghost" size="icon" className="size-9" aria-label={t("board.more")} data-testid="board-menu" />}>
         <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

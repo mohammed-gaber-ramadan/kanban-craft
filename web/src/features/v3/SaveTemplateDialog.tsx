@@ -3,7 +3,7 @@
 // are ticked, and only "Customize" shows the ticks.
 import { HelpLink } from "@/features/help/HelpLink";
 import "@/lib/i18n-extra";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@/app/errors";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,13 @@ const START: TemplateContent = {
   attachments: false,
 };
 
-export default function SaveTemplateDialog({ workspaceId, board, onClose }: { workspaceId: string; board: BoardDetail; onClose: () => void }) {
+export default function SaveTemplateDialog({ workspaceId, board, finalFocus, onClose }: {
+  workspaceId: string;
+  board: BoardDetail;
+  finalFocus: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState(true);
   const { t, tt } = useText();
   const ids = useId();
   const qc = useQueryClient();
@@ -99,7 +105,7 @@ export default function SaveTemplateDialog({ workspaceId, board, onClose }: { wo
             ? tt("saveTemplate.leftOut", "It holds the first 500 cards. {{count}} more didn't fit.", { count: r.cards_left_out })
             : undefined,
       });
-      onClose();
+      setOpen(false);
     } catch (err) {
       setProblem(
         err instanceof ApiError && err.code === "template_too_large"
@@ -118,8 +124,8 @@ export default function SaveTemplateDialog({ workspaceId, board, onClose }: { wo
   ];
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="save-template-dialog">
+    <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={(isOpen) => { if (!isOpen) onClose(); }}>
+      <DialogContent finalFocus={finalFocus} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="save-template-dialog">
         <DialogHeader>
           <DialogTitle>{tt("saveTemplate.title", "Save as template")}</DialogTitle>
           <DialogDescription>{tt("saveTemplate.intro", "Make new boards from this one. Later changes to this board don't change the template.")}</DialogDescription>
@@ -197,7 +203,7 @@ export default function SaveTemplateDialog({ workspaceId, board, onClose }: { wo
             <Button type="submit" className="pointer-coarse:h-11" disabled={busy || !name.trim() || !category.trim()} aria-busy={busy} data-testid="save-template-save">
               {tt("templates.create", "Create template")}
             </Button>
-            <Button type="button" variant="ghost" className="pointer-coarse:h-11" onClick={onClose}>
+            <Button type="button" variant="ghost" className="pointer-coarse:h-11" onClick={() => setOpen(false)}>
               {t("card.cancel")}
             </Button>
           </div>
