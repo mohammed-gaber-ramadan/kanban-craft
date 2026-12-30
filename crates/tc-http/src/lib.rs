@@ -5,8 +5,12 @@
 //! `tc-store`) → handler.
 
 pub mod account;
+pub mod ai;
+mod approvals;
 pub mod auth;
 pub mod automation;
+pub mod backups;
+mod board_filter;
 mod boards;
 mod card_imports;
 mod cards;
@@ -15,6 +19,7 @@ mod error;
 pub mod exports;
 mod extensions;
 mod fields;
+pub mod handoffs;
 mod health;
 pub mod imports;
 pub mod mail;
@@ -97,6 +102,12 @@ pub struct HttpSettings {
     pub oauth_hosts: Vec<String>,
     /// OpenAI's tunnel, where this server can run it (`None`: not here).
     pub tunnel: Option<tunnel::Setup>,
+    /// People's own AI plans for Crafty, where that is possible.
+    pub personal_ai: ai::Setup,
+    /// The backup scripts of this installation, for its administrators.
+    pub backups: backups::Setup,
+    /// Where Claude is, for administrators who set it up; `None`: nobody can.
+    pub claude: Option<ai::ClaudeService>,
     /// Map image tiles (`https://…/{z}/{x}/{y}.png`), chosen by the administrator;
     /// `None` keeps the map view offline (no outside requests).
     pub map_tiles: Option<String>,
@@ -123,6 +134,9 @@ impl Default for HttpSettings {
             mcp: true,
             oauth_hosts: vec!["chatgpt.com".into()],
             tunnel: None,
+            personal_ai: ai::Setup::Off,
+            backups: backups::Setup::Off,
+            claude: None,
             map_tiles: None,
             mail: None,
             public_url: "http://localhost:8787".into(),
@@ -143,6 +157,12 @@ pub struct AppState {
     pub exports: Arc<exports::Exports>,
     /// Files being checked and taken over as new workspaces.
     pub imports: Arc<imports::Imports>,
+    /// Imports people's assistants prepared for them.
+    pub handoffs: Arc<handoffs::Handoffs>,
+    /// Crafty and people's own AI connections.
+    pub ai: Arc<ai::Ai>,
+    /// The backup being made, checked or loaded, and the automatic ones.
+    pub backups: Arc<backups::Backups>,
 }
 
 impl AppState {
@@ -153,10 +173,24 @@ impl AppState {
             tunnel: Arc::new(tunnel),
             exports: Arc::new(exports::Exports::new(&settings.data_dir)),
             imports: Arc::new(imports::Imports::new(&settings.data_dir)),
+            handoffs: Arc::default(),
+            backups: Arc::new(backups::Backups::new(&settings.backups)),
+            ai: Arc::new(ai::Ai::new(
+                &settings.personal_ai,
+                settings.claude.as_ref(),
+                &settings.data_dir,
+            )),
             settings: Arc::new(settings),
             limiter: Arc::new(RateLimiter::default()),
             hub: Arc::new(realtime::Hub::default()),
         }
+    }
+
+    /// Some of this person's sessions may have ended: what was open in them closes.
+    pub(crate) fn sessions_changed(&self, user: uuid::Uuid) {
+        self.hub.check_sessions(user);
+        let state = self.clone();
+        tokio::spawn(async move { state.ai.check_sessions(&state.db, user).await });
     }
 }
 
@@ -190,16 +224,39 @@ pub fn router(state: AppState) -> Router {
         // Access tokens for AI clients (MCP).
         .route("/me/tokens", get(tokens::list).post(tokens::create))
         .route("/me/tokens/{token}/revoke", post(tokens::revoke))
+        // What AI clients ask the person to approve or to import.
+        .route("/me/approvals", get(approvals::list))
+        .route("/me/approvals/{approval}", get(approvals::show))
+        .route("/me/approvals/{approval}/approve", post(approvals::approve))
+        .route("/me/approvals/{approval}/decline", post(approvals::decline))
+        .route(
+            "/me/handoffs/{handoff}",
+            get(handoffs::show).delete(handoffs::decline),
+        )
+        .route("/me/handoffs/{handoff}/file", get(handoffs::file))
+        .route("/me/handoffs/{handoff}/import", put(handoffs::attach))
         // Approving a client that signs in with OAuth (ChatGPT).
         .route("/oauth/review", post(oauth::review))
         .route("/oauth/decision", post(oauth::decide))
         .nest("/chatgpt/tunnel", tunnel::router())
+        // A person's own AI plan, and Crafty that uses it
+        .nest("/me/ai", ai::router())
+        .route("/admin/personal-ai", put(ai::set_allowed))
+        .nest("/admin/ai-providers", ai::organization::router())
+        .route("/workspaces/{ws}/boards/{board}/agent", get(ai::preview))
+        .route("/workspaces/{ws}/boards/{board}/agent/ask", post(ai::ask))
+        .route(
+            "/workspaces/{ws}/boards/{board}/agent/actions/{action}",
+            post(ai::act),
+        )
         .route("/admin/registration", put(auth::set_registration))
         .route(
             "/admin/installation",
             get(account::show_installation).put(account::update_installation),
         )
         .route("/admin/security-events", get(account::all_events))
+        .nest("/admin/backups", backups::router())
+        .route("/admin/retention", get(backups::retention_overview))
         // Workspaces
         .route(
             "/workspaces",
@@ -289,6 +346,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/workspaces/{ws}/boards/{board}/favorite",
             put(boards::favorite).delete(boards::unfavorite),
+        )
+        .route(
+            "/workspaces/{ws}/boards/{board}/copy",
+            post(templates::copy_board),
         )
         .route(
             "/workspaces/{ws}/boards/{board}/archived",
@@ -655,13 +716,23 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn(security::no_store))
         .layer(DefaultBodyLimit::max(256 * 1024));
 
-    let mut app = Router::new()
+    let mut app = Router::new();
+    if state.settings.mcp {
+        app = app.route("/mcp/uploads/{handoff}", post(handoffs::upload));
+    }
+    let app = app
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
+        .route(ai::CALLBACK, get(ai::callback))
         .nest("/api", api.clone())
         .merge(oauth::router(&state))
-        .with_state(state.clone())
-        .merge(mcp::router(state.clone(), api.with_state(state.clone())));
+        .with_state(state.clone());
+    // The same API, called from inside: by connected assistants, and for what a
+    // person confirms in Crafty.
+    let inside = api.with_state(state.clone());
+    let mut app = app
+        .layer(axum::Extension(ai::Inside(inside.clone())))
+        .merge(mcp::router(state.clone(), inside));
 
     if let Some(dir) = &state.settings.web_dir {
         let index = dir.join("index.html");
@@ -672,8 +743,13 @@ pub fn router(state: AppState) -> Router {
         state.clone(),
         security::security_headers,
     ))
-    .layer(CompressionLayer::new().br(true).gzip(true).compress_when(
-        DefaultPredicate::new().and(NotForContentType::const_new("application/zip")),
-    ))
+    .layer(
+        CompressionLayer::new().br(true).gzip(true).compress_when(
+            DefaultPredicate::new()
+                .and(NotForContentType::const_new("application/zip"))
+                // Read while it is written: nothing may hold it back.
+                .and(NotForContentType::const_new("application/x-ndjson")),
+        ),
+    )
     .layer(TraceLayer::new_for_http().make_span_with(security::make_span))
 }

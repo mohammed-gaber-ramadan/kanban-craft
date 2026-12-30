@@ -2,9 +2,23 @@
 
 The web app's own API. It is signed in with the browser session, not with an access token; programs and AI clients use
 the [MCP endpoint](mcp-integration.md) instead. Changes need the header `X-TC-Request: 1`. Errors look like
-`{"error": {"code": "…", "field": "…"}}`. `GET /api/instance` reports `api_version` **9**.
+`{"error": {"code": "…", "field": "…", "detail": "…"}}`. `GET /api/instance` reports `api_version` **13** in v0.6.0 Alpha (combined).
 
 Nothing was removed or renamed. New answers only have more fields.
+
+## Organization Claude provider (API v13)
+
+Instance administrators only (browser session + CSRF; workspace admins, regular members, and MCP tokens are rejected):
+
+| Call | Does |
+|---|---|
+| `GET /api/admin/ai-providers` | Safe status, model list/prices, allowed workspaces, limits, monthly/daily usage summary, and last redacted problem |
+| `PUT /api/admin/ai-providers` | Save `provider` (`disabled` \| `claude_api`), `default`, `model`, `workspaces`, `limits`, and `revision` |
+| `PUT /api/admin/ai-providers/claude/key` | Write-only Developer API key submission (`{ key }`). Rejects Admin API keys and login/session prefixes. Never contacts Anthropic |
+| `DELETE /api/admin/ai-providers/claude/key` | Removes the sealed key and immediately disables Organization Claude |
+| `POST /api/admin/ai-providers/claude/test` | Sends one tiny probe request to Anthropic (`{ billable_ok: true }`). Explicitly labeled as potentially billable |
+
+`GET /api/workspaces/{ws}/boards/{board}/agent` and `POST /api/workspaces/{ws}/boards/{board}/agent/ask` now support `provider`: `claude_api` or `chatgpt_plan`. Neither silently substitutes for the other.
 
 ## Dates of a card
 

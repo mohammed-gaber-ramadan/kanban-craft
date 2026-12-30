@@ -51,7 +51,7 @@ export function AddContent({ compact, sections, maxMb, linkForm, onSection, onCa
 
   const SECTION: Record<OptionalSection, { icon: ReactNode; title: string; hint: string }> = {
     location: { icon: <MapPinIcon />, title: tt("card.location", "Location"), hint: tt("card.locationAddHint", "A place, from a map link or coordinates") },
-    time: { icon: <TimerIcon />, title: tt("card.time", "Time"), hint: tt("card.timeHint", "An estimate and the time spent") },
+    time: { icon: <TimerIcon />, title: tt("card.time", "Time"), hint: tt("card.timeHint", "Estimate it, then log the time spent") },
     repeat: { icon: <RepeatIcon />, title: tt("card.repeat", "Repeat"), hint: tt("card.repeatHint", "Make a new card when this one is done") },
   };
   const items: { id: string; icon: ReactNode; title: string; hint: string; go: () => void }[] = [

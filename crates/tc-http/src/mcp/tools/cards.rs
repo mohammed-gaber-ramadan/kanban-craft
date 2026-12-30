@@ -931,7 +931,7 @@ pub async fn duplicate(ctx: &Ctx, args: &Value) -> R {
         .call(
             Method::POST,
             &format!("{}/duplicate", at.path()),
-            json!({ "to_list_id": list, "title": title }),
+            json!({ "to_list_id": list, "title": title, "parts": super::copies::parts(&super::copies::CARD_PARTS, args)? }),
         )
         .await?;
     let copy = CardAt {
@@ -940,6 +940,7 @@ pub async fn duplicate(ctx: &Ctx, args: &Value) -> R {
     };
     let mut out = answer(ctx, copy, "created", Vec::new()).await;
     out["copied_from"] = json!(at.id);
+    super::copies::say_skipped(&mut out, &v["left_behind"]);
     Ok(out)
 }
 

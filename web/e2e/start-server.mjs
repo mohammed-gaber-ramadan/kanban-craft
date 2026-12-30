@@ -14,7 +14,7 @@ const ofPart = (url) => (PART > 1 ? (url ?? "").replace(/_e2e(?=$|\?)/, `_p${PAR
 
 function loadEnv() {
   const out = {};
-  const file = path.join(ROOT, ".env");
+  const file = process.env.TC_E2E_ENV_FILE ?? path.join(ROOT, ".env");
   if (!fs.existsSync(file)) throw new Error("No .env: run scripts\\setup-db.ps1 first");
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const t = line.trim();
@@ -61,6 +61,14 @@ const debug = path.join(targetDir, "debug", process.platform === "win32" ? "kanb
 const exe = process.env.TC_E2E_EXE ?? (fs.existsSync(release) ? release : debug);
 if (!fs.existsSync(exe)) throw new Error("Build the server first: cargo build --release -p tc-app");
 
+// A made-up installation folder for the Backups page: the scripts in it are
+// stand-ins, so that no test ever backs up or replaces a real database.
+const home = path.join(ROOT, ".data", `e2e-home-${PART}`);
+fs.rmSync(home, { recursive: true, force: true });
+fs.mkdirSync(path.join(home, "scripts"), { recursive: true });
+fs.cpSync(path.join(ROOT, "crates", "tc-http", "tests", "common", "backup-standin"), path.join(home, "scripts"), { recursive: true });
+fs.writeFileSync(path.join(home, ".env"), `TC_DATABASE_URL=${env.TC_E2E_DATABASE_URL}\n`);
+
 const child = spawn(exe, ["serve"], {
   cwd: ROOT,
   stdio: "inherit",
@@ -71,11 +79,17 @@ const child = spawn(exe, ["serve"], {
     TC_ALLOWED_ORIGINS: `http://127.0.0.1:${PORT}`,
     TC_DATABASE_URL: env.TC_E2E_DATABASE_URL,
     TC_DATABASE_OWNER_URL: env.TC_E2E_DATABASE_OWNER_URL,
+    TC_BACKUPS: "true",
+    TC_BACKUP_HOME: home,
     TC_WEB_DIR: "dist",
     TC_DATA_DIR: PART > 1 ? `.data/e2e-${PART}` : ".data/e2e",
     // Never OpenAI's program or service, unless a script asks for them.
     TC_TUNNEL_PROGRAM: process.env.TC_TUNNEL_PROGRAM ?? `${process.execPath}|${path.join(import.meta.dirname, "fake-tunnel.mjs")}`,
     TC_TUNNEL_SERVICE: process.env.TC_TUNNEL_SERVICE ?? "http://127.0.0.1:9",
+    // agent.spec.ts puts a stand-in there. Pictures show the real thing, unused.
+    TC_PERSONAL_AI_SERVICE: process.env.TC_HELP_SHOTS || process.env.TC_README_SHOTS ? "" : `http://127.0.0.1:${8844 + PART}`,
+    // organization-claude.spec.ts puts a stand-in there.
+    TC_CLAUDE_SERVICE: process.env.TC_HELP_SHOTS || process.env.TC_README_SHOTS ? "" : `http://127.0.0.1:${8864 + PART}`,
     TC_COOKIE_SECURE: "false",
     TC_LOG_FORMAT: "json",
     TC_LOG: "warn,tc_http=warn",
@@ -94,5 +108,6 @@ const child = spawn(exe, ["serve"], {
 const stop = () => child.kill();
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+process.on("disconnect", stop);
 process.on("exit", stop);
 child.on("exit", (code) => process.exit(code ?? 0));

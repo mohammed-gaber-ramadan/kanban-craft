@@ -387,6 +387,29 @@ impl Db {
         }))
     }
 
+    /// Whether a token someone got earlier still works, and still for this.
+    pub async fn token_allows(
+        &self,
+        token_id: Uuid,
+        user_id: Uuid,
+        scope: &str,
+        workspace: Option<Uuid>,
+    ) -> Result<bool, StoreError> {
+        Ok(sqlx::query_scalar(
+            "select exists (select 1 from access_tokens
+             where id = $1 and user_id = $2 and revoked_at is null
+               and (expires_at is null or expires_at > now())
+               and $3 = any(scopes)
+               and (workspace_ids is null or $4 = any(workspace_ids)))",
+        )
+        .bind(token_id)
+        .bind(user_id)
+        .bind(scope)
+        .bind(workspace)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     // -------------------------------------------------- repeatable requests
 
     /// Claims a repeatable request before running it. An earlier attempt that
@@ -557,8 +580,8 @@ impl Db {
         Ok(())
     }
 
-    /// Housekeeping: forgets repeatable requests after 7 days, and tokens 90
-    /// days after they were revoked or expired.
+    /// Housekeeping: forgets repeatable requests after 7 days, approvals
+    /// after 30, and tokens 90 days after they were revoked or expired.
     pub async fn prune_agent_records(&self) -> Result<u64, StoreError> {
         let requests =
             sqlx::query("delete from agent_requests where created_at < now() - interval '7 days'")
@@ -570,8 +593,13 @@ impl Db {
         )
         .execute(&self.pool)
         .await?;
+        let approvals = sqlx::query(
+            "delete from agent_approvals where created_at < now() - interval '30 days'",
+        )
+        .execute(&self.pool)
+        .await?;
         let oauth = self.prune_oauth().await?;
-        Ok(requests.rows_affected() + tokens.rows_affected() + oauth)
+        Ok(approvals.rows_affected() + requests.rows_affected() + tokens.rows_affected() + oauth)
     }
 
     // ------------------------------------------------------------ local time

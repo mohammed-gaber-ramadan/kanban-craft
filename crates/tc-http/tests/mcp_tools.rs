@@ -475,12 +475,14 @@ async fn workflow_d_progress_is_reported_on_the_card() {
         json!({ "card": card["id"], "comment": id, "text": "Better words" }),
     )
     .await;
-    a.call(
+    a.approved(
+        &owner,
         "delete_comment",
         json!({ "card": card["id"], "comment": id, "confirm": true }),
     )
     .await;
-    a.call(
+    a.approved(
+        &owner,
         "delete_checklist_item",
         json!({ "card": card["id"], "item": "Docs", "confirm": true }),
     )
@@ -491,7 +493,8 @@ async fn workflow_d_progress_is_reported_on_the_card() {
     )
     .await;
     let gone = a
-        .call(
+        .approved(
+            &owner,
             "delete_checklist",
             json!({ "card": card["id"], "checklist": "plan", "confirm": true }),
         )
@@ -874,7 +877,8 @@ async fn lists_labels_and_cards_across_boards() {
         .refused("delete_label", json!({ "board": b.board, "label": "Bug" }))
         .await;
     assert_eq!(e["code"], "invalid_arguments");
-    a.call(
+    a.approved(
+        &owner,
         "delete_label",
         json!({ "board": b.board, "label": "Bug", "confirm": true }),
     )

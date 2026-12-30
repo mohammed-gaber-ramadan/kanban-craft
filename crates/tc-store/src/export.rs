@@ -390,6 +390,17 @@ pub const LEFT_OUT_TABLES: &[(&str, &str)] = &[
     ("removed_files", "files waiting to be cleaned up"),
     ("access_tokens", "sign-in secrets"),
     ("agent_requests", "remembered answers to AI clients"),
+    ("agent_approvals", "personal, and over within minutes"),
+    (
+        "ai_connections",
+        "one person's own sign-in at an AI provider",
+    ),
+    ("ai_system_provider", "settings of the whole installation"),
+    (
+        "ai_system_workspaces",
+        "decided by the administrator of an installation",
+    ),
+    ("ai_usage", "what the installation's AI provider cost"),
     ("oauth_clients", "sign-in of AI clients"),
     ("oauth_codes", "sign-in secrets"),
     ("oauth_secrets", "sign-in secrets"),
@@ -427,6 +438,11 @@ pub const LEFT_OUT_COLUMNS: &[(&str, &str, &str)] = &[
         "a file that isn't there isn't in the export either",
     ),
     ("boards", "event_seq", "counter for live updates"),
+    (
+        "activities",
+        "via",
+        "the name somebody gave their own AI connection",
+    ),
     ("cards", "search", "search index, made from the text"),
     ("comments", "search", "search index, made from the text"),
 ];

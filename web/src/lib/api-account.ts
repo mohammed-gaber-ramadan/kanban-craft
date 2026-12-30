@@ -85,6 +85,8 @@ export interface Assessment {
 export interface Installation {
   security_log_days: number;
   security_log_range: [number, number];
+  /** Whether people may use a ChatGPT plan of their own, and why nobody can. */
+  personal_ai: { allowed: boolean; impossible: string | null };
   recovery: { method: "email" | "administrator"; from: string | null; site: string };
 }
 

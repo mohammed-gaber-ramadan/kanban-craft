@@ -134,6 +134,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
                 Ok(_) => {}
                 Err(e) => tracing::warn!(error = %e, "security log cleanup failed"),
             }
+            match housekeeping.prune_ai_usage().await {
+                Ok(n) if n > 0 => tracing::info!(removed = n, "old usage records removed"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "usage record cleanup failed"),
+            }
             tc_http::retention::remove_files(&housekeeper).await;
         }
     });
@@ -142,10 +147,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let tunnel = state.tunnel.clone();
     state.exports.clean_up().await;
     state.imports.clean_up(&state).await;
+    state.ai.tidy(&state.db).await;
     // The automation scheduler (scheduled, due-date and rule runs).
     if state.settings.automation.worker {
         tc_http::automation::spawn_worker(state.clone());
     }
+    tc_http::backups::spawn_automatic(state.clone());
     let app = router(state);
     let listener = tokio::net::TcpListener::bind(config.bind)
         .await

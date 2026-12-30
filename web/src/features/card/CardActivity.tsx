@@ -218,6 +218,11 @@ export function CardActivity({ data, tab, people, editable, shownComment, api }:
                 {t(`priority.${PRIORITY_KEY[to]}`)}
               </span>
             )}
+            {a.via && (
+              <span className="ms-1 rounded bg-muted px-1 text-xs text-muted-foreground" data-testid="via-client">
+                {tt("activity.viaClient", "via {{name}}", { name: a.via })}
+              </span>
+            )}
             {a.automation_name && (
               <span className="ms-1 rounded bg-muted px-1 text-xs text-muted-foreground" data-testid="via-automation">
                 {tt("activity.via", "via automation “{{name}}”", { name: a.automation_name })}

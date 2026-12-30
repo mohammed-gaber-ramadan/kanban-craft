@@ -3,6 +3,8 @@
 The page where you let an AI assistant, such as Claude or Codex, work with your boards. Phase 1G; not in a release
 yet. Open it from your account menu (top right), or press Ctrl+K and type “Developer integrations”.
 
+This page is for assistants that work with your boards from **their** app over MCP. **Crafty**, the assistant inside Kanban Craft, is separate: it prepares changes for the person to confirm and uses either **Organization Claude** (set up by an administrator under **Instance administration → AI providers**) or your own ChatGPT plan (set up under **My account → AI connections**). None of these connections enables the others.
+
 An assistant acts **as you**. It sees what you see and can never do more than you can. You decide how much less.
 
 ## Connection (MCP)
@@ -25,10 +27,10 @@ A token is a password for one client. Make one for each client and computer, so 
 
    | Permission | Allows |
    |---|---|
-   | Change cards | Create, edit, move and archive cards and lists; labels, dates, checklists, comments, attachments |
-   | Manage workspaces and boards | Create, rename, archive and restore them |
-   | Run automation buttons | Press the buttons a board already has |
-   | Delete for good | Delete checklists, items, comments, attachments and labels. Can't be undone |
+   | Change cards | Edit cards and lists, including Related and Duplicate links, checklist reminders, saved filters, templates and CSV import previews. |
+   | Manage workspaces and boards | Manage workspaces and boards, copy boards, configure custom fields and prepare workspace imports. |
+   | Run and prepare automations | Run buttons and prepare rules. Turning rules on or off requires approval. |
+   | Delete for good | Permanently delete items such as labels, checklists, saved filters, templates and automations. Requires approval. |
 
 3. Choose all your workspaces or only some, and when the token expires.
 4. **Copy the token now.** It is shown only this once; Kanban Craft keeps no copy it could show again.

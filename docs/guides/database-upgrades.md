@@ -36,6 +36,15 @@ every table was the same afterwards.
 They only add. PostgreSQL writes the table of comments once more for number 17; the time depends on how many there are. A program of
 v0.4.0 or the internal account-security candidate refuses the upgraded database.
 
+## v0.6.0 Alpha Part 1
+
+| Migration | Change | Existing data |
+|---|---|---|
+| 21 `assistant_approvals` | Table `agent_approvals`; column `activities.via`, the client a change came through | Nothing changes. Earlier history says nothing about clients |
+| 22 `personal_ai_connections` | Table `ai_connections`; column `instance_state.personal_ai` | Nothing is connected |
+
+They only add. A program of v0.5.0 refuses the upgraded database.
+
 ## Old start dates
 
 Until now a start was a day. The app stored the midnight of that day in the time zone of whoever chose it, and didn't

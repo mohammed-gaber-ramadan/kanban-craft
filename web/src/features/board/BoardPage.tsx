@@ -52,6 +52,8 @@ const BoardSettingsDialog = lazy(() => import("./BoardSettingsDialog"));
 const ArchivedSheet = lazy(() => import("./ArchivedSheet"));
 const BoardAccessSheet = lazy(() => import("./BoardAccessSheet"));
 const BoardMenu = lazy(() => import("./BoardMenu"));
+const AskCrafty = lazy(() => import("@/features/ai/AskCrafty"));
+const AgentPanel = lazy(() => import("@/features/ai/AgentPanel"));
 // The view switcher and filter bar arrive with the board data (on demand, to keep
 // the first board load small).
 const BoardToolbar = lazy(() => import("./BoardToolbar"));
@@ -204,6 +206,8 @@ export function BoardPage() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [menuLoaded, setMenuLoaded] = useState(false);
+  // Null until it is first opened; its conversation lasts while the board is open.
+  const [agentOpen, setAgentOpen] = useState<boolean | null>(null);
   const [panel, setPanel] = useState<
     | "filters"
     | "insights"
@@ -255,7 +259,8 @@ export function BoardPage() {
   useEffect(() => {
     const closed = openCardId.current;
     openCardId.current = cardId;
-    if (!closed || cardId) return;
+    // Crafty takes it back itself.
+    if (!closed || cardId || agentOpen) return;
     const id = lastOpened.current ?? closed;
     const timer = window.setTimeout(() => {
       document
@@ -263,7 +268,7 @@ export function BoardPage() {
         ?.focus({ preventScroll: true });
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [cardId]);
+  }, [cardId, agentOpen]);
 
   async function toggleFavorite() {
     if (!data) return;
@@ -412,10 +417,12 @@ export function BoardPage() {
               <span className="sr-only md:hidden">{t("board.settings")}</span>
             </Button>
           )}
-          {data && !readOnly && (
+          {data && (
             <Suspense fallback={menuButton}>
               {menuLoaded ? (
                 <BoardMenu
+                  canEdit={!readOnly}
+                  onAgent={() => setAgentOpen(true)}
                   onArchived={() => setArchivedOpen(true)}
                   onSaveTemplate={() => setPanel("save-template")}
                   onImportCsv={() => setPanel("import-csv")}
@@ -484,7 +491,11 @@ export function BoardPage() {
       )}
       {data && shownBoard && (
         <div
-          className="board-surface flex min-h-0 flex-1 flex-col"
+          className={cn(
+            "board-surface flex min-h-0 flex-1 flex-col",
+            // The last lists stay in reach beside the assistant.
+            agentOpen && !cardId && "lg:pe-[27.5rem] lg:[--beside:27rem]",
+          )}
           data-testid="board-surface"
           {...surfaceProps(shownBackground)}
         >
@@ -519,6 +530,7 @@ export function BoardPage() {
                 <TableView
                   workspaceId={workspaceId}
                   board={shownBoard}
+                  allCards={data.board.cards}
                   canEdit={!readOnly}
                   sort={view.sort}
                   onSort={(sort) => setView({ sort })}
@@ -533,6 +545,7 @@ export function BoardPage() {
                   view={view.view}
                   workspaceId={workspaceId}
                   board={shownBoard}
+                  allCards={data.board.cards}
                   canEdit={!readOnly}
                   me={me}
                   onOpenCard={openCard}
@@ -621,6 +634,20 @@ export function BoardPage() {
               }}
             />
           )}
+        {!agentOpen && !cardId && !selecting && data && (
+          <AskCrafty onOpen={() => setAgentOpen(true)} />
+        )}
+        {agentOpen !== null && data && (
+          <AgentPanel
+            workspaceId={workspaceId}
+            boardId={boardId}
+            open={agentOpen}
+            behind={!!cardId}
+            onOpenCard={openCard}
+            onChanged={actions.refresh}
+            onClose={() => setAgentOpen(false)}
+          />
+        )}
         {cardId && data && (
           <CardDetailsPanel
             key={cardId}

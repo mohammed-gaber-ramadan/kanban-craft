@@ -53,14 +53,14 @@ pub async fn update_workspace(ctx: &Ctx, args: &Value) -> R {
     Ok(out)
 }
 
-fn board_answer(ctx: &Ctx, ws: &Value, board: &Value, status: &str) -> Value {
+pub fn board_answer(ctx: &Ctx, ws: &Value, board: &Value, status: &str) -> Value {
     let mut out = short_board(ctx, ws, board);
     out["status"] = json!(status);
     out
 }
 
 /// The workspace row a board belongs to.
-async fn workspace_row(ctx: &Ctx, ws: Uuid) -> R {
+pub async fn workspace_row(ctx: &Ctx, ws: Uuid) -> R {
     let all = ctx.all_workspaces().await?;
     all.into_iter()
         .find(|w| id_of(&w["id"]) == ws)
@@ -193,7 +193,7 @@ fn on_board(ctx: &Ctx, board: &Board) -> Value {
     json!({ "board": { "id": board.id, "title": board.title(), "url": ctx.board_url(board.ws, board.id) } })
 }
 
-fn list_answer(ctx: &Ctx, board: &Board, list: &Value, status: &str) -> Value {
+pub fn list_answer(ctx: &Ctx, board: &Board, list: &Value, status: &str) -> Value {
     let mut out = on_board(ctx, board);
     out["status"] = json!(status);
     out["id"] = list["id"].clone();
@@ -215,6 +215,14 @@ pub async fn rename_list(ctx: &Ctx, args: &Value) -> R {
 }
 
 pub async fn move_list(ctx: &Ctx, args: &Value) -> R {
+    if s(args, "to_board").is_some() {
+        return super::copies::transfer_list(ctx, args).await;
+    }
+    place_list(ctx, args).await
+}
+
+/// Puts a list somewhere else on its own board.
+pub async fn place_list(ctx: &Ctx, args: &Value) -> R {
     let board = ctx.board(args).await?;
     let list = board.list(s(args, "list").unwrap_or(""))?;
     let rest: Vec<&Value> = board
@@ -351,7 +359,7 @@ pub async fn delete_label(ctx: &Ctx, args: &Value) -> R {
 // ---------------------------------------------------------------- checklists
 
 /// The start of an answer about something on a card.
-async fn on_card(ctx: &Ctx, at: &CardAt, status: &str) -> Value {
+pub async fn on_card(ctx: &Ctx, at: &CardAt, status: &str) -> Value {
     let title = ctx
         .detail(at)
         .await
@@ -364,7 +372,7 @@ async fn on_card(ctx: &Ctx, at: &CardAt, status: &str) -> Value {
     })
 }
 
-fn checklists(detail: &Value) -> &[Value] {
+pub fn checklists(detail: &Value) -> &[Value] {
     array(&detail["extras"], "checklists")
 }
 
@@ -472,7 +480,7 @@ pub async fn add_items(ctx: &Ctx, args: &Value) -> R {
 }
 
 /// Every item of a card, whichever checklist it is on.
-fn all_items(detail: &Value) -> Vec<Value> {
+pub fn all_items(detail: &Value) -> Vec<Value> {
     checklists(detail)
         .iter()
         .flat_map(|c| array(c, "items").iter().cloned())
@@ -529,8 +537,23 @@ pub async fn update_items(ctx: &Ctx, args: &Value) -> R {
                 }
                 (None, false) => {}
             }
+            match (
+                change["reminder_minutes"].as_i64(),
+                yes(change, "clear_reminder"),
+            ) {
+                (Some(_), true) => return Err(both("The reminder")),
+                (Some(n), false) => {
+                    body.insert("reminder_minutes".into(), json!(n));
+                }
+                (None, true) => {
+                    body.insert("reminder_minutes".into(), Value::Null);
+                }
+                (None, false) => {}
+            }
             if body.is_empty() {
-                return Err(nothing_to_change("text, done, assignee or due"));
+                return Err(nothing_to_change(
+                    "text, done, assignee, due or reminder_minutes",
+                ));
             }
             Ok((id_of(&item["id"]), Value::Object(body)))
         };
@@ -563,6 +586,7 @@ pub async fn update_items(ctx: &Ctx, args: &Value) -> R {
                 r["done"] = item["done"].clone();
                 r["assignee"] = item["assignee_name"].clone();
                 r["due"] = item["due_at"].clone();
+                r["reminder_minutes"] = item["reminder_minutes"].clone();
             }
         }
         let done = rows.iter().filter(|x| x["done"] == true).count();
@@ -753,7 +777,12 @@ pub async fn from_template(ctx: &Ctx, args: &Value) -> R {
         "/workspaces/{ws}/templates/{}/use",
         template["id"].as_str().unwrap_or("")
     );
-    let options = json!({ "timezone": s(args, "timezone") });
+    let options = json!({
+        "timezone": s(args, "timezone"),
+        "assignees": args["with_members"].as_bool(),
+        "dates": args["with_dates"].as_bool(),
+        "attachments": args["with_attachments"].as_bool(),
+    });
     if template["kind"] == "card" {
         let board = board.ok_or_else(|| {
             ToolError::new(
@@ -785,10 +814,13 @@ pub async fn from_template(ctx: &Ctx, args: &Value) -> R {
     let body = json!({
         "title": s(args, "title"),
         "with_cards": args["with_cards"].as_bool() != Some(false),
+        "private": yes(args, "private"),
         "options": options,
     });
     let v = ctx.call(Method::POST, &path, body).await?;
-    Ok(board_answer(ctx, &w, &v["board"], "created"))
+    let mut out = board_answer(ctx, &w, &v["board"], "created");
+    super::copies::say_skipped(&mut out, &v["skipped"]);
+    Ok(out)
 }
 
 pub async fn run_button(ctx: &Ctx, args: &Value) -> R {

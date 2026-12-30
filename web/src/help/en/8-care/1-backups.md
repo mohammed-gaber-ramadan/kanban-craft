@@ -1,47 +1,54 @@
 ---
 title: Backups and upgrades
-summary: Where your data is, how to back it up, and how to move to a new version.
-keywords: backup upgrade update version data folder preserve move computer postgres dump safe verify check export
+summary: Back up everything with one button, or automatically, and move to a new version or computer.
+keywords: backup backups automatic schedule daily weekly download zip upgrade update version data folder preserve move computer safe verify check delete export administrator
 ---
-## Where your data is
+A backup is a complete copy of an installation: every workspace, account, comment and uploaded file. Administrators make and manage them on the screen. Open your account menu, choose **Instance administration**, then **Backups and retention**.
 
-Everything is in the `.data` folder beside the program: the database, uploaded files and backups. The private passwords of the database are in `.env`. Kanban Craft sends none of it anywhere.
+![Backups in the instance administration](backups.webp)
 
 ## Make a backup
 
-1. Open the folder of Kanban Craft in the Explorer, type `powershell` in its address bar, and press <kbd>Enter</kbd>.
-2. Run:
+Choose **Back up now**. People can go on working meanwhile. When it is copied, Kanban Craft loads the copy once to be sure it works, and says so.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
-   ```
+## Have backups made automatically
 
-Kanban Craft can keep running, and your boards are only read. The backup is checked by loading it into a temporary database. Only when it ends with *Backup verified* is it good.
+1. Under **Automatic backups**, choose **Every day** or **Every week**.
+2. Choose the time, and how many automatic backups to keep. The oldest automatic one makes room; backups you make yourself always stay.
+3. Choose **Save**.
 
-You find it in `.data\backups`, as three files with the same name:
+If the computer is off at that time, the backup is made when Kanban Craft runs again. If one fails, the page says why and what to do.
 
-| File | Holds |
-|---|---|
-| `….dump` | The database |
-| `….attachments.zip` | The uploaded files |
-| `….json` | The version, counts and checksums, to check the other two |
+## Your backups
 
-> [!TIP]
-> Copy all three to another disk from time to time. A backup on the same disk doesn’t help if the disk breaks.
+Each backup shows when and how it was made, what is in it, and whether it can be loaded:
+
+- **Restore…** goes back to it. [Restore your data](help:restore-backup) explains what happens.
+- **Download** makes one ZIP file of it, after you enter your password.
+- **Check** makes sure that its files are complete and undamaged.
+- **Delete** removes it for good. Your present data stays.
+
+Kanban Craft makes some by itself, too: before an update and before a restore.
+
+## Keep a copy somewhere else
+
+A backup on the same disk doesn’t help when that disk breaks. Choose **Download** now and then, and keep the file on an external drive or another safe place.
 
 > [!WARNING]
 > Keep backups private. They hold every board of everyone, private ones too, email addresses, and scrambled passwords.
 
-## Try it out
+## Where your data is
 
-A backup is only worth something if it can be loaded. [Restore your data](help:restore-backup) shows how to try that beside your data, without changing anything. Do it once now, and again every few months.
+Everything is in the `.data` folder beside the program: the database, uploaded files and backups. The private passwords of the database are in `.env`. Kanban Craft sends none of it anywhere, except the board you ask [Crafty](help:crafty) or [another assistant](help:ai-assistants) about.
+
+A backup holds no settings from `.env`, no keys for AI services, and no ChatGPT sign-ins.
 
 ## A backup or an export?
 
 | | Backup | [Export](help:export) |
 |---|---|---|
 | Holds | The whole installation, with accounts and settings | One workspace |
-| Made by | Whoever has access to the computer | Owners and admins of the workspace, on the screen |
+| Made by | Administrators of the installation | Owners and admins of the workspace |
 | For | Getting everything back after a loss | Keeping a copy, or using the data elsewhere |
 | Can be loaded again | Yes, as a whole | Yes, as a [new workspace](help:import-workspace) |
 
@@ -60,3 +67,7 @@ Before it changes your data, the new version makes a backup and checks it. If th
 ## Move to another computer
 
 Stop Kanban Craft, copy the whole folder with `.data` and `.env` to the other computer, and start it there. If you only have a backup, [load it there](help:restore-backup#on-another-computer).
+
+## If the page says that backups are made elsewhere
+
+The buttons are there when Kanban Craft runs on Windows with its own database, started with `Start Kanban Craft.bat`. On a server that is set up differently, whoever runs it takes care of backups.

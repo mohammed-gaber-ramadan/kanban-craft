@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { ROOT } from "./env";
 
-export const SCREENSHOTS = path.join(ROOT, "docs", "reports", "screenshots");
+export const SCREENSHOTS = process.env.TC_E2E_SCREENSHOTS ?? path.join(ROOT, "docs", "reports", "screenshots");
 
 export function lane(page: Page, title: string): Locator {
   return page.locator(`[data-testid="lane"][data-list-title="${title}"]`);

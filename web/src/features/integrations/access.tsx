@@ -31,11 +31,11 @@ export const asRequest = (a: Access): NewAccessToken => ({
 export const scopeText = (tt: TT): Record<Scope, { title: string; hint: string }> => ({
   write: {
     title: tt("dev.scopeWrite", "Change cards"),
-    hint: tt("dev.scopeWriteHint", "Create, edit, move and archive cards and lists; labels, dates, checklists, comments and attachments"),
+    hint: tt("dev.scopeWriteHint", "Edit cards and lists, including Related and Duplicate links, checklist reminders, saved filters, templates and CSV import previews."),
   },
-  boards: { title: tt("dev.scopeBoards", "Manage workspaces and boards"), hint: tt("dev.scopeBoardsHint", "Create, rename, archive and restore them") },
-  automation: { title: tt("dev.scopeAutomation", "Run automation buttons"), hint: tt("dev.scopeAutomationHint", "Press the buttons a board already has") },
-  delete: { title: tt("dev.scopeDelete", "Delete for good"), hint: tt("dev.scopeDeleteHint", "Checklists, items, comments, attachments and labels; this can’t be undone") },
+  boards: { title: tt("dev.scopeBoards", "Manage workspaces and boards"), hint: tt("dev.scopeBoardsHint", "Manage workspaces and boards, copy boards, configure custom fields and prepare workspace imports.") },
+  automation: { title: tt("dev.scopeAutomation", "Run and prepare automations"), hint: tt("dev.scopeAutomationHint", "Run buttons and prepare rules. Turning rules on or off requires approval.") },
+  delete: { title: tt("dev.scopeDelete", "Delete for good"), hint: tt("dev.scopeDeleteHint", "Permanently delete items such as labels, checklists, saved filters, templates and automations. Requires approval.") },
 });
 
 const option = "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm has-checked:border-primary/60 has-checked:bg-primary/5";

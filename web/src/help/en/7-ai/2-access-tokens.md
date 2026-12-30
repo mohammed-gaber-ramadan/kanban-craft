@@ -30,10 +30,10 @@ Reading is always included. Add only what you need:
 
 | Permission | Allows | Recommended |
 |---|---|---|
-| **Change cards** | Create, edit, move and archive cards and lists; labels, dates, checklists, comments and attachments | For everyday work |
-| **Manage workspaces and boards** | Create, rename, archive and restore them | Only if it should set up boards |
-| **Run automation buttons** | Press the buttons a board already has | If you use [buttons](help:automation#buttons) |
-| **Delete for good** | Remove checklists, items, comments, attachments and labels | Better not |
+| **Change cards** | Edit cards and lists, including Related and Duplicate links, checklist reminders, saved filters, templates and CSV import previews. | For everyday work |
+| **Manage workspaces and boards** | Manage workspaces and boards, copy boards, configure custom fields and prepare workspace imports. | Only if it should set up boards |
+| **Run and prepare automations** | Run buttons and prepare rules. Turning rules on or off requires approval. | If you use [buttons](help:automation#buttons) |
+| **Delete for good** | Permanently delete items such as labels, checklists, saved filters, templates and automations. Requires approval. | Better not |
 
 To look around safely first, choose none of them. Permissions of an existing token can’t be changed; create a new one.
 

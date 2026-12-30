@@ -34,6 +34,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tc_core::permissions::Action;
 use tc_core::validation;
+use tc_store::identity::User;
 use tc_store::import::{
     check, refuse, scan, Checkup, FileCheck, Included, Index, NotIncluded, Plan, Refusal, Stop,
     Summary,
@@ -227,8 +228,20 @@ pub async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    let user = who.user;
     let file_name = validation::attachment_name(&q.name)?;
+    let id = take_in(&state, who.user, file_name, &headers, body).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!({ "id": id }))).into_response())
+}
+
+/// Receives a person's file and starts to check it, for the import page or for
+/// an import their assistant prepared.
+pub(crate) async fn take_in(
+    state: &AppState,
+    user: User,
+    file_name: String,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<Uuid, ApiError> {
     let limit = state.settings.workspace_storage_bytes + MAX_DATA_BYTES;
     let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "import_file_too_large");
     let declared = headers
@@ -306,7 +319,7 @@ pub async fn upload(
     lock(&imports.jobs).insert(id, job.clone());
     tracing::info!(import = %id, user = %user.id, bytes, "file to import received");
     tokio::spawn(look(state.clone(), job, user.email));
-    Ok((StatusCode::ACCEPTED, Json(json!({ "id": id }))).into_response())
+    Ok(id)
 }
 
 enum Received {
@@ -983,6 +996,11 @@ fn shown(job: &Job) -> Value {
     out
 }
 
+/// How a person's own import stands.
+pub(crate) fn outcome(state: &AppState, user: Uuid, id: Uuid) -> Option<Value> {
+    own(state, user, id).ok().map(|job| shown(&job))
+}
+
 /// One's own import, if there is one: closing the page doesn't stop it.
 pub async fn list(State(state): State<AppState>, who: AtBrowser) -> Result<Response, ApiError> {
     let mine: Vec<Arc<Job>> = lock(&state.imports.jobs)
@@ -1017,6 +1035,9 @@ pub async fn remove(
     if job.working() {
         job.cancelled.store(true, Ordering::Relaxed);
     } else {
+        state
+            .handoffs
+            .job_put_away(who.user.id, id, outcome(&state, who.user.id, id));
         state.imports.discard(id).await;
     }
     Ok(StatusCode::NO_CONTENT.into_response())

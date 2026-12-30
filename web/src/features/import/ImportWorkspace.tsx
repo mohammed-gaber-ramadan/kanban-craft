@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select";
 import { useText } from "@/features/v3/text";
+import { handoffs, type Handoff } from "@/lib/api-approvals";
 import { imports as api, type ImportJob, type ImportPreview } from "@/lib/api-imports";
 import { formatDateTime } from "@/lib/i18n";
 import { navigate } from "@/lib/router";
@@ -26,18 +27,26 @@ import { codeOf, problemText, refusalPlace, refusalText } from "./importText";
 const KEY = ["workspace-imports"];
 const moving = (j?: ImportJob) => j?.status === "checking" || j?.status === "importing";
 
-export default function ImportWorkspaceDialog({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
+interface Props {
+  onClose: () => void;
+  onDone?: () => void;
+  /** Prepared by an AI client, maybe with the file. */
+  handoff?: Handoff;
+}
+
+export default function ImportWorkspaceDialog(props: Props) {
+  const { onClose } = props;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="import-workspace-dialog">
-        <ImportWorkspace onClose={onClose} onDone={onDone} />
+        <ImportWorkspace {...props} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** The inside of the dialog, for a window that is open already. */
-export function ImportWorkspace({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
+export function ImportWorkspace({ onClose, onDone, handoff }: Props) {
   const { t, tt } = useText();
   const qc = useQueryClient();
   const [sending, setSending] = useState(false);
@@ -48,7 +57,9 @@ export function ImportWorkspace({ onClose, onDone }: { onClose: () => void; onDo
     staleTime: 0,
     refetchInterval: (q) => (q.state.data?.imports.some(moving) ? 700 : false),
   });
-  const job = data?.imports[0];
+  const [sent, setSent] = useState(handoff?.import_id ?? null);
+  // For a prepared import only its own file counts, not one looked at earlier.
+  const job = handoff ? data?.imports.find((j) => j.id === sent) : data?.imports[0];
   const status = sending ? "sending" : job?.status;
 
   // The new workspace shows in the menu as soon as it is there.
@@ -83,7 +94,10 @@ export function ImportWorkspace({ onClose, onDone }: { onClose: () => void; onDo
     setSending(true);
     await act(async () => {
       await forget();
-      await api.send(file);
+      const { id } = await api.send(file);
+      if (!handoff) return;
+      await handoffs.attach(handoff.id, id);
+      setSent(id);
     });
     setSending(false);
   }

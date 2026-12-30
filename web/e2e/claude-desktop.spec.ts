@@ -157,7 +157,7 @@ test("Claude Desktop: from the download to a finished checklist, then expired an
   const tools = await claude.tools();
   // All but what this token doesn't allow.
   const listed = JSON.parse(fs.readFileSync(path.join(unpacked, "manifest.json"), "utf8")).tools.map((t: { name: string }) => t.name) as string[];
-  expect(listed).toHaveLength(51);
+  expect(listed).toHaveLength(86);
   expect(tools.every((t) => listed.includes(t))).toBe(true);
   expect(listed.filter((t) => !tools.includes(t)).every((t) => t.startsWith("delete_"))).toBe(true);
 

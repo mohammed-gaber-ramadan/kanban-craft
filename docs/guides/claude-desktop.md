@@ -3,11 +3,13 @@
 Work with your boards in ordinary conversations. You install a small extension once; there are no commands and no
 settings files. Not in a release yet. Decision record: [ADR-0030](../adr/0030-claude-desktop-extension.md).
 
+> **Note:** Connecting Claude Desktop over MCP uses your own Claude account and an access token. It is separate from **Organization Claude** (which Crafty, the assistant inside Kanban Craft, can use through a Claude Console Developer API key configured in **Instance administration → AI providers**).
+
 | | |
 |---|---|
 | Needs | Windows 10 or 11 (64-bit), Claude Desktop, and Kanban Craft running |
 | Installs | One program of about 1 MB, kept and removed by Claude Desktop. No Node.js, no Python |
-| Offers | The same 51 tools as every other client ([list](mcp-tools.md)), as far as your token allows |
+| Offers | The same 86 tools as every other client ([list](mcp-tools.md)), as far as your token allows |
 | Tested with | Claude Desktop, by the Product Owner; the extension's program also with the real Claude Code and Codex |
 
 ## Install

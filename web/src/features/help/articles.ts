@@ -19,5 +19,8 @@ export const CATEGORIES: { id: string; title: string; summary: string }[] = cate
 /** Width and height of each picture, written by e2e/help-pictures.spec.ts. */
 export const PICTURES: Record<string, number[]> = picturesJson;
 
-export const articleBySlug = (slug: string) => ARTICLES.find((a) => a.slug === slug);
+/** Articles that got another name, so that old links and bookmarks still work. */
+const RENAMED: Record<string, string> = { "project-agent": "crafty" };
+
+export const articleBySlug = (slug: string) => ARTICLES.find((a) => a.slug === (RENAMED[slug] ?? slug));
 export const inCategory = (id: string) => ARTICLES.filter((a) => a.category === id);

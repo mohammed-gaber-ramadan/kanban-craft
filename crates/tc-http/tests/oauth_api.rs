@@ -319,7 +319,7 @@ async fn the_person_decides_and_the_connection_works_like_a_token() {
     // Every tool says what it needs and whether it reads, writes or destroys.
     let r = a.rpc("tools/list", json!({})).await;
     let tools = r.body["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 51);
+    assert_eq!(tools.len(), 86);
     for t in tools {
         assert_eq!(t["_meta"]["securitySchemes"][0]["type"], "oauth2", "{t}");
         for hint in ["readOnlyHint", "destructiveHint", "openWorldHint"] {

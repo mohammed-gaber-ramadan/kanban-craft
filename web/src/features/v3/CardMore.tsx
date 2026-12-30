@@ -2,11 +2,10 @@
 // turned-on extensions (time and estimate, votes, repetition). Links to other
 // cards are in features/card/Relations.tsx.
 // Unused optional sections stay away until chosen under "Add".
-import { Imported } from "@/features/import/Imported";
 import "@/lib/i18n-extra";
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, MapPinIcon, MapPinnedIcon, PencilIcon, RepeatIcon, TextCursorInputIcon, ThumbsUpIcon, TimerIcon, Trash2Icon } from "lucide-react";
+import { ExternalLinkIcon, MapPinIcon, MapPinnedIcon, PencilIcon, RepeatIcon, TextCursorInputIcon, ThumbsUpIcon, TimerIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
@@ -19,8 +18,9 @@ import { keys } from "@/app/queries";
 import { Section } from "@/features/card/CardSections";
 import { relationGroups, RelationsSection } from "@/features/card/Relations";
 import { inFieldOrder, optionColors } from "./fieldFormat";
-import { duration, useText } from "./text";
-import { userZone } from "@/lib/dates";
+import { RepeatBlock } from "./RepeatBlock";
+import { useText } from "./text";
+import { TimeBlock } from "./TimeBlock";
 
 /** Sections that are only shown when used, or when chosen under "Add". */
 export type OptionalSection = "location" | "time" | "repeat";
@@ -80,6 +80,7 @@ interface Props {
 export function CardMore({ workspaceId, board, cardId, more, dates, editable, opened, onDismiss, change, onOpenMap }: Props) {
   const { tt } = useText();
   const ext = more?.extensions ?? {};
+  const sunday = board.extensions?.["enhanced-calendar"]?.week_start === "sunday";
   const fields = inFieldOrder(board.fields);
   const shown = optionalSections(more)
     .filter((x) => x.used || (editable && opened.includes(x.id)))
@@ -124,7 +125,7 @@ export function CardMore({ workspaceId, board, cardId, more, dates, editable, op
 
       {more && shown.includes("time") && (
         <Section id="time" testId="card-time" icon={<TimerIcon />} title={tt("card.time", "Time")}>
-          <TimeBlock more={more} editable={editable} change={change} ids={{ ws: workspaceId, board: board.id, card: cardId }} />
+          <TimeBlock more={more} editable={editable} change={change} ids={{ ws: workspaceId, board: board.id, card: cardId }} sunday={sunday} onDismiss={() => onDismiss("time")} />
         </Section>
       )}
 
@@ -153,22 +154,15 @@ export function CardMore({ workspaceId, board, cardId, more, dates, editable, op
 
       {more && shown.includes("repeat") && (
         <Section id="repeat" testId="card-repeat" icon={<RepeatIcon />} title={tt("card.repeat", "Repeat")}>
-          <p className="text-xs text-muted-foreground">{tt("card.repeatHelp", "When this card is completed, a new one is created with its dates moved on.")}</p>
-          <SelectField
-            className="w-44"
-            aria-label={tt("card.repeat", "Repeat")}
-            disabled={!editable}
-            value={more.recurrence?.unit ?? ""}
-            onValueChange={(v) =>
-              void change(() => v3.setRecurrence(workspaceId, board.id, cardId, v ? { unit: v as "day" | "week" | "month", every: more.recurrence?.every ?? 1, timezone: userZone() } : null))
+          <RepeatBlock
+            rule={more.recurrence}
+            dates={dates}
+            editable={editable}
+            sunday={sunday}
+            onSave={(rule) =>
+              change(() => v3.setRecurrence(workspaceId, board.id, cardId, rule), rule ? tt("repeat.saved", "Repeat saved.") : tt("repeat.stopped", "This card no longer repeats."))
             }
-            options={[
-              { value: "", label: tt("card.repeatNever", "Doesn’t repeat") },
-              { value: "day", label: tt("card.repeatDay", "Every day") },
-              { value: "week", label: tt("card.repeatWeek", "Every week") },
-              { value: "month", label: tt("card.repeatMonth", "Every month") },
-            ]}
-            data-testid="card-repeat-unit"
+            onDismiss={() => onDismiss("repeat")}
           />
         </Section>
       )}
@@ -406,91 +400,5 @@ function LocationBlock({
         </p>
       </div>
     </form>
-  );
-}
-
-function TimeBlock({ more, editable, change, ids }: { more: More; editable: boolean; change: Change; ids: { ws: string; board: string; card: string } }) {
-  const { tt } = useText();
-  const [estimate, setEstimate] = useState(more.estimate_minutes ? String(more.estimate_minutes / 60) : "");
-  const [minutes, setMinutes] = useState("");
-  const [note, setNote] = useState("");
-  const over = !!more.estimate_minutes && more.spent_minutes > more.estimate_minutes;
-  return (
-    <>
-      <p className={over ? "text-sm font-medium text-destructive" : "text-sm"} data-testid="card-time-summary">
-        {more.estimate_minutes
-          ? tt("card.timeSummary", "{{spent}} spent of {{estimate}} estimated", { spent: duration(more.spent_minutes), estimate: duration(more.estimate_minutes) })
-          : tt("card.timeSpent", "{{spent}} spent", { spent: duration(more.spent_minutes) })}
-      </p>
-      {editable && (
-        <div className="grid gap-2 @[34rem]:grid-cols-2">
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const h = estimate.trim() === "" ? null : Math.round(Number(estimate) * 60);
-              if (h === null || (Number.isFinite(h) && h >= 0)) void change(() => v3.setEstimate(ids.ws, ids.board, ids.card, h), tt("card.estimateSaved", "Estimate saved."));
-            }}
-          >
-            <label className="grid flex-1 gap-1 text-xs">
-              {tt("card.estimate", "Estimate (hours)")}
-              <Input type="number" min="0" step="0.25" value={estimate} onChange={(e) => setEstimate(e.target.value)} data-testid="card-estimate" />
-            </label>
-            <Button type="submit" size="sm" variant="secondary">
-              {tt("card.set", "Set")}
-            </Button>
-          </form>
-          <form
-            className="flex items-end gap-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const m = Math.round(Number(minutes));
-              if (!(m > 0)) return;
-              if (await change(() => v3.addTime(ids.ws, ids.board, ids.card, m, note), tt("card.timeLogged", "Time logged."))) {
-                setMinutes("");
-                setNote("");
-              }
-            }}
-          >
-            <label className="grid w-20 gap-1 text-xs">
-              {tt("card.minutes", "Minutes")}
-              <Input type="number" min="1" value={minutes} onChange={(e) => setMinutes(e.target.value)} data-testid="card-time-minutes" />
-            </label>
-            <label className="grid min-w-0 flex-1 gap-1 text-xs">
-              {tt("card.note", "Note")}
-              <Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
-            </label>
-            <Button type="submit" size="sm" variant="secondary" data-testid="card-time-log">
-              {tt("card.log", "Log")}
-            </Button>
-          </form>
-        </div>
-      )}
-      {more.time_entries.length > 0 && (
-        <ul className="grid grid-cols-1 gap-1 text-sm" data-testid="card-time-entries">
-          {more.time_entries.slice(0, 20).map((e) => (
-            <li key={e.id} className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 tabular-nums">{duration(e.minutes)}</span>
-              <span className="truncate text-muted-foreground">
-                {e.user_name} <Imported id={e.user_id} name={e.user_name} />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{e.note}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{e.spent_on}</span>
-              {editable && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="pointer-coarse:size-11"
-                  aria-label={tt("card.timeRemove", "Remove entry")}
-                  onClick={() => void change(() => v3.deleteTime(ids.ws, ids.board, ids.card, e.id))}
-                >
-                  <Trash2Icon aria-hidden="true" />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }

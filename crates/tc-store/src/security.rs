@@ -55,7 +55,21 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "integrations_revoked",
         ],
     ),
-    ("installation", &["security_log_changed", "backup_restored"]),
+    (
+        "installation",
+        &[
+            "security_log_changed",
+            "backup_made",
+            "backup_downloaded",
+            "backup_deleted",
+            "backup_schedule_changed",
+            "backup_restored",
+            "ai_key_set",
+            "ai_key_removed",
+            "ai_provider_changed",
+            "ai_provider_tested",
+        ],
+    ),
 ];
 
 pub fn group(kind: &str) -> &'static str {

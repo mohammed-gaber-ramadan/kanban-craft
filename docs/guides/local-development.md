@@ -30,7 +30,7 @@ licenses bans sources` and `gitleaks git` when they are present.
   before/after comparisons. It may contain personal data; keep it under `.data\`.
 - `scripts\restore-db.ps1 -Backup <file>` loads a backup beside the data and checks it; with `-InPlace` it replaces the data. See the
   [administrator guide](administrator.md#restore).
-- `node scripts/rehearse-restore.mjs` and `node scripts/rehearse-release-upgrade.mjs <folder of a published package>` do all of it with
+- `node scripts/rehearse-restore.mjs`, `node scripts/rehearse-app-backups.mjs` (the page "Backups and retention") and `node scripts/rehearse-release-upgrade.mjs <folder of a published package>` do all of it with
   throwaway installations that have their own database servers. The first is a gate of `scripts\ci.ps1`.
 
 ## 2. One-time setup
@@ -105,3 +105,31 @@ All settings are environment variables (see `.env.example`); each secret also ac
 
 `.env`, `.tools\` (PostgreSQL binaries, Cargo cache), `.data\` (database cluster, logs, app data),
 `target\`, `dist\`, `node_modules\`, test output. Lockfiles (`Cargo.lock`, `package-lock.json`) are committed.
+
+## 7. Close out a GitHub release
+
+The person or agent publishing Kanban Craft also handles local build cleanup. Follow these steps for each published release, including prereleases.
+
+1. Confirm the GitHub release points to the intended tag and commit. Verify that the published downloads are accessible and that their checksums match the release artifacts.
+2. Once local builds, tests, and packaging jobs that use the cache have stopped, measure free space on the project drive. On Windows, resolve the repository path and confirm that both cleanup targets are ordinary directories inside it. Skip cleanup if either path or its ancestors are redirected, if either cache contains a junction or symbolic link, or if a job is still using it.
+3. Use PowerShell with literal paths to remove only `app/target-ci/debug/incremental` and `app/target-ci/debug/deps` (relative to the Craft Anything project folder). Leave app data, configuration, backups, release and review packages, checksums, and source files in place. A missing cache directory can be skipped.
+4. Confirm the cache folders are gone and the release packages are intact. Measure free space again and include the amount recovered in the release handoff. If cleanup is deferred or blocked, record the reason in that handoff.
+
+Cargo recreates the files it needs during subsequent builds. The first build after cleanup may take longer.
+
+## 8. Run local checks efficiently
+
+1. Before starting, identify the candidate revision and check for an active run or existing results. Reuse passing checks when the code, test setup, and inputs relevant to those checks still match. Use a single runner for the same test setup.
+2. Run the required checks locally and write their output to a log. Wait for the process to exit and capture its exit status. Use process status or log timestamps for progress when needed. Read the final summary and the first actionable error for each failure, with more context only when needed to diagnose it.
+3. If a run is interrupted, retain its completed results and run the unfinished checks. Fix an identified issue before retrying its check. Recheck areas affected by changes and explain any need to repeat a full suite. If a blocker persists, report the exact failure and log path.
+4. Match the checks to the change while working, and run the complete set once, on the finished candidate:
+
+   | Changed | Check while working |
+   |---|---|
+   | Only documents or help texts | `npx vitest run src/features/help` |
+   | Only web code | `npx tsc -b`, ESLint, the web unit tests, and the browser specs of the changed pages |
+   | Only Rust code | `cargo check`, Clippy, and the test file of the changed part |
+   | Migrations, scripts or packaging | The above, plus the migration, restore or smoke check that covers it |
+
+5. Keep output small, for people and for AI assistants. Send logs to a file and read only the summary and the failures (`tail`, `grep`), never a complete log. Search before opening a file, open the part you need, and don't open again what hasn't changed. Run independent checks side by side; those that share a database or a port one after the other. Don't start helper agents for something a few commands can answer. Browser tests run in parts with `node scripts/e2e-parts.mjs`; after a change, name the ones it needs (`node scripts/e2e-parts.mjs agent backups`) instead of repeating the whole suite.
+6. Report the candidate revision, checks passed, failed, and still unverified, and the log paths. Keep live provider tests separate from the local suite so they run only when the task calls for them.

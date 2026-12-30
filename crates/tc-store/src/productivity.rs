@@ -176,6 +176,9 @@ pub struct FeedEntry {
     pub automation_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation_name: Option<String>,
+    /// The AI client the change came through.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -385,7 +388,7 @@ pub(crate) const WORK_COLUMNS: &str = "c.id, c.workspace_id, c.board_id, b.title
 const FEED_COLUMNS: &str = "a.id, a.workspace_id, a.board_id, b.title as board_title, a.card_id,
     c.title as card_title, coalesce(a.list_id, c.list_id) as list_id,
     coalesce(la.title, lc.title) as list_title, a.actor_id, coalesce(u.display_name, a.actor_name) as actor_name, u.avatar as actor_avatar,
-    a.kind, a.data, a.created_at, a.automation_id,
+    a.kind, a.data, a.created_at, a.automation_id, a.via,
     (select x.name from automations x where x.id = a.automation_id) as automation_name";
 
 const FEED_FROM: &str = "activities a

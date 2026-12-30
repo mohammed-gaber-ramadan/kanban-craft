@@ -14,13 +14,23 @@ You can let an AI assistant read and update your boards in an ordinary conversat
 | [Codex CLI](help:codex) | One command and an access token | Works; tried with the real program |
 | [ChatGPT](help:chatgpt) | A tunnel program from OpenAI, and signing in | **Preview**: not yet tried with a real ChatGPT account |
 
+[Crafty](help:crafty) is something else: it is the assistant inside Kanban Craft, on every board. It answers questions, prepares changes for you to confirm, and uses either [Organization Claude](help:organization-claude) (if your administrator enabled it) or your own ChatGPT plan. Connecting one of the assistants above doesn’t connect it, and the other way round.
+
 Other programs that speak MCP over *Streamable HTTP* and can send an access token may work too. They haven’t been tried.
 
 ## What it may do
 
 An assistant acts as you. It sees only what you see and can never do more than you can. You decide how much less, with [permissions](help:access-tokens#permissions).
 
-It has 51 tools for workspaces, boards, lists, cards, checklists, comments, attachments and automation buttons. It can’t manage members, change your account, or remove cards, lists and boards for good.
+It has 86 tools for workspaces, boards, lists, cards, links between cards, checklists, comments, attachments, custom fields, filters, templates, copies, imports and automations. It can’t manage members, change your account, or remove cards, lists and boards for good.
+
+## What it asks you first
+
+Some things need your own yes: removing something for good, turning an automation on or off, and changing one that is on. The assistant gives you a link. The page behind it says in plain words what would happen, and nothing happens before you choose **Approve**. An approval counts once, for exactly that change, for 15 minutes. If the thing has changed in the meantime, the assistant has to ask again. What is waiting for you is also listed in **Developer integrations**.
+
+An import works the same way: the assistant prepares it, and you choose or look at the file, check the preview and start it yourself.
+
+What an assistant does for you is recorded as yours, with the name of the token or app, such as “via Claude”. People on the board can read that name, so don’t put anything private in it.
 
 > [!WARNING]
 > What an assistant reads from your boards is sent to its maker, such as Anthropic or OpenAI, as part of your conversation. Limit the access to the workspaces it really needs.

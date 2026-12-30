@@ -287,7 +287,8 @@ pub async fn remove_blocker(
     dependency(state, user.id, ids, false).await
 }
 
-/// What blocks what on a board, for the Timeline's connecting lines.
+/// How the cards of a board relate: linked cards, and with the Dependencies
+/// extension what waits for what. For the Timeline's lines and the Table.
 pub async fn board_dependencies(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -295,8 +296,12 @@ pub async fn board_dependencies(
 ) -> Result<Response, ApiError> {
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
     require_board(&mut ws, board_id, BoardAction::View).await?;
-    ws.require_extension(board_id, "dependencies").await?;
-    let found = ws.board_dependencies(board_id).await?;
+    let blocking = ws
+        .enabled_extensions(board_id)
+        .await?
+        .into_iter()
+        .any(|(id, _)| id == "dependencies");
+    let found = ws.board_dependencies(board_id, blocking).await?;
     ws.commit().await?;
     Ok(Json(found).into_response())
 }

@@ -1011,8 +1011,14 @@ async fn finishing_a_blocker_tells_the_waiting_people_how_things_stand() {
         .await
         .status
         .is_success());
+    ok(link(&h, &b, &design, "related", &texts, &owner).await).await;
     let r = h.get(&format!("{}/dependencies", b.base()), &sam).await;
-    assert!(r.status.is_client_error());
+    assert_eq!(r.body["edges"], json!([]));
+    // Links between related cards don't need the extension.
+    assert_eq!(
+        r.body["links"],
+        json!([{ "kind": "related", "card_id": design, "other_id": texts }])
+    );
     let before = notices(&h, "blocker_done", &sam).await.len();
     complete(&h, &b, &texts, true, &owner).await;
     assert_eq!(notices(&h, "blocker_done", &sam).await.len(), before);

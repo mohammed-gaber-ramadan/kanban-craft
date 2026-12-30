@@ -17,11 +17,10 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 base64 = { workspace = true }
 dotenvy = { workspace = true, optional = true }
-tokio = { workspace = true, optional = true }
+tokio = { workspace = true }
 
 [features]
-test-support = ["dep:dotenvy", "dep:tokio"]
+test-support = ["dep:dotenvy"]
 
 [dev-dependencies]
-tokio = { workspace = true }
 tc-store = { path = ".", features = ["test-support"] }

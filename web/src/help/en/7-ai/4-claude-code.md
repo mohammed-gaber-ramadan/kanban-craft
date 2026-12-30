@@ -10,7 +10,7 @@ keywords: claude code cli terminal command powershell mcp add bearer json develo
 
 ## Connect
 
-1. [Create an access token](help:access-tokens#create-one). For everyday work choose **Change cards** and **Run automation buttons**.
+1. [Create an access token](help:access-tokens#create-one). For everyday work choose **Change cards** and **Run and prepare automations**.
 2. Run this in PowerShell or any terminal, with your token in place of `YOUR_TOKEN`. The **Developer integrations** page has the same command with your new token already in it.
 
    ```powershell

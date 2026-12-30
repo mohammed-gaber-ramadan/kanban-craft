@@ -6,12 +6,26 @@
 //! * `cards`: creating, changing and moving cards, one or many.
 //! * `write`: everything else that changes something.
 //! * `describe`: automations in words.
+//! * `links`, `filters`, `automations`, `copies`, `fields`, `imports`: the
+//!   website's workflows of these names.
+//! * `approve`: what a person has to approve themselves first.
 
+mod approve;
+mod automations;
 mod cards;
+mod copies;
 mod describe;
+mod fields;
+mod filters;
 mod find;
+mod imports;
+mod links;
 mod read;
 mod write;
+
+pub use automations::{comparisons, due_states, ACTIONS, CONDITIONS, EVENTS};
+pub use copies::{BOARD_PARTS, CARD_PARTS};
+pub use filters::names as filter_names;
 
 use super::catalog::{Kind, Tool};
 use crate::session::Agent;
@@ -56,7 +70,7 @@ impl ToolError {
         let right = match scope {
             "write" => "change cards, lists and labels",
             "boards" => "manage workspaces and boards",
-            "automation" => "run automation buttons",
+            "automation" => "run automation buttons or prepare automations",
             "delete" => "delete things for good",
             other => other,
         };
@@ -78,6 +92,19 @@ impl ToolError {
         v.insert("code".into(), json!(self.code));
         v.insert("message".into(), json!(self.message));
         Value::Object(v)
+    }
+
+    /// For people: the message, and what is wrong with each part.
+    pub fn readable(&self) -> String {
+        let parts = self.details.get("problems").and_then(Value::as_array);
+        let mut out = vec![self.message.as_str()];
+        out.extend(
+            parts
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p["message"].as_str()),
+        );
+        out.join(" ")
     }
 
     pub fn into_json(self) -> Value {
@@ -124,6 +151,20 @@ pub fn explain(code: &str, field: Option<&str>, status: u16) -> ToolError {
         "time_skipped" => "This local time doesn't exist: the clocks jump over it that day. Choose a time an hour earlier or later.".into(),
         "invalid_template" => "The template can't be used like this.".into(),
         "card_required" => "This button works on a card: say which one with `card`.".into(),
+        "self_link" => "A card can't be linked to itself.".into(),
+        "duplicate_cycle" => "These cards would be duplicates of each other in a circle. Look at get_card for how they are linked now.".into(),
+        "already_linked" => "These two cards are already linked in another way. Take that link off with remove_card_link first.".into(),
+        "too_many_links" => "One of the cards has reached its limit of links.".into(),
+        "dependency_cycle" => "The cards would wait for each other in a circle.".into(),
+        "extension_disabled" => "This needs an extension that is off for this board. Someone who manages the board can turn it on in the board menu under Extensions.".into(),
+        "name_taken" | "filter_exists" => format!("The name is already used here{about}. Choose another one."),
+        "unknown_list" | "unknown_label" | "unknown_field" | "unknown_person" | "unknown_template" => "It refers to something that isn't on this board any more. Read the board again.".into(),
+        "card_action_without_card" => "A rule about lists has no card, so it can only create cards, sort a list or send a summary.".into(),
+        "conditions_too_deep" => "Groups of conditions can only be nested twice.".into(),
+        "too_many_automations" => "The board has reached its limit of automations.".into(),
+        "invalid_schedule" => "The schedule isn't complete: it needs `every` and `at` (HH:MM), with `on_days` for a week or `day_of_month` for a month.".into(),
+        "invalid_field_value" => "The value doesn't fit this custom field's type.".into(),
+        "template_too_large" => "It is too large for a template.".into(),
         "restricted_token" => "This token is limited to certain workspaces, so it can't create new ones.".into(),
         "required" => format!("It can't be empty{about}."),
         "too_long" => format!("The text is too long{about}."),
@@ -267,6 +308,16 @@ impl Ctx {
         self.identity.user.id
     }
 
+    /// The connection's name as the history of cards shows it.
+    pub fn via(&self) -> String {
+        let name: String = self.identity.token_name.trim().chars().take(80).collect();
+        if name.is_empty() {
+            "an assistant".into()
+        } else {
+            name
+        }
+    }
+
     /// One request to the REST API as the token's owner, inside this process.
     async fn send(&self, method: Method, path: &str, content_type: &str, body: Body) -> R {
         if method != Method::GET {
@@ -286,10 +337,9 @@ impl Ctx {
                 )
             })?;
         req.extensions_mut().insert(self.agent.clone());
-        let res = self
-            .api
-            .clone()
-            .oneshot(req)
+        // Whatever this changes says in the history which connection did it.
+        let res = tc_store::VIA
+            .scope(self.via(), self.api.clone().oneshot(req))
             .await
             .unwrap_or_else(|never| match never {});
         let status = res.status();
@@ -572,7 +622,11 @@ pub async fn run(mut ctx: Ctx, tool: &'static Tool, args: Value) -> R {
         .filter(|k| tool.kind == Kind::Create && !k.is_empty())
         .map(str::to_owned);
     let Some(key) = key else {
-        let out = dispatch(&ctx, tool, &args).await;
+        let out = if tool.input["properties"]["approval_id"].is_object() {
+            approve::gate(&ctx, tool, &args).await
+        } else {
+            dispatch(&ctx, tool, &args).await
+        };
         ctx.announce();
         return out;
     };
@@ -654,6 +708,14 @@ async fn dispatch(ctx: &Ctx, tool: &Tool, args: &Value) -> R {
         "get_my_work" => read::my_work(ctx, args).await,
         "list_card_buttons" => read::buttons(ctx, args).await,
         "list_templates" => read::templates(ctx, args).await,
+        "get_template" => copies::template(ctx, args).await,
+        "search_content" => filters::search(ctx, args).await,
+        "list_saved_filters" => filters::list(ctx, args).await,
+        "filter_cards" => filters::cards(ctx, args).await,
+        "list_automations" => automations::list(ctx, args).await,
+        "list_automation_runs" => automations::runs(ctx, args).await,
+        "list_archived" => copies::archived(ctx, args).await,
+        "get_import_status" => imports::status(ctx, args).await,
 
         "create_workspace" => write::create_workspace(ctx, args).await,
         "update_workspace" => write::update_workspace(ctx, args).await,
@@ -661,11 +723,18 @@ async fn dispatch(ctx: &Ctx, tool: &Tool, args: &Value) -> R {
         "update_board" => write::update_board(ctx, args).await,
         "archive_board" => write::archive_board(ctx, args).await,
         "restore_board" => write::restore_board(ctx, args).await,
+        "copy_board" => copies::copy_board(ctx, args).await,
+        "create_custom_field" => fields::create(ctx, args).await,
+        "update_custom_field" => fields::update(ctx, args).await,
+        "start_workspace_import" => imports::workspace(ctx, args).await,
         "create_lists" => write::create_lists(ctx, args).await,
         "rename_list" => write::rename_list(ctx, args).await,
         "move_list" => write::move_list(ctx, args).await,
         "archive_list" => write::archive_list(ctx, args).await,
         "restore_list" => write::restore_list(ctx, args).await,
+        "copy_list" => copies::copy_list(ctx, args).await,
+        "sort_list" => copies::sort_list(ctx, args).await,
+        "set_list_limit" => fields::list_limit(ctx, args).await,
 
         "create_card" => cards::create(ctx, args).await,
         "create_cards" => cards::create_many(ctx, args).await,
@@ -675,6 +744,16 @@ async fn dispatch(ctx: &Ctx, tool: &Tool, args: &Value) -> R {
         "duplicate_card" => cards::duplicate(ctx, args).await,
         "archive_cards" => cards::archive_many(ctx, args).await,
         "restore_card" => cards::restore(ctx, args).await,
+        "add_card_link" => links::add(ctx, args).await,
+        "remove_card_link" => links::remove(ctx, args).await,
+        "set_card_dependency" => links::dependency(ctx, args).await,
+        "set_card_fields" => fields::set(ctx, args).await,
+        "set_card_extras" => fields::extras(ctx, args).await,
+        "log_time" => fields::log_time(ctx, args).await,
+        "start_card_import" => imports::cards(ctx, args).await,
+
+        "save_filter" => filters::save(ctx, args).await,
+        "update_filter" => filters::update(ctx, args).await,
 
         "create_label" => write::create_label(ctx, args).await,
         "update_label" => write::update_label(ctx, args).await,
@@ -682,18 +761,29 @@ async fn dispatch(ctx: &Ctx, tool: &Tool, args: &Value) -> R {
         "rename_checklist" => write::rename_checklist(ctx, args).await,
         "add_checklist_items" => write::add_items(ctx, args).await,
         "update_checklist_items" => write::update_items(ctx, args).await,
+        "checklist_item_to_card" => copies::item_to_card(ctx, args).await,
         "add_comment" => write::add_comment(ctx, args).await,
         "update_comment" => write::update_comment(ctx, args).await,
         "add_link_attachment" => write::add_link(ctx, args).await,
         "add_file_attachment" => write::add_file(ctx, args).await,
         "create_from_template" => write::from_template(ctx, args).await,
+        "save_template" => copies::save_template(ctx, args).await,
+        "update_template" => copies::update_template(ctx, args).await,
         "run_card_button" => write::run_button(ctx, args).await,
+        "create_automation" => automations::create(ctx, args).await,
+        "update_automation" => automations::update(ctx, args).await,
+        "test_automation" => automations::test(ctx, args).await,
+        "set_automation_enabled" => automations::set_enabled(ctx, args).await,
 
         "delete_label" => write::delete_label(ctx, args).await,
         "delete_checklist" => write::delete_checklist(ctx, args).await,
         "delete_checklist_item" => write::delete_item(ctx, args).await,
         "delete_comment" => write::delete_comment(ctx, args).await,
         "delete_attachment" => write::delete_attachment(ctx, args).await,
+        "delete_custom_field" => fields::delete(ctx, args).await,
+        "delete_filter" => filters::delete(ctx, args).await,
+        "delete_template" => copies::delete_template(ctx, args).await,
+        "delete_automation" => automations::delete(ctx, args).await,
         other => Err(ToolError::new(
             "unknown_tool",
             format!("{other} isn't available."),

@@ -1,0 +1,576 @@
+{
+  "about": "Examples both the website (filters.shared.test.ts) and the server (board_filter.rs) must agree on. Days are read in UTC.",
+  "now": "2026-12-23T12:00:00Z",
+  "me": "0190f0a0-0000-7000-8000-00000000000a",
+  "text_matches": [
+    "0190f0a0-0004-7000-8000-000000000000"
+  ],
+  "fields": [
+    {
+      "id": "0190f0a0-0000-7000-8000-0000000000f1",
+      "name": "Points",
+      "kind": "number",
+      "options": []
+    },
+    {
+      "id": "0190f0a0-0000-7000-8000-0000000000f2",
+      "name": "Stage",
+      "kind": "dropdown",
+      "options": [
+        {
+          "id": "0190f0a0-0000-7000-8000-0000000000e1",
+          "label": "Draft",
+          "color": "gray"
+        },
+        {
+          "id": "0190f0a0-0000-7000-8000-0000000000e2",
+          "label": "Final",
+          "color": "gray"
+        }
+      ]
+    },
+    {
+      "id": "0190f0a0-0000-7000-8000-0000000000f3",
+      "name": "Client",
+      "kind": "text",
+      "options": []
+    },
+    {
+      "id": "0190f0a0-0000-7000-8000-0000000000f4",
+      "name": "Billable",
+      "kind": "checkbox",
+      "options": []
+    },
+    {
+      "id": "0190f0a0-0000-7000-8000-0000000000f5",
+      "name": "Signed",
+      "kind": "date",
+      "options": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "0190f0a0-0001-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "Launch plan",
+      "position": "C",
+      "version": 1,
+      "assignees": [
+        "0190f0a0-0000-7000-8000-00000000000a"
+      ],
+      "labels": [
+        "0190f0a0-0000-7000-8000-0000000000c1"
+      ],
+      "priority": 4,
+      "due_at": "2026-12-22T17:00:00Z",
+      "updated_at": "2026-12-20T00:00:00Z",
+      "fields": {
+        "0190f0a0-0000-7000-8000-0000000000f1": 5,
+        "0190f0a0-0000-7000-8000-0000000000f2": "0190f0a0-0000-7000-8000-0000000000e2",
+        "0190f0a0-0000-7000-8000-0000000000f3": "Northwind Ltd",
+        "0190f0a0-0000-7000-8000-0000000000f4": true,
+        "0190f0a0-0000-7000-8000-0000000000f5": "2026-12-01"
+      },
+      "votes": 1,
+      "blockers": 1
+    },
+    {
+      "id": "0190f0a0-0002-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "Release notes 10",
+      "position": "A",
+      "version": 1,
+      "assignees": [
+        "0190f0a0-0000-7000-8000-00000000000a",
+        "0190f0a0-0000-7000-8000-00000000000b"
+      ],
+      "labels": [
+        "0190f0a0-0000-7000-8000-0000000000c2"
+      ],
+      "priority": 3,
+      "due_at": "2026-12-23T17:00:00Z",
+      "updated_at": "2026-12-22T00:00:00Z",
+      "fields": {
+        "0190f0a0-0000-7000-8000-0000000000f1": 12.5,
+        "0190f0a0-0000-7000-8000-0000000000f2": "0190f0a0-0000-7000-8000-0000000000e1",
+        "0190f0a0-0000-7000-8000-0000000000f3": "contoso"
+      },
+      "votes": 3,
+      "blocking": 2
+    },
+    {
+      "id": "0190f0a0-0003-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "release notes 9",
+      "position": "B",
+      "version": 1,
+      "labels": [
+        "0190f0a0-0000-7000-8000-0000000000c1",
+        "0190f0a0-0000-7000-8000-0000000000c2"
+      ],
+      "priority": 1,
+      "due_at": "2026-12-27T09:00:00Z",
+      "updated_at": "2026-12-21T00:00:00Z",
+      "related": 1,
+      "fields": {
+        "0190f0a0-0000-7000-8000-0000000000f4": false,
+        "0190f0a0-0000-7000-8000-0000000000f5": "2027-01-05"
+      }
+    },
+    {
+      "id": "0190f0a0-0004-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "Hidden words",
+      "position": "E",
+      "version": 1,
+      "assignees": [
+        "0190f0a0-0000-7000-8000-00000000000b"
+      ],
+      "due_at": "2026-12-28T00:00:00Z",
+      "due_complete": false,
+      "duplicate": true
+    },
+    {
+      "id": "0190f0a0-0005-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "Finished late",
+      "position": "D",
+      "version": 1,
+      "assignees": [
+        "0190f0a0-0000-7000-8000-00000000000b"
+      ],
+      "priority": 2,
+      "due_at": "2026-12-10T09:00:00Z",
+      "due_complete": true,
+      "duplicates": 1,
+      "updated_at": "2026-12-23T00:00:00Z"
+    },
+    {
+      "id": "0190f0a0-0006-7000-8000-000000000000",
+      "list_id": "l",
+      "title": "No plans",
+      "position": "F",
+      "version": 1
+    }
+  ],
+  "filters": [
+    {
+      "query": "",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words",
+        "Finished late",
+        "No plans"
+      ]
+    },
+    {
+      "query": "q=launch",
+      "cards": [
+        "Launch plan",
+        "Hidden words"
+      ]
+    },
+    {
+      "query": "q=NOTES",
+      "cards": [
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words"
+      ]
+    },
+    {
+      "query": "m=0190f0a0-0000-7000-8000-00000000000a",
+      "cards": [
+        "Launch plan",
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "m=0190f0a0-0000-7000-8000-00000000000a%2C0190f0a0-0000-7000-8000-00000000000b",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "Hidden words",
+        "Finished late"
+      ]
+    },
+    {
+      "query": "u=1",
+      "cards": [
+        "release notes 9",
+        "No plans"
+      ]
+    },
+    {
+      "query": "m=0190f0a0-0000-7000-8000-00000000000b&u=1",
+      "cards": [
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words",
+        "Finished late",
+        "No plans"
+      ]
+    },
+    {
+      "query": "l=0190f0a0-0000-7000-8000-0000000000c1",
+      "cards": [
+        "Launch plan",
+        "release notes 9"
+      ]
+    },
+    {
+      "query": "l=0190f0a0-0000-7000-8000-0000000000c1%2C0190f0a0-0000-7000-8000-0000000000c2&p=4%2C3",
+      "cards": [
+        "Launch plan",
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "p=0",
+      "cards": [
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "query": "d=overdue",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "d=today",
+      "cards": [
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "d=week",
+      "cards": [
+        "release notes 9"
+      ]
+    },
+    {
+      "query": "d=upcoming",
+      "cards": [
+        "Hidden words"
+      ]
+    },
+    {
+      "query": "d=none",
+      "cards": [
+        "No plans"
+      ]
+    },
+    {
+      "query": "d=overdue%2Ctoday",
+      "cards": [
+        "Launch plan",
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "mine=1",
+      "cards": [
+        "Launch plan",
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "s=open",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "query": "s=done",
+      "cards": [
+        "Finished late"
+      ]
+    },
+    {
+      "query": "r=blocked",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "r=blocking",
+      "cards": [
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "r=related",
+      "cards": [
+        "release notes 9"
+      ]
+    },
+    {
+      "query": "r=duplicate",
+      "cards": [
+        "Hidden words"
+      ]
+    },
+    {
+      "query": "r=any",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words",
+        "Finished late"
+      ]
+    },
+    {
+      "query": "r=none",
+      "cards": [
+        "No plans"
+      ]
+    },
+    {
+      "query": "r=any",
+      "cards": [
+        "release notes 9",
+        "Hidden words",
+        "Finished late"
+      ],
+      "dependencies": false
+    },
+    {
+      "query": "r=blocked",
+      "cards": [],
+      "dependencies": false
+    },
+    {
+      "query": "r=none",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "No plans"
+      ],
+      "dependencies": false
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Ahas",
+      "cards": [
+        "Launch plan",
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Anone",
+      "cards": [
+        "release notes 9",
+        "Hidden words",
+        "Finished late",
+        "No plans"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Agt%3A9",
+      "cards": [
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Alt%3A9",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Ais%3A12.5",
+      "cards": [
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f2%3Ais%3A0190f0a0-0000-7000-8000-0000000000e2",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f3%3Ais%3Anorth",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f3%3Ais%3Awind%252C%2520ltd",
+      "cards": []
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f4%3Ais%3Atrue",
+      "cards": [
+        "Launch plan"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f4%3Ais%3Afalse",
+      "cards": [
+        "release notes 9"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f5%3Agt%3A2026-12-31",
+      "cards": [
+        "release notes 9"
+      ]
+    },
+    {
+      "query": "cf=0190f0a0-0000-7000-8000-0000000000f1%3Ahas%2C0190f0a0-0000-7000-8000-0000000000f2%3Ais%3A0190f0a0-0000-7000-8000-0000000000e1",
+      "cards": [
+        "Release notes 10"
+      ]
+    },
+    {
+      "query": "m=nobody%2C0190f0a0-0000-7000-8000-00000000000a&p=9%2C2%2Cx%2C4%2C4&d=someday%2Cnone%2Coverdue&s=maybe&r=nonsense&sort=due&view=table&cf=0190f0a0-0000-7000-8000-0000000000f1%3Aodd%3A1%2Cx%3Ahas",
+      "cards": [
+        "Launch plan"
+      ],
+      "saved": "m=0190f0a0-0000-7000-8000-00000000000a&p=4%2C2&d=none%2Coverdue"
+    }
+  ],
+  "sorts": [
+    {
+      "sort": "manual",
+      "cards": [
+        "Release notes 10",
+        "release notes 9",
+        "Launch plan",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "priority",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "Finished late",
+        "release notes 9",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "due",
+      "cards": [
+        "Finished late",
+        "Launch plan",
+        "Release notes 10",
+        "release notes 9",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "created",
+      "cards": [
+        "No plans",
+        "Finished late",
+        "Hidden words",
+        "release notes 9",
+        "Release notes 10",
+        "Launch plan"
+      ]
+    },
+    {
+      "sort": "updated",
+      "cards": [
+        "Finished late",
+        "Release notes 10",
+        "release notes 9",
+        "Launch plan",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "title",
+      "cards": [
+        "Finished late",
+        "Hidden words",
+        "Launch plan",
+        "No plans",
+        "release notes 9",
+        "Release notes 10"
+      ]
+    },
+    {
+      "sort": "votes",
+      "cards": [
+        "Release notes 10",
+        "Launch plan",
+        "release notes 9",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "field:0190f0a0-0000-7000-8000-0000000000f1",
+      "cards": [
+        "Launch plan",
+        "Release notes 10",
+        "release notes 9",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "field:0190f0a0-0000-7000-8000-0000000000f2",
+      "cards": [
+        "Release notes 10",
+        "Launch plan",
+        "release notes 9",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "field:0190f0a0-0000-7000-8000-0000000000f3",
+      "cards": [
+        "Release notes 10",
+        "Launch plan",
+        "release notes 9",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "field:0190f0a0-0000-7000-8000-0000000000f4",
+      "cards": [
+        "Launch plan",
+        "release notes 9",
+        "Release notes 10",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    },
+    {
+      "sort": "field:0190f0a0-0000-7000-8000-0000000000e1",
+      "cards": [
+        "Release notes 10",
+        "release notes 9",
+        "Launch plan",
+        "Finished late",
+        "Hidden words",
+        "No plans"
+      ]
+    }
+  ]
+}

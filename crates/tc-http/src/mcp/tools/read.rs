@@ -167,6 +167,14 @@ pub async fn board(ctx: &Ctx, args: &Value) -> R {
         .map(|l| json!({ "id": l["id"], "name": l["name"], "color": l["color"] }))
         .collect();
     let people: Vec<Value> = board.rows("people").iter().map(person_row).collect();
+    let fields: Vec<Value> = board
+        .rows("fields")
+        .iter()
+        .map(|f| {
+            let options: Vec<&Value> = array(f, "options").iter().map(|o| &o["label"]).collect();
+            tidy(json!({ "id": f["id"], "name": f["name"], "kind": f["kind"], "options": options }))
+        })
+        .collect();
     Ok(tidy(json!({
         "id": board.id,
         "title": board.title(),
@@ -178,6 +186,7 @@ pub async fn board(ctx: &Ctx, args: &Value) -> R {
         "you_can_manage": board.field("can_manage"),
         "lists": lists,
         "labels": labels,
+        "custom_fields": fields,
         "people": people,
         "automation_buttons": board.rows("buttons").iter().map(|b| &b["name"]).collect::<Vec<_>>(),
     })))
@@ -349,6 +358,7 @@ pub async fn board_activity(ctx: &Ctx, args: &Value) -> R {
                 "list": e["list_title"],
                 "details": e["data"],
                 "automation": e["automation_name"],
+                "via": e["via"],
             }))
         })
         .collect();
@@ -407,6 +417,8 @@ pub fn checklist_row(k: &Value) -> Value {
                 "assignee_id": i["assignee_id"],
                 "assignee": i["assignee_name"],
                 "due": i["due_at"],
+                "reminder_minutes": i["reminder_minutes"],
+                "became_card": i["linked_card"]["id"],
             }))
         })
         .collect();
@@ -575,12 +587,9 @@ pub async fn card(ctx: &Ctx, args: &Value) -> R {
             }
         }
     }
-    let blockers: Vec<Value> = array(&more, "blocked_by")
-        .iter()
-        .map(|b| json!({ "id": b["id"], "title": b["title"], "completed": b["due_complete"] }))
-        .collect();
     let due = when(&dates["due_at"]);
-    Ok(tidy(json!({
+    let zero = |v: &Value| if v == 0 { Value::Null } else { v.clone() };
+    let mut out = json!({
         "id": at.id,
         "title": c["title"],
         "url": ctx.card_url(at.ws, at.board, at.id),
@@ -605,13 +614,20 @@ pub async fn card(ctx: &Ctx, args: &Value) -> R {
         "older_comments": if all.len() > comments.len() { json!(all.len() - comments.len()) } else { Value::Null },
         "custom_fields": if fields.is_empty() { Value::Null } else { Value::Object(fields) },
         "location": more["location"],
-        "blocked_by": blockers,
+        "estimate_minutes": more["estimate_minutes"],
+        "spent_minutes": zero(&more["spent_minutes"]),
+        "votes": zero(&more["votes"]),
+        "repeats": more["recurrence"],
         "archived": if c["archived"] == true { json!(true) } else { Value::Null },
         "you_can_edit": v["can_edit"],
         "version": c["version"],
         "created_at": c["created_at"],
         "updated_at": c["updated_at"],
-    })))
+    });
+    for (key, v) in super::links::relations(ctx, at.ws, &more) {
+        out[key] = v;
+    }
+    Ok(tidy(out))
 }
 
 pub async fn card_activity(ctx: &Ctx, args: &Value) -> R {
@@ -627,6 +643,7 @@ pub async fn card_activity(ctx: &Ctx, args: &Value) -> R {
                 "what": e["kind"],
                 "details": e["data"],
                 "automation": e["automation_name"],
+                "via": e["via"],
             }))
         })
         .collect();

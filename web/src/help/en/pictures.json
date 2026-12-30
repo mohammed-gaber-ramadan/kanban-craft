@@ -3,6 +3,10 @@
     448,
     800
   ],
+  "ai-test.webp": [
+    722,
+    152
+  ],
   "appearance.webp": [
     672,
     928
@@ -14,6 +18,10 @@
   "automation.webp": [
     1152,
     420
+  ],
+  "backups.webp": [
+    1040,
+    860
   ],
   "board.webp": [
     1280,
@@ -42,6 +50,14 @@
   "claude-desktop.webp": [
     880,
     1115
+  ],
+  "crafty-confirm.webp": [
+    440,
+    812
+  ],
+  "crafty.webp": [
+    1280,
+    820
   ],
   "dashboard.webp": [
     1280,
@@ -127,6 +143,10 @@
     759,
     306
   ],
+  "repeat.webp": [
+    448,
+    566
+  ],
   "save-template.webp": [
     512,
     974
@@ -158,6 +178,10 @@
   "themes.webp": [
     768,
     400
+  ],
+  "time.webp": [
+    759,
+    281
   ],
   "timeline.webp": [
     1280,

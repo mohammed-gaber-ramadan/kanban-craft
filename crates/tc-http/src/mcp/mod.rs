@@ -67,6 +67,68 @@ struct McpState {
     api: Router,
 }
 
+fn find(name: &str) -> Option<&'static catalog::Tool> {
+    catalog::tools().iter().find(|t| t.name == name)
+}
+
+/// Checks arguments for a tool the way a call from outside would be.
+pub(crate) fn check(tool: &str, args: &Value) -> Result<(), String> {
+    let tool = find(tool).ok_or_else(|| format!("There is no tool called {tool:?}."))?;
+    schema::check(&tool.input, args, "")
+}
+
+/// Whether a tool has this argument.
+pub(crate) fn takes(tool: &str, argument: &str) -> bool {
+    find(tool).is_some_and(|t| t.input["properties"][argument].is_object())
+}
+
+pub(crate) use schema::drop_nulls;
+
+/// Runs a tool for somebody who confirmed it in the web app: with their own
+/// rights, in this one workspace, able to change cards and lists but not to
+/// remove for good, manage boards or run automations. `name` is what the
+/// history shows.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn act(
+    app: AppState,
+    api: Router,
+    user: tc_store::identity::User,
+    workspace: uuid::Uuid,
+    name: &str,
+    base: String,
+    tool: &str,
+    args: Value,
+) -> Result<Value, (String, String)> {
+    let said = |e: tools::ToolError| (e.code.clone(), e.readable());
+    let tool = find(tool)
+        .filter(|t| t.scope == "write")
+        .ok_or_else(|| said(tools::ToolError::new("not_found", "This isn't offered.")))?;
+    schema::check(&tool.input, &args, "")
+        .map_err(|p| said(tools::ToolError::new("invalid_arguments", p)))?;
+    let identity = TokenIdentity {
+        token_id: uuid::Uuid::nil(),
+        token_name: name.to_owned(),
+        user: user.clone(),
+        scopes: vec!["read".into(), "write".into()],
+        workspace_ids: Some(vec![workspace]),
+        expires_at: None,
+        oauth: false,
+    };
+    let agent = Agent::new(user, Some(Arc::from([workspace])));
+    let ctx = tools::Ctx::new(app, api, Arc::new(identity), agent, base);
+    // On its own task: a page that is closed can't cut a change in half.
+    tokio::spawn(tools::run(ctx, tool, args))
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!(error = %e, tool = tool.name, "action stopped unexpectedly");
+            Err(tools::ToolError::new(
+                "internal_error",
+                "The server stopped working on this unexpectedly. Look at the board before you try again.",
+            ))
+        })
+        .map_err(said)
+}
+
 pub fn tool_count() -> usize {
     catalog::tools().len()
 }

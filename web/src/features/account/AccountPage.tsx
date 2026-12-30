@@ -1,5 +1,6 @@
 // "My account": what a person decides about their own account (ADR-0034).
-import { HistoryIcon, KeyRoundIcon, MonitorSmartphoneIcon, ShieldIcon, UserRoundIcon } from "lucide-react";
+import { HistoryIcon, KeyRoundIcon, MonitorSmartphoneIcon, ShieldIcon, SparklesIcon, UserRoundIcon } from "lucide-react";
+import { Connections } from "@/features/ai/Connections";
 import { useText } from "@/features/v3/text";
 import { account } from "@/lib/api-account";
 import { SettingsPages } from "./parts";
@@ -32,6 +33,7 @@ export default function AccountPage() {
             />
           ),
         },
+        { id: "ai", title: tt("ai.title", "AI connections"), icon: <SparklesIcon aria-hidden="true" />, page: () => <Connections /> },
         { id: "privacy", title: tt("account.privacy", "Privacy and data"), icon: <ShieldIcon aria-hidden="true" />, page: () => <Privacy /> },
       ]}
     />

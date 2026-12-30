@@ -166,9 +166,9 @@ test("every new screen fits from 320 to 1920 pixels, by touch and keyboard, ligh
 
         // The Timeline with its lines and the list below it.
         await p.goto(`${m.board}?view=timeline`);
-        await id("timeline-show-deps").click();
         await expect(id("timeline-line").first()).toBeAttached();
-        await id("timeline-deps-toggle").click();
+        // A short list with a link that has no line is open already.
+        if ((await id("timeline-deps-toggle").getAttribute("aria-expanded")) === "false") await id("timeline-deps-toggle").click();
         await expect(id("timeline-dep").first()).toBeVisible();
         await fits(p, id("timeline-deps"), touch, at("dependencies"));
         await read("dependencies", "[data-testid=timeline-deps]");

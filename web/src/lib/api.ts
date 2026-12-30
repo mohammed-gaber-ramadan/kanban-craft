@@ -30,7 +30,7 @@ export interface InstanceState {
 }
 
 /** The server API version this web app needs (see tc-http `API_VERSION`). */
-export const REQUIRED_API_VERSION = 11;
+export const REQUIRED_API_VERSION = 13;
 
 /** A random id for this browser tab: live updates caused by this tab are ignored. */
 export const CLIENT_ID: string =
@@ -361,6 +361,8 @@ export interface Activity {
   created_at: string;
   /** The automation that made this change (v0.3.0). */
   automation_name?: string;
+  /** The AI client the person made this change through. */
+  via?: string;
 }
 
 export interface CardDates {
@@ -447,12 +449,15 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly field?: string;
+  /** Which check failed, where the server says so: a short name, never content. */
+  readonly detail?: string;
 
-  constructor(status: number, code: string, field?: string) {
+  constructor(status: number, code: string, field?: string, detail?: string) {
     super(code);
     this.status = status;
     this.code = code;
     this.field = field;
+    this.detail = detail;
   }
 }
 
@@ -490,7 +495,7 @@ export async function request<T>(method: string, path: string, body?: unknown, r
   const data = await res.json();
   if (!res.ok) {
     const err = data?.error ?? {};
-    throw new ApiError(res.status, String(err.code ?? "unknown_error"), err.field);
+    throw new ApiError(res.status, String(err.code ?? "unknown_error"), err.field, err.detail);
   }
   return data as T;
 }
@@ -778,6 +783,7 @@ export interface FeedEntry {
   actor_avatar?: string | null;
   kind: string;
   automation_name?: string;
+  via?: string;
   data: Record<string, unknown>;
   created_at: string;
 }

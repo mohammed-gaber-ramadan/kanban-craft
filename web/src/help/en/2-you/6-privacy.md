@@ -10,6 +10,7 @@ Open your account menu, choose **My account**, then **Privacy and data**. The pa
 On the computer Kanban Craft runs on, and in the backups made there. Nothing is sent to a cloud service, and nobody tracks what you do. Something leaves the computer only if somebody sets it up:
 
 - AI assistants you connect receive the boards they read. See [AI assistants](help:ai-assistants).
+- [Crafty](help:crafty) sends a board’s cards to OpenAI (with your own ChatGPT plan) or to Anthropic (if your administrator enabled [Organization Claude](help:organization-claude)) only when you ask it something. Without those connections it sends nothing.
 - Emails with reset links go through the mail server the administrator entered.
 - Map pictures come from an outside service, if the administrator added one. It learns which area is shown, but nothing about your cards.
 

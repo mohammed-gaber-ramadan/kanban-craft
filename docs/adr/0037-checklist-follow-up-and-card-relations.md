@@ -37,7 +37,7 @@ pages, roles or mandatory steps.
 
 ## Not chosen
 - A notice for every member of a board, or e-mail: too noisy, and mail is not set up everywhere.
-- Moving dates automatically when a blocker slips. The Timeline shows the conflict; people decide.
+- Moving dates automatically when a blocker slips. The Timeline shows the conflict; people decide. (Since [ADR-0045](0045-timeline-asks-and-repeat-rules.md) it also offers to move them.)
 - One general "relations" table including blockers: it would have moved existing data for no gain to anybody.
 
 ## Consequences

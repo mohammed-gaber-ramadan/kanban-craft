@@ -27,7 +27,7 @@ Fields add your own details to every card of a board, such as *Budget* or *Chann
 
 1. Choose **Fields** in the toolbar of the board, then **Add a field**.
 2. Enter a **Name** and choose the **Type**: text, long text, number, date, checkbox, dropdown or link.
-3. For a dropdown, add the **Options** with their colours.
+3. For a dropdown, choose **Add an option** for each choice. Enter its name and pick a colour.
 4. If you like, set a **Default for new cards**, and tick **Show on cards on the board**.
 5. Choose **Add field**.
 

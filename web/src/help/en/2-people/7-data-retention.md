@@ -31,3 +31,7 @@ Cards that aren’t archived, in lists and on boards that aren’t either, stay.
 Remove both ticks and choose **Turn off automatic deletion**. While the workspace itself is archived, its rules pause.
 
 The page shows who changed the rules last, when they ran, and how much was deleted.
+
+## For the whole installation
+
+Administrators of the installation see the rules of every workspace in one place, with what would be deleted now, under **Instance administration** and **Backups and retention**. Only owners and admins of a workspace can change them.

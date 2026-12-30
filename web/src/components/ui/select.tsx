@@ -98,6 +98,13 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
 export interface SelectOption {
   value: string
   label: string
+  /** A colour shown as a dot before the label. */
+  dot?: string
+}
+
+function Dot({ color }: { color?: string }) {
+  if (!color) return null
+  return <span className="me-2 inline-block size-3 shrink-0 rounded-full align-[-1px] ring-1 ring-foreground/15" style={{ background: color }} aria-hidden="true" />
 }
 
 interface SelectFieldProps {
@@ -142,12 +149,14 @@ function SelectField({ id, value, options, onValueChange, placeholder, disabled,
         {...rest}
       >
         <SelectValue>
+          <Dot color={current?.dot} />
           <span dir="auto">{current ? current.label : placeholder}</span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value} label={o.label} data-value={o.value}>
+            <Dot color={o.dot} />
             <span dir="auto">{o.label}</span>
           </SelectItem>
         ))}

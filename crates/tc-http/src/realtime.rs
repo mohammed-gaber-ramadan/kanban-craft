@@ -152,7 +152,7 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request, next: N
             let (kind, card) = match parts.first().copied() {
                 None | Some("archive") | Some("restore") => ("board", None),
                 // Personal settings: nothing changes for anyone else.
-                Some("favorite") | Some("filters") => return res,
+                Some("favorite") | Some("filters") | Some("agent") => return res,
                 // Looking at a file changes nothing.
                 Some("card-imports") if parts.len() > 1 => return res,
                 Some("members") => ("access", None),

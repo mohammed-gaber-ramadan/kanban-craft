@@ -22,7 +22,7 @@ const config = defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: {
+  webServer: process.env.TC_E2E_MANAGED_SERVER === "1" ? undefined : {
     command: "node e2e/start-server.mjs",
     url: `${BASE_URL}/readyz`,
     reuseExistingServer: false,
@@ -129,8 +129,38 @@ const config = defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
     {
+      name: "planning",
+      testMatch: /planning\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
       name: "imports",
       testMatch: /imports\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "assistant",
+      testMatch: /assistant\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "agent",
+      testMatch: /agent\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "organization-claude",
+      testMatch: /organization-claude\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
+      name: "backups",
+      testMatch: /backups\.spec\.ts/,
       dependencies: ["account"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
@@ -148,6 +178,10 @@ const config = defineConfig({
     // The Help Center's pictures, from the same sample data; opt-in, see the file.
     ...(process.env.TC_HELP_SHOTS === "1"
       ? [{ name: "help-pictures", testMatch: /help-pictures\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 } }]
+      : []),
+    // Crafty and Backups, which need the stand-ins; opt-in, see the file.
+    ...(process.env.TC_CRAFTY_SHOTS === "1"
+      ? [{ name: "crafty-pictures", testMatch: /crafty-pictures\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 820 }, deviceScaleFactor: 1.5 } }]
       : []),
     // How long a card takes to open; opt-in, see the file.
     ...(process.env.TC_CARD_SPEED === "1"
@@ -173,6 +207,8 @@ if (engine === "firefox" || engine === "webkit") {
       p.use = { ...devices[engine === "webkit" ? "Desktop Safari" : "Desktop Firefox"], viewport: use.viewport, deviceScaleFactor: 1, browserName: engine };
     }
   }
+} else if (config.use && process.env.TC_E2E_CHROMIUM_CHANNEL) {
+  config.use.channel = process.env.TC_E2E_CHROMIUM_CHANNEL;
 }
 
 export default config;

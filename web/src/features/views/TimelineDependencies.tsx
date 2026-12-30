@@ -1,9 +1,10 @@
-// What waits for what on the Timeline (v0.6.0, Dependencies extension): thin
-// lines from the end of a card to the start of the one that waits for it, and
-// the same facts in words, which also cover the cards that have no bar here.
-// Nothing is moved because of a line, and the Kanban board never shows any.
+// How cards are linked on the Timeline (v0.6.0): thin lines between their bars,
+// and the same facts in words, which also cover the cards that have no bar here.
+// An arrow goes from the end of a card to the start of the one that waits for
+// it (Dependencies extension); other links are plain lines. The Kanban board
+// never shows any.
 import "@/lib/i18n-extra";
-import { useId, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { useId, useLayoutEffect, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import type { BoardDetail } from "@/lib/api";
@@ -11,7 +12,7 @@ import { v3, type BoardDependencies } from "@/lib/api-v3";
 import { dateConflict } from "@/lib/dependencies";
 import { cn } from "@/lib/utils";
 import { keys } from "@/app/queries";
-import { useText } from "@/features/v3/text";
+import { useText, type TT } from "@/features/v3/text";
 
 /** One end of a line, wherever the card is. */
 export interface End {
@@ -21,13 +22,16 @@ export interface End {
   start_has_time?: boolean | null;
   due_at?: string | null;
   due_complete?: boolean;
+  board_id?: string;
   /** Set for a card of another board: "Board / List". */
   place?: string;
 }
 
+/** `waits`: `to` waits for `from`. Otherwise `from` is related to, a duplicate of, or was an item of `to`. */
 export interface Edge {
-  waiting: End;
-  blocker: End;
+  kind: "waits" | "related" | "duplicate" | "item";
+  from: End;
+  to: End;
   conflict: "start" | "due" | null;
 }
 
@@ -41,33 +45,58 @@ export function readEdges(data: BoardDependencies, board: Pick<BoardDetail, "id"
   for (const c of board.cards) ends.set(c.id, c);
   const edges: Edge[] = [];
   let hidden = 0;
-  for (const e of data.edges) {
-    const waiting = ends.get(e.card_id);
-    const blocker = ends.get(e.blocker_id);
-    if (waiting && blocker) edges.push({ waiting, blocker, conflict: waiting.due_complete ? null : dateConflict(waiting, blocker) });
-    else hidden++;
-  }
+  const add = (kind: Edge["kind"], a: string, b: string) => {
+    const from = ends.get(a);
+    const to = ends.get(b);
+    if (!from || !to) hidden++;
+    else edges.push({ kind, from, to, conflict: kind === "waits" && !to.due_complete ? dateConflict(to, from) : null });
+  };
+  for (const e of data.edges) add("waits", e.blocker_id, e.card_id);
+  for (const l of data.links ?? []) add(l.kind, l.card_id, l.other_id);
   return { edges, hidden };
 }
 
-export function useDependencies(workspaceId: string, board: BoardDetail, on: boolean) {
-  const query = useQuery({
+export function useDependencies(workspaceId: string, boardId: string, on = true): BoardDependencies | undefined {
+  return useQuery({
     // Under the board, so it is read again whenever the board is.
-    queryKey: [...keys.board(workspaceId, board.id), "dependencies"],
-    queryFn: () => v3.dependencies(workspaceId, board.id),
+    queryKey: [...keys.board(workspaceId, boardId), "dependencies"],
+    queryFn: () => v3.dependencies(workspaceId, boardId),
     enabled: on,
     staleTime: 5_000,
-  });
-  return useMemo(() => (on && query.data ? readEdges(query.data, board) : { edges: [], hidden: 0 }), [on, query.data, board]);
+  }).data;
 }
+
+export const edgeKey = (e: Edge) => `${e.kind}:${e.from.id}>${e.to.id}`;
+
+/** What a link says between the names of its two cards. */
+export function edgeWords(kind: Edge["kind"], tt: TT): string {
+  switch (kind) {
+    case "waits":
+      return tt("deps.waitsFor", "waits for");
+    case "related":
+      return tt("rel.isRelated", "is related to");
+    case "duplicate":
+      return tt("rel.isDuplicate", "is a duplicate of");
+    case "item":
+      return tt("deps.wasItem", "was a checklist item of");
+  }
+}
+
+const GAP = 9;
 
 /** From the end of one bar to the start of another, around the bars when dates overlap. */
 export function route(x1: number, y1: number, x2: number, y2: number): string {
-  const gap = 9;
-  if (x2 - x1 >= gap * 2) return `M${x1} ${y1}H${x2 - gap}V${y2}H${x2 - 1}`;
+  if (x2 - x1 >= GAP * 2) return `M${x1} ${y1}H${x2 - GAP}V${y2}H${x2 - 1}`;
   // Back between the two rows, then in from the left like every other line.
-  const between = y1 + (y2 > y1 ? 18 : -18);
-  return `M${x1} ${y1}H${x1 + gap}V${between}H${x2 - gap}V${y2}H${x2 - 1}`;
+  const between = y1 + (y2 > y1 ? 20 : -20);
+  return `M${x1} ${y1}H${x1 + GAP}V${between}H${x2 - GAP}V${y2}H${x2 - 1}`;
+}
+
+/** Between two bars where neither comes first: a bracket on their left when their dates overlap. */
+export function plainRoute(a: { left: number; right: number }, y1: number, b: { left: number; right: number }, y2: number): string {
+  if (b.left < a.left) return plainRoute(b, y2, a, y1);
+  if (b.left - a.right >= GAP * 2) return route(a.right, y1, b.left, y2);
+  return `M${a.left} ${y1}H${a.left - GAP * 1.5}V${y2}H${b.left}`;
 }
 
 interface LinesProps {
@@ -75,6 +104,8 @@ interface LinesProps {
   barOf: (id: string) => Bar;
   /** The scrolled area; its rows are marked `data-row="<card id>"`. */
   area: RefObject<HTMLDivElement | null>;
+  /** Where the dates begin, after the names. */
+  start: number;
   width: number;
   /** Lines of this card stand out. */
   active: string | null;
@@ -82,7 +113,7 @@ interface LinesProps {
   layout: unknown;
 }
 
-export function DependencyLines({ edges, barOf, area, width, active, layout }: LinesProps) {
+export function DependencyLines({ edges, barOf, area, start, width, active, layout }: LinesProps) {
   const marker = useId();
   const [rows, setRows] = useState<{ at: Map<string, number>; height: number }>({ at: new Map(), height: 0 });
   useLayoutEffect(() => {
@@ -98,18 +129,20 @@ export function DependencyLines({ edges, barOf, area, width, active, layout }: L
       at.set(id, Math.round(r.top - top + r.height / 2));
     }
     setRows({ at, height: box.scrollHeight });
-  }, [area, layout, edges]);
+  }, [area, layout, edges.length]);
 
   const clamp = (x: number) => Math.max(0, Math.min(width, x));
   const lines = edges.flatMap((e) => {
-    const from = barOf(e.blocker.id);
-    const to = barOf(e.waiting.id);
-    const y1 = rows.at.get(e.blocker.id);
-    const y2 = rows.at.get(e.waiting.id);
+    const from = barOf(e.from.id);
+    const to = barOf(e.to.id);
+    const y1 = rows.at.get(e.from.id);
+    const y2 = rows.at.get(e.to.id);
     if (!from || !to || y1 === undefined || y2 === undefined) return [];
     // Both off the same side: there would be nothing but a line along the edge.
-    if ((from.right <= 0 && to.left <= 0) || (from.right >= width && to.left >= width)) return [];
-    return [{ e, d: route(clamp(from.right), y1, clamp(to.left), y2), on: active === e.blocker.id || active === e.waiting.id }];
+    if ((from.right <= 0 && to.right <= 0) || (from.left >= width && to.left >= width)) return [];
+    const shown = (b: { left: number; right: number }) => ({ left: clamp(b.left), right: clamp(b.right) });
+    const d = e.kind === "waits" ? route(clamp(from.right), y1, clamp(to.left), y2) : plainRoute(shown(from), y1, shown(to), y2);
+    return [{ e, d, on: active === e.from.id || active === e.to.id }];
   });
   // The lines that matter most are drawn last, over the others.
   lines.sort((a, b) => Number(a.on) - Number(b.on) || Number(!!a.e.conflict) - Number(!!b.e.conflict));
@@ -117,7 +150,7 @@ export function DependencyLines({ edges, barOf, area, width, active, layout }: L
   return (
     <svg
       className="pointer-events-none absolute top-0 z-0 overflow-hidden"
-      style={{ insetInlineStart: 192, transform: rtl ? "scaleX(-1)" : undefined }}
+      style={{ insetInlineStart: start, transform: rtl ? "scaleX(-1)" : undefined }}
       width={width}
       height={rows.height}
       aria-hidden="true"
@@ -129,22 +162,35 @@ export function DependencyLines({ edges, barOf, area, width, active, layout }: L
             <path d="M0 0L6 3L0 6Z" className={k === "conflict" ? "fill-destructive" : "fill-muted-foreground"} />
           </marker>
         ))}
+        <marker id={`${marker}-dot`} viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse">
+          <circle cx="3" cy="3" r="2.5" className="fill-primary" />
+        </marker>
       </defs>
-      {lines.map(({ e, d, on }) => (
-        <path
-          key={`${e.blocker.id}>${e.waiting.id}`}
-          d={d}
-          fill="none"
-          strokeLinejoin="round"
-          strokeWidth={on ? 2.25 : 1.25}
-          strokeDasharray={e.blocker.due_complete ? "3 3" : undefined}
-          className={cn("transition-opacity motion-reduce:transition-none", e.conflict ? "stroke-destructive" : "stroke-muted-foreground", active ? (on ? "opacity-100" : "opacity-15") : e.blocker.due_complete ? "opacity-50" : "opacity-80")}
-          markerEnd={`url(#${marker}-${e.conflict ? "conflict" : "plain"})`}
-          data-testid="timeline-line"
-          data-conflict={e.conflict ?? undefined}
-          data-active={on || undefined}
-        />
-      ))}
+      {lines.map(({ e, d, on }) => {
+        const waits = e.kind === "waits";
+        const done = waits && e.from.due_complete;
+        return (
+          <path
+            key={edgeKey(e)}
+            d={d}
+            fill="none"
+            strokeLinejoin="round"
+            strokeWidth={on ? 2.25 : 1.5}
+            strokeDasharray={done ? "3 3" : undefined}
+            className={cn(
+              "transition-opacity motion-reduce:transition-none",
+              e.conflict ? "stroke-destructive" : waits ? "stroke-muted-foreground" : "stroke-primary/70",
+              active ? (on ? "opacity-100" : "opacity-15") : done ? "opacity-50" : "opacity-80",
+            )}
+            markerStart={waits ? undefined : `url(#${marker}-dot)`}
+            markerEnd={`url(#${marker}-${!waits ? "dot" : e.conflict ? "conflict" : "plain"})`}
+            data-testid="timeline-line"
+            data-kind={e.kind}
+            data-conflict={e.conflict ?? undefined}
+            data-active={on || undefined}
+          />
+        );
+      })}
     </svg>
   );
 }
@@ -156,15 +202,25 @@ interface ListProps {
   width: number;
   picked: string | null;
   onPick: (id: string | null) => void;
+  onOpenCard: (id: string) => void;
+  canEdit: boolean;
+  /** The Dependencies extension is on. */
+  blocking: boolean;
+  /** Closed until someone opens it. */
+  compact: boolean;
 }
 
-/** The same in words. Choosing a card points out its lines. */
-export function DependencyList({ edges, hidden, barOf, width, picked, onPick }: ListProps) {
+/** The same in words. Choosing a link points out its lines. */
+export function DependencyList({ edges, hidden, barOf, width, picked, onPick, onOpenCard, canEdit, blocking, compact }: ListProps) {
   const { tt } = useText();
-  const [open, setOpen] = useState(false);
+  const drawn = (e: Edge) => !!barOf(e.from.id) && !!barOf(e.to.id);
+  // A link without a line is easy to miss, so a short list with any is open.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const open = choice ?? (!compact && edges.length <= 8 && edges.some((e) => !drawn(e)));
   const id = useId();
   const conflicts = edges.filter((e) => e.conflict).length;
-  const sorted = [...edges].sort((a, b) => Number(!!b.conflict) - Number(!!a.conflict) || a.waiting.title.localeCompare(b.waiting.title));
+  const sides = (e: Edge): [End, End] => (e.kind === "waits" ? [e.to, e.from] : [e.from, e.to]);
+  const sorted = [...edges].sort((a, b) => Number(!!b.conflict) - Number(!!a.conflict) || sides(a)[0].title.localeCompare(sides(b)[0].title));
 
   const note = (e: End): string | null => {
     if (e.place) return e.place;
@@ -185,20 +241,20 @@ export function DependencyList({ edges, hidden, barOf, width, picked, onPick }: 
   if (!edges.length)
     return (
       <p className="w-fit rounded-md bg-card/95 px-2 py-1 text-xs text-muted-foreground shadow-sm" data-testid="timeline-no-deps">
-        {hidden ? tt("deps.allHidden", "The filters hide the cards that wait for each other.") : tt("deps.none", "No card here waits for another one. Link cards with Add → Link card on a card.")}
+        {hidden ? tt("deps.allHidden", "The filters hide the cards that are linked to each other.") : tt("deps.none", "No card here is linked to another one. Link cards with Add → Link card on a card.")}
       </p>
     );
   return (
-    <section className="shrink-0 rounded-xl border bg-background text-sm shadow-sm" aria-label={tt("deps.title", "Dependencies")} data-testid="timeline-deps">
+    <section className="shrink-0 rounded-xl border bg-background text-sm shadow-sm" aria-label={tt("deps.title", "Linked cards")} data-testid="timeline-deps">
       <button
         type="button"
         className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(!open)}
+        onClick={() => setChoice(!open)}
         data-testid="timeline-deps-toggle"
       >
-        <span className="font-medium">{tt("deps.count", "Dependencies ({{n}})", { n: edges.length })}</span>
+        <span className="font-medium">{tt("deps.count", "Linked cards ({{n}})", { n: edges.length })}</span>
         {conflicts > 0 && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive">
             <CircleAlertIcon className="size-3.5" aria-hidden="true" />
@@ -210,26 +266,46 @@ export function DependencyList({ edges, hidden, barOf, width, picked, onPick }: 
       {open && (
         <div id={id} className="max-h-48 overflow-y-auto border-t px-1.5 py-1">
           <ul>
-            {sorted.map((e) => (
-              <li key={`${e.blocker.id}>${e.waiting.id}`}>
-                <button
-                  type="button"
-                  aria-pressed={picked === e.waiting.id}
-                  className="w-full rounded-md px-2 py-1.5 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/10 pointer-coarse:min-h-11"
-                  onClick={() => onPick(picked === e.waiting.id ? null : e.waiting.id)}
-                  data-testid="timeline-dep"
-                >
-                  {name(e.waiting)} <span className="text-muted-foreground">{tt("deps.waitsFor", "waits for")}</span> {name(e.blocker)}
-                  {e.conflict && (
-                    <span className="block text-xs text-red-800 dark:text-red-200">
-                      {e.conflict === "due" ? tt("deps.conflictDue", "It is due before the card it waits for.") : tt("deps.conflictStart", "It starts before the card it waits for is due.")}
-                    </span>
+            {sorted.map((e) => {
+              const [one, other] = sides(e);
+              const without = [one, other].find((x) => !x.place && !barOf(x.id));
+              return (
+                <li key={edgeKey(e)} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={picked === one.id}
+                    className="min-w-0 rounded-md px-2 py-1.5 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary/10 pointer-coarse:min-h-11"
+                    onClick={() => onPick(picked === one.id ? null : one.id)}
+                    data-testid="timeline-dep"
+                  >
+                    {name(one)} <span className="text-muted-foreground">{edgeWords(e.kind, tt)}</span> {name(other)}
+                    {e.conflict && (
+                      <span className="block text-xs text-red-800 dark:text-red-200">
+                        {e.conflict === "due" ? tt("deps.conflictDue", "It is due before the card it waits for.") : tt("deps.conflictStart", "It starts before the card it waits for is due.")}
+                      </span>
+                    )}
+                  </button>
+                  {canEdit && without && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md px-2 py-1.5 text-xs font-medium text-primary outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                      onClick={() => onOpenCard(without.id)}
+                      data-testid="timeline-dep-dates"
+                    >
+                      {tt("deps.addDates", "Add dates")}
+                      <span className="sr-only">: {without.title}</span>
+                    </button>
                   )}
-                </button>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
           {hidden > 0 && <p className="px-2 py-1 text-xs text-muted-foreground">{tt("deps.hidden", "{{n}} more hidden by the filters.", { n: hidden })}</p>}
+          {blocking && !edges.some((e) => e.kind === "waits") && (
+            <p className="px-2 py-1 text-xs text-muted-foreground" data-testid="timeline-deps-hint">
+              {tt("deps.orderHint", "These links don’t affect dates. To keep two cards in order, link them with “is blocked by”.")}
+            </p>
+          )}
         </div>
       )}
     </section>

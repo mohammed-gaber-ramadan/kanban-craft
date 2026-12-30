@@ -120,6 +120,31 @@ export function describeEvent(tt: TT, e: SecurityEvent): { what: string; more: s
     case "security_log_changed":
       what = tt("log.keptChanged", "The security log is now kept for {{days}}", { days: days(d.to) });
       break;
+    case "ai_key_set":
+      what = d.replaced ? tt("log.aiKeyReplaced", "The key of Organization Claude was replaced") : tt("log.aiKeySet", "A key for Organization Claude was added");
+      break;
+    case "ai_key_removed":
+      what = tt("log.aiKeyRemoved", "The key of Organization Claude was removed");
+      break;
+    case "ai_provider_changed":
+      what = d.on ? tt("log.aiOn", "Organization Claude was set up: {{model}}", { model: String(d.model) }) : tt("log.aiOff", "Organization Claude was switched off");
+      if (d.on) count(d.workspaces, (n) => tt("log.aiWorkspaces", "Workspaces that may use it: {{n}}", { n }));
+      break;
+    case "ai_provider_tested":
+      what = ok ? tt("log.aiTested", "Organization Claude was tested") : tt("log.aiTestFailed", "A test of Organization Claude failed");
+      break;
+    case "backup_made":
+      what = ok ? tt("log.backupMade", "A backup was made") : tt("log.backupFailed", "A backup failed");
+      break;
+    case "backup_downloaded":
+      what = tt("log.backupDownloaded", "A backup was downloaded");
+      break;
+    case "backup_deleted":
+      what = tt("log.backupDeleted", "A backup was deleted");
+      break;
+    case "backup_schedule_changed":
+      what = tt("log.backupPlan", "The automatic backups were changed");
+      break;
     case "backup_restored":
       what = tt("log.restored", "This installation was restored from a backup");
       consequences();

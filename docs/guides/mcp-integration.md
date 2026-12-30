@@ -11,7 +11,7 @@ for Claude Desktop [ADR-0030](../adr/0030-claude-desktop-extension.md), and for 
 | Transport | Streamable HTTP, plain JSON answers, no sessions. `GET` isn't offered (405), as the standard allows |
 | Protocol revisions | 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 |
 | Sign-in | `Authorization: Bearer <access token>`, made under [Developer integrations](developer-integrations.md), or OAuth 2.1 |
-| Offers | 51 tools ([list](mcp-tools.md)). No resources, prompts or streams |
+| Offers | 86 tools ([list](mcp-tools.md)). No resources, prompts or streams |
 | Switch off | `TC_MCP=false` in `.env` |
 
 Step-by-step: [Claude Desktop](claude-desktop.md) · [Claude Code](claude-code.md) · [Codex](codex.md) ·
@@ -119,6 +119,22 @@ key with other contents is refused (`key_reused`).
 are archived, which can be undone; they can't be deleted for good through MCP. Moving a card to another board removes the
 values of the old board's custom fields, as it does in the app.
 
+**The person's own approval.** Removing something for good, turning an automation on or off, and changing one that is on
+also need a yes from the person, on the website. `confirm: true` is only the model saying so and is never enough:
+
+1. The first call changes nothing and answers `approval_needed` with an `approval_id` and the address of a page.
+2. The person opens it, signed in, reads what would happen and chooses *Approve* or *Decline*.
+3. The same call again, with the `approval_id`, does it. An approval belongs to one person, one client, one exact request
+   and the state the thing had. It counts once and ends after 15 minutes; if anything changed, it is refused as stale.
+
+**Imports.** `start_card_import` and `start_workspace_import` never write cards. They prepare a page where the person picks
+the file (or sees the one the client sent to a short-lived upload address), checks columns, counts and problems, and starts
+the import. `get_import_status` tells the client how it went. A path or web address is never accepted. Details:
+[ADR-0040](../adr/0040-assistant-approvals-and-import-pages.md).
+
+**Who did it.** The history of a card and board says who, and through which client: *via Claude*. That is the name of the
+token or app, and everyone on the board can read it.
+
 **Files.** `add_file_attachment` takes the content itself, up to 1 MB. The server never reads files on your computer.
 
 **Answers** come as text and as `structuredContent`. Errors have a stable `code` and a sentence that says what to do.
@@ -141,7 +157,7 @@ values of the old board's custom fields, as it does in the app.
   or what was written.
 - Text on cards may come from other people. An assistant that reads it could be talked into something, so give a client
   only the permissions it needs, and keep your client's questions before changes switched on.
-- The card's history shows the change under the person's name. It doesn't say that an AI client made it.
+- The history shows the change under the person's name, with *via* and the name of the client.
 
 ## When something is wrong
 

@@ -1,6 +1,6 @@
 ---
 title: Run an installation
-summary: For administrators. What you can see and set for everyone, and the commands for the rest.
+summary: For administrators. What you can see and set for everyone, and a few commands for the rest.
 keywords: administrator admin instance installation settings registration security log everyone command powershell make-admin check
 ---
 The administrator of an installation is whoever created its first account, and anyone they add. That is something else than being an admin of a workspace: it doesn’t open other people’s workspaces.
@@ -13,6 +13,16 @@ Open your account menu. Under **Administration** you find **Open registration** 
 
 **How long the security log is kept** is normally 180 days. You can choose 30 to 3650. Making it shorter deletes older entries within an hour.
 
+## AI providers
+
+Under **AI providers** in **Instance administration**, you can configure [Organization Claude](help:organization-claude) for chosen workspaces using your organization’s Claude API key (it starts **Disabled**), test the connection, see a link to set up [Claude Desktop](help:claude-desktop) separately, and control whether people may use their own ChatGPT plan with [Crafty](help:crafty) on the computer Kanban Craft runs on. Switching personal plans off stops answers that are coming in at once; you can’t see, test or use anybody’s personal connection.
+
+## Backups and retention
+
+**Backups and retention** is where you [back up](help:backups) the installation, now or automatically, download and check backups, and [go back to one](help:restore-backup). Making, downloading, deleting and restoring them is recorded in the security activity.
+
+Below that, **Data retention** shows which workspaces delete old things automatically, after how many days, and what would be deleted if it ran now. Owners and admins decide that [in their workspace](help:data-retention). Workspaces you aren’t in appear without their name.
+
 ## Commands
 
 Some things are only possible on the computer Kanban Craft runs on, so that nobody can do them over the network. Open the folder of Kanban Craft in the Explorer, type `powershell` in its address bar, press <kbd>Enter</kbd>, and run one of these:
@@ -21,7 +31,6 @@ Some things are only possible on the computer Kanban Craft runs on, so that nobo
 |---|---|
 | [A link for a forgotten password](help:reset-links) | `reset-link --email name@example.com` |
 | [Another administrator](help:administration#another-administrator) | `make-admin --email name@example.com` |
-| What [data retention](help:data-retention) would delete now, in every workspace. It deletes nothing | `retention` |
 | Is every uploaded file there and unchanged? | `check-data` |
 | All commands | `help` |
 

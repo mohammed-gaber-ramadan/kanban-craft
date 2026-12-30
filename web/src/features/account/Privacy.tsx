@@ -24,7 +24,7 @@ export function Privacy() {
     <>
       <Panel title={tt("privacy.kept", "What is kept about you")} action={<HelpLink to="privacy" about={tt("account.privacy", "Privacy and data")} />} testId="privacy-kept">
         <p className="max-w-prose text-sm text-muted-foreground">
-          {tt("privacy.where", "Everything is stored on this installation. Kanban Craft sends nothing about you or your work to a cloud service, and nobody is tracking what you do. AI apps see only what you allow when you connect them yourself.")}
+          {tt("privacy.where", "Everything is stored on this installation. Kanban Craft sends nothing about you or your work to a cloud service, and nobody is tracking what you do. AI apps see only what you allow when you connect them yourself, and Crafty sends a board to the AI service it is set up with only when you ask it something.")}
         </p>
         {query.isPending && <Loading />}
         {query.error && <Failed error={query.error} onRetry={() => void query.refetch()} />}

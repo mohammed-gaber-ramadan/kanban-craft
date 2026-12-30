@@ -18,7 +18,8 @@ In the account menu, administrators find **Open registration** and **Instance ad
 |---|---|
 | Security activity | Sign-ins, passwords, sessions, roles and integrations of every account. Names of workspaces you aren't in are left out. Also how long entries are kept: 180 days, or 30 to 3650 |
 | Password recovery | Whether links are emailed or made by you, and the address they lead to |
-| Backups and retention | The commands for both |
+| AI providers | [Organization Claude](#organization-claude-api) (disabled by default), a link to set up [Claude Desktop](claude-desktop.md), and the switch for personal ChatGPT plans with [Crafty](#crafty-and-personal-chatgpt-plans) |
+| Backups and retention | [Back up](#backups), automatically if you like, check, download and [restore](#restore); and what every workspace [deletes automatically](#retention) |
 
 ## Administrator commands
 
@@ -110,15 +111,20 @@ You can still make a link by hand.
 
 ## Retention
 
-Owners and admins set it in their workspace's settings. You can't turn it on for them, but you see all rules:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\admin.ps1 retention
-```
+Owners and admins set it in their workspace's settings. You can't turn it on for them, but you see all rules, and what would be
+deleted now, under **Instance administration → Backups and retention**. (`scripts\admin.ps1 retention` prints the same.)
 
 It needs the background worker: with `TC_AUTOMATION_WORKER=false` in `.env`, neither automations nor retention run.
 
 ## Backups
+
+Under **Instance administration → Backups and retention**, choose **Back up now**, or let **Automatic backups** make one every day or week and keep as many
+as you say. The list shows what each holds and whether it can be loaded, with buttons to restore, download, check and delete it. Copy one to another
+disk now and then: **Download** makes one ZIP of it.
+
+The page is there when Kanban Craft runs on Windows from its own folder with its own database. `TC_BACKUPS=false` in `.env` switches it off;
+`TC_BACKUP_HOME` names the program's folder if the server isn't started in it ([ADR-0044](../adr/0044-backups-from-the-app.md)). The rest of this section is
+what happens behind it, and how to do it from PowerShell.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1
@@ -139,17 +145,19 @@ every table with the original, and removes the temporary one. The start launcher
 | `-OutDir <folder>` | Writes somewhere else, for example to another disk |
 | `-NoVerify` | Leaves the check out. Not recommended |
 
-**Not in a backup:** `.env` (database passwords, addresses, mail settings) and the ChatGPT connection of this computer. Keep a copy of
-`.env` separately if you have changed it.
+**Not in a backup:** `.env` (database passwords, addresses, mail settings), the ChatGPT tunnel of this computer, and the encryption key and sealed credentials in `.data\ai` (personal ChatGPT connections and the Organization Claude API key). Keep a copy of `.env` separately if you have changed it.
 
 **Keep backups private.** They contain every board, email addresses, and passwords as Argon2id hashes. They are not encrypted; put them on
 an encrypted disk or into an encrypted archive if others can reach them.
 
-An [export](workspace-export.md) is something else: one workspace, to keep or to use elsewhere. It can't be loaded again yet.
+An [export](workspace-export.md) is something else: one workspace, to keep or to use elsewhere. It becomes a new workspace when it is imported.
 
 ## Restore
 
-### Rehearse it
+On the page, choose **Restore…** at a backup, tick that later work is lost, and enter your password. Kanban Craft restarts by itself, and the page says when it
+is ready or why nothing was changed. Everything below holds for it, too. Its log is `.data\restore.log`.
+
+### Rehearse it from PowerShell
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -Backup .data\backups\<name>.dump
@@ -161,7 +169,7 @@ It needs free space for one more copy. Do this now, not on the day you need it.
 
 `-CheckOnly` looks only at the files, which takes seconds. `-Keep` keeps the copy so that you can look into it.
 
-### Go back to a backup
+### Go back to a backup from PowerShell
 
 1. Tell people that Kanban Craft will be closed for some minutes, and that what they did since the backup will not be there.
 2. Run the same command with `-InPlace`:
@@ -201,6 +209,8 @@ Exit codes: **0** done · **1** failed, your data is as it was · **2** not star
 | Recovery links | None works |
 | Accounts deleted since the backup | Deleted again, if the data from before was on this computer. The script says how many, and warns when one can't be deleted again because in the backup it is the only owner of a shared workspace or the only administrator |
 | Access tokens and connected apps | As at the time of the backup. **Tokens revoked since then work again**: revoke them again, or use `-EndIntegrations` |
+| Personal ChatGPT connections | All ended here. Each person connects again. To end the old sign-in at OpenAI, they remove Kanban Craft in ChatGPT's settings |
+| Organization Claude | Disabled and key reference cleared. A restored backup never re-provisions Claude automatically; an administrator enters a key again if needed |
 | Retention | The rules from the backup. Old items it had deleted since come back, and go again with the next run |
 | Security activity | From the backup, with an entry that it was restored |
 | `.env` and mail settings | Unchanged, those of this computer |
@@ -209,7 +219,7 @@ Exit codes: **0** done · **1** failed, your data is as it was · **2** not star
 
 1. Install the same or a newer version of Kanban Craft and start it once.
 2. Copy the three files of the backup into its `.data\backups`.
-3. Go back to the backup as above. The database passwords of the new installation stay.
+3. Create the first account, open **Backups and retention**, and restore it there, or use PowerShell as above. The database passwords of the new installation stay.
 4. Enter your own changes of the old `.env` again, such as the mail server. Don't copy the database lines.
 5. ChatGPT: set the connection up again on the new computer.
 
@@ -229,6 +239,65 @@ Exit codes: **0** done · **1** failed, your data is as it was · **2** not star
 
 Backups made before v0.5.0 have no `.json`. They can be loaded; the script says that it can't compare checksums.
 
+## Crafty and personal ChatGPT plans
+
+Crafty is the assistant on every board ([ADR-0043](../adr/0043-crafty-prepares-the-person-confirms.md)). It answers questions and prepares changes to cards,
+checklists, comments, links, lists and labels; each one happens only when the person confirms it, with that person's own rights. It can't delete, invite
+people, or touch settings and automations. It answers with [Organization Claude](#organization-claude-api) or with a person's own ChatGPT plan.
+
+Each person can connect their own ChatGPT plan and ask questions about a board. Boards work the same
+without it, and nothing is sent to OpenAI unless somebody who connected a plan asks something.
+
+**Where it works.** OpenAI offers this to open-source apps on their user's own computer. So it is there only when all of this is true:
+
+| Condition | Otherwise |
+|---|---|
+| `TC_BIND` begins with `127.0.0.1`, and every address in `TC_ALLOWED_ORIGINS` is this computer | Off, with an explanation on the page |
+| The person's browser is on this computer, not behind a proxy or tunnel | Refused for that person |
+| `TC_PERSONAL_AI` isn't `false` in `.env` | Off |
+| The switch under **Instance administration > AI connections** is on | Off for everyone; answers that are coming in stop |
+
+A server for a team, a hosted version or a paid product needs OpenAI's approval first
+([their form](https://openai.com/form/sign-in-with-chatgpt-interest/)). Don't work around the check: other people's plans would be used
+in a way OpenAI hasn't allowed.
+
+**What you can and can't do.** You can switch it off. You can't see who has connected, test or use a connection, or make one for everybody. There
+is no shared key.
+
+**Trust.** The sign-in of each person is encrypted in the database, and the key is in `.data\ai\key.dat`, readable for the Windows account that runs
+Kanban Craft. A copied database or backup isn't enough to use it. But the server needs the sign-in to ask on the person's behalf, so **whoever controls
+this computer or that Windows account can get at it**. Encryption doesn't change that. Tell people so if the computer isn't theirs.
+
+**If the key is lost**, for example after copying `.data` to another computer, connections can't be opened any more. People connect again.
+
+Details and sources: [ADR-0041](../adr/0041-project-agent-with-a-personal-chatgpt-plan.md).
+
+## Organization Claude (API)
+
+In **v0.6.0 Alpha**, an instance administrator can offer **Crafty** to chosen workspaces using the organization's own Claude API account ([ADR-0042](../adr/0042-organization-claude-api.md)). It starts **Disabled**, needs no ChatGPT plan, and never uses a `claude.ai` login, Claude Code token, or Claude Desktop session.
+
+### Pilot setup in the Claude Console
+
+1. In [Claude Console → Workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces), create a dedicated workspace (for example **Kanban Craft Pilot**) with its own monthly spend limit and rate limits.
+2. In **Billing**, verify the available credit source (promotional/included subscriber credits from Max, Ultra, or Team plans versus purchased credits). Note that Anthropic applies included credits first and then purchased credits; auto-reload applies to the purchased balance.
+3. In [API keys](https://platform.claude.com/docs/en/manage-claude/api-keys), create a **Developer API key** scoped to that single workspace — prefer a **service account** key if your organization permits it. Organization Admin API keys (`sk-ant-admin…`) are refused.
+4. Keep your existing organization billing and auto-reload settings unchanged. To revoke access, disable or delete the key in the Console and choose **Remove key** in Kanban Craft.
+
+### Configuring in Kanban Craft
+
+Open **Instance administration → AI providers** (instance administrators only; workspace admins and regular users cannot view or mutate these settings):
+
+- Paste the Developer API key and choose **Store key** (write-only; cleared immediately; no restart or environment variable needed).
+- Optionally choose **Test connection (may cost money)** to send a single tiny billable probe request. The result shows the model, the time it took and its estimated cost, or the reason and what to do.
+- Select **Claude API (organization)**, choose a model (`claude-haiku-5-5`, `claude-sonnet-5-6`, or `claude-opus-5-6`), select allowed workspaces, set budget/request/concurrency/size limits, and choose **Save**.
+- Set `TC_ORGANIZATION_AI=false` in `.env` to disable the feature at the deployment level.
+
+**Key protection and backups.** The API key is encrypted with AES-256-GCM using a key derived from `.data\ai\key.dat` (DPAPI-protected on Windows) and stored in a `.sealed` file under `.data\ai\`. It is never stored in PostgreSQL, logs, API responses, exports, or backups. Whoever controls this computer or the Windows account running Kanban Craft can still read it. Restoring a backup always disables Organization Claude and clears the stored key reference.
+
+**Separate from Claude Desktop.** Connecting [Claude Desktop](claude-desktop.md) over MCP uses each person's own Claude account and an access token. It costs the organization's API account nothing and does not enable Organization Claude inside Kanban Craft.
+
+**Billing disclaimer.** Usage shown in Kanban Craft is a local estimate in UTC based on published prices from 2026-12-29. Your authoritative bill is on the **Cost** and **Billing** pages in the Claude Console. Kanban Craft cannot restrict calls to monthly promotional credits only, and never buys credits or falls back to another provider.
+
 ## Upgrading, and going back to an older version
 
 Stop, extract the new version into a new folder, move `.data` and `.env`, start. The launcher backs up first. Going back to an older version
@@ -237,5 +306,6 @@ is described in [database upgrades](database-upgrades.md#going-back).
 ## Limits
 
 - Tested on Windows 10 and 11 with the PostgreSQL 16 that Kanban Craft brings along. Other servers may work and are not tested.
-- Backups aren't made on a schedule. Windows Task Scheduler can run `backup-db.ps1`; its exit code is 0 only when the check succeeded.
+- Automatic backups are made only while Kanban Craft runs, and into its own folder. For another disk, Windows Task Scheduler can run
+  `backup-db.ps1 -OutDir <folder>`; its exit code is 0 only when the check succeeded.
 - No two-factor sign-in, no single sign-on.

@@ -1047,6 +1047,31 @@ impl WorkspaceTx {
         self.automation(board_id, id).await
     }
 
+    /// Holds an automation until this transaction ends and refuses when it was
+    /// changed since `version`.
+    pub async fn expect_automation(
+        &mut self,
+        board_id: Uuid,
+        id: Uuid,
+        version: Option<i32>,
+    ) -> Result<(), StoreError> {
+        let Some(version) = version else {
+            return Ok(());
+        };
+        let now: i32 = sqlx::query_scalar(
+            "select version from automations where id = $1 and board_id = $2 for update",
+        )
+        .bind(id)
+        .bind(board_id)
+        .fetch_optional(&mut *self.tx)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+        if now != version {
+            return Err(StoreError::Conflict("version_conflict"));
+        }
+        Ok(())
+    }
+
     pub async fn set_automation_enabled(
         &mut self,
         board_id: Uuid,

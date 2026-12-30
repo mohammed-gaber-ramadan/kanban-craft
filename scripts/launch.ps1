@@ -83,7 +83,10 @@ try {
     }
     $owner = Get-TcPortOwner $port
     if ($owner) {
-        Fail "Port $port is already used by another program ($($owner.ProcessName), process $($owner.Id)). Close it, or change TC_BIND in .env."
+        $detail = if ($owner.ProcessName) { " ($($owner.ProcessName), process $($owner.Id))" }
+        elseif ($owner.Id) { " (process $($owner.Id))" }
+        else { '' }
+        Fail "Port $port is already used by another program$detail. Close it, or change TC_BIND in .env."
     }
 
     # 4. Build only when needed.
@@ -95,7 +98,8 @@ try {
     #    cmd.exe only appends its output to the log file.
     $exe = Get-TcServerExe
     $log = Join-Path $root '.data\app.log'
-    if (Test-Path $log) { Move-Item $log (Join-Path $root '.data\app.previous.log') -Force }
+    # A backup that was being made when the server stopped may still hold it; then it goes on in the same file.
+    if (Test-Path $log) { try { Move-Item $log (Join-Path $root '.data\app.previous.log') -Force } catch { Write-Host 'The earlier log is still in use and is continued.' } }
     Write-Host "Starting the server on port $port ..."
     $cmdLine = "/d /c `"`"$exe`" serve >> `"$log`" 2>&1`""
     Start-Process -FilePath $env:ComSpec -ArgumentList $cmdLine -WorkingDirectory $root -WindowStyle Hidden | Out-Null

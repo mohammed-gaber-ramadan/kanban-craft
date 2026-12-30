@@ -1,7 +1,7 @@
 ---
 title: The six views
 summary: The same cards as a board, table, calendar, timeline, dashboard or map.
-keywords: dependency lines view kanban table calendar timeline gantt dashboard map chart switch pins week month schedule
+keywords: dependency lines links drag move extend resize start end view kanban table calendar timeline gantt dashboard map chart switch pins week month schedule fullscreen maximize bigger larger present
 ---
 Choose a view in the toolbar of the board. All views show the same cards, stay up to date by themselves, and follow the current [filter](help:filters). The view is part of the address, so you can bookmark it.
 
@@ -13,7 +13,7 @@ The Kanban view with lists side by side. Drag cards to move them. Best for the d
 
 ![The Table view](table.webp)
 
-One card per line. Select the head of a column to sort. List, priority, due date, completion and custom fields can be changed right in the table. Best for checking and tidying up many cards.
+One card per line. Select the head of a column to sort. List, priority, due date, completion and custom fields can be changed right in the table. A card with links has a small button under its title that shows them. Best for checking and tidying up many cards.
 
 ## Calendar
 
@@ -29,11 +29,28 @@ With the keyboard, change dates in the card, the table or the timeline instead. 
 
 ![The Timeline view](timeline.webp)
 
-Each bar runs from the start date to the due date of a card. Choose the **Scale** and **Group by** list or member. Drag a bar to move it. On a selected bar, the arrow keys move it by a day; with <kbd>Shift</kbd> they change only the due date.
+Each bar runs from the start date to the due date of a card. Choose **Days**, **Weeks** or **Months**, and **Group by** list or member.
 
-If the board uses [Dependencies and blockers](help:planning-extensions#dependencies-and-blockers), **Show dependencies** draws lines between cards that wait for each other. It is off at first. The list below the bars says the same in words, and marks dates that don’t fit. Dates never move by themselves.
+| To | Do this |
+|---|---|
+| Move a card | Drag its bar. It keeps its length |
+| Change the start or the end | Drag the left or the right end of the bar |
+| Stop while dragging | Press <kbd>Esc</kbd> |
+| Take a change back | Choose **Undo** in the message |
+| Open the card | Click the bar or its name |
+| See more cards at once | Choose **Full screen** |
 
-![Lines between cards that wait for each other](dependencies.webp)
+On the full screen everything works the same, and cards open above it. <kbd>Esc</kbd> or **Exit full screen** brings the rest of the board back. The filters you had set still count.
+
+Bars go from day to day, and the new dates show while you drag. The days you see are the days that are saved. The start can’t be later than the end.
+
+A card with only a start or only a due date is a small dashed bar. Move it or pull one end, and it gets both dates.
+
+With the keyboard, select a bar: the arrow keys move it by a day, with <kbd>Shift</kbd> they change only the end, with <kbd>Ctrl</kbd> only the start.
+
+Lines connect [linked cards](help:linked-cards#see-links-on-the-boards-views). **Show links** turns them off and on. If a card waits for another one, you are asked before dates that don’t fit are saved.
+
+![Lines between linked cards, and the same in words below](dependencies.webp)
 
 ## Dashboard
 

@@ -42,7 +42,17 @@ interface Chosen {
 }
 type Step = "choose" | "match" | "look" | "done";
 
-export default function ImportCsvDialog({ workspaceId, board, onClose }: { workspaceId: string; board: BoardDetail; onClose: () => void }) {
+interface Props {
+  workspaceId: string;
+  board: BoardDetail;
+  /** Prepared by an AI client, maybe with the file and a list. */
+  handoff?: { id: string; file?: File; list: string | null };
+  onClose: () => void;
+  /** Where "Show the board" goes when the board isn't behind this window. */
+  onOpenBoard?: () => void;
+}
+
+export default function ImportCsvDialog({ workspaceId, board, handoff, onClose, onOpenBoard }: Props) {
   const { t, tt, i18n } = useText();
   const ids = useId();
   const qc = useQueryClient();
@@ -114,12 +124,22 @@ export default function ImportCsvDialog({ workspaceId, board, onClose }: { works
     if (board.lists.length === 0) return setProblem(tt("csv.noList", "This board has no list yet. Add one, then try again."));
     setContext({ board, locale, priorities: PRIORITY_KEY.map((k) => t(`priority.${k}`)) });
     setFile({ id: crypto.randomUUID(), name: chosen.name, csv: read });
-    setSettings({ columns: guessColumns(read.header, board.fields ?? []), defaultList: board.lists[0]!.id, createLists: false, createLabels: false, dates: null });
+    setSettings({ columns: guessColumns(read.header, board.fields ?? []), defaultList: (board.lists.find((l) => l.id === handoff?.list) ?? board.lists[0]!).id, createLists: false, createLabels: false, dates: null });
     setServer(null);
     setSkipBad(false);
     setSkipSame(false);
     setStep("match");
   }
+
+  // A file that came with the request is read as if it had been chosen here.
+  const given = useRef(handoff?.file);
+  useEffect(() => {
+    const f = given.current;
+    given.current = undefined;
+    if (f) void choose(f);
+    // Once, when the window opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function look() {
     setBusy(true);
@@ -128,7 +148,7 @@ export default function ImportCsvDialog({ workspaceId, board, onClose }: { works
     setSkipBad(false);
     const ready = rows.filter((r) => r.problems.length === 0);
     try {
-      if (ready.length > 0) setServer((await cardImports.check(workspaceId, board.id, toImport(file!.id, file!.name, ready))).check ?? null);
+      if (ready.length > 0) setServer((await cardImports.check(workspaceId, board.id, toImport(file!.id, file!.name, ready), handoff?.id)).check ?? null);
       setStep("look");
     } catch (err) {
       setProblem(requestProblem(tt, codeOf(err)) ?? errorMessage(t, err));
@@ -142,7 +162,7 @@ export default function ImportCsvDialog({ workspaceId, board, onClose }: { works
     setProblem(null);
     const sent = toImport(file!.id, file!.name, going);
     try {
-      const r = await cardImports.add(workspaceId, board.id, sent);
+      const r = await cardImports.add(workspaceId, board.id, sent, handoff?.id);
       const left = new Set(going.map((g) => g.row));
       setFinished({ added: r.result, before: r.before, skipped: checked.filter((c) => !left.has(c.row)), notes: going.filter((g) => g.notes.length > 0) });
       setStep("done");
@@ -151,7 +171,7 @@ export default function ImportCsvDialog({ workspaceId, board, onClose }: { works
       if (codeOf(err) === "import_rows_changed") {
         setSkipBad(false);
         try {
-          setServer((await cardImports.check(workspaceId, board.id, sent)).check ?? null);
+          setServer((await cardImports.check(workspaceId, board.id, sent, handoff?.id)).check ?? null);
         } catch {
           // Said below; the next try checks again.
         }
@@ -305,20 +325,22 @@ export default function ImportCsvDialog({ workspaceId, board, onClose }: { works
             <>
               <Result finished={finished} words={words} sameWords={tt("csv.p.same", "Looks like a duplicate.")} />
               <div className="flex flex-wrap gap-2">
-                <Button className="h-10" onClick={onClose} data-testid="csv-close">
+                <Button className="h-10" onClick={onOpenBoard ?? onClose} data-testid="csv-close">
                   {tt("csv.open", "Show the board")}
                 </Button>
-                <Button
-                  variant="ghost"
-                  className="h-10"
-                  onClick={() => {
-                    setFile(null);
-                    setFinished(null);
-                    setStep("choose");
-                  }}
-                >
-                  {tt("csv.another", "Import another file")}
-                </Button>
+                {!handoff && (
+                  <Button
+                    variant="ghost"
+                    className="h-10"
+                    onClick={() => {
+                      setFile(null);
+                      setFinished(null);
+                      setStep("choose");
+                    }}
+                  >
+                    {tt("csv.another", "Import another file")}
+                  </Button>
+                )}
               </div>
             </>
           )}
