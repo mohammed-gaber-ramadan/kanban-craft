@@ -17,9 +17,9 @@
 # A package that already exists may have been published, so it is never replaced
 # unless -Replace says so. -OutDir writes somewhere else, e.g. to try this script.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.5.0-alpha] [-OutDir <folder>] [-Replace]
+#   powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-Version 0.6.0-alpha] [-OutDir <folder>] [-Replace]
 
-param([string]$Version = '0.5.0-alpha', [switch]$AllowDirty, [string]$OutDir, [switch]$Replace)
+param([string]$Version = '0.6.0-alpha', [switch]$AllowDirty, [string]$OutDir, [switch]$Replace)
 . "$PSScriptRoot\common.ps1"
 $root = Get-TcRoot
 Set-Location $root
@@ -79,7 +79,7 @@ Copy-Item (Get-TcExtensionFile) (Join-Path $dist 'downloads')
 #    launcher knows when an upgrade (and a backup first) is due.
 Copy-Item (Join-Path $root 'Start Kanban Craft.bat'), (Join-Path $root 'Stop Kanban Craft.bat'), (Join-Path $root 'LICENSE') $stage
 New-Item -ItemType Directory -Force (Join-Path $stage 'scripts') | Out-Null
-foreach ($s in 'common.ps1', 'launch.ps1', 'shutdown.ps1', 'send-ctrl-c.ps1', 'setup-db.ps1', 'install-postgres.ps1', 'backup-db.ps1', 'restore-db.ps1', 'admin.ps1') {
+foreach ($s in 'common.ps1', 'launch.ps1', 'shutdown.ps1', 'send-ctrl-c.ps1', 'setup-db.ps1', 'install-postgres.ps1', 'backup-db.ps1', 'restore-db.ps1', 'restore-from-app.ps1', 'admin.ps1') {
     Copy-Item (Join-Path $root "scripts\$s") (Join-Path $stage 'scripts')
 }
 $migrationCount = @(Get-ChildItem (Join-Path $root 'migrations') -Filter '*.sql').Count

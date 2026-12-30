@@ -25,6 +25,7 @@ allow = [
     "Unicode-3.0",
     "BSL-1.0",
     "0BSD", # MIT without the attribution clause; quoted_printable, needed by lettre (ADR-0034)
+    "ISC", # as permissive as MIT; ring, which encrypts personal AI connections (ADR-0041)
 ]
 
 [bans]

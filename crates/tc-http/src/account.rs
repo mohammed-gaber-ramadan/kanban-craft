@@ -41,7 +41,7 @@ fn text(at: OffsetDateTime) -> String {
 
 /// Checks the password of somebody who is signed in, as strictly limited as
 /// signing in. Returns the hash it matched.
-async fn check_password(
+pub(crate) async fn check_password(
     state: &AppState,
     user: &User,
     password: String,
@@ -121,7 +121,7 @@ pub async fn change_password(
         )
         .await?
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "password_changed_meanwhile"))?;
-    state.hub.check_sessions(user.id);
+    state.sessions_changed(user.id);
     tracing::info!(user_id = %user.id, "password changed");
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
@@ -314,7 +314,7 @@ pub async fn complete_reset(
     else {
         return Err(gone(state.db.reset_state(&hash).await?));
     };
-    state.hub.check_sessions(user);
+    state.sessions_changed(user);
     tracing::info!(user_id = %user, "password recovered");
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -431,7 +431,7 @@ pub async fn end_session(
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     state.db.end_session(user.id, id, client.device()).await?;
-    state.hub.check_sessions(user.id);
+    state.sessions_changed(user.id);
     tracing::info!(user_id = %user.id, "session ended by its owner");
     let mut res = StatusCode::NO_CONTENT.into_response();
     if id == here {
@@ -461,7 +461,7 @@ pub async fn end_sessions(
         .db
         .end_sessions(user.id, keep, client.device())
         .await?;
-    state.hub.check_sessions(user.id);
+    state.sessions_changed(user.id);
     tracing::info!(user_id = %user.id, ended, everywhere = body.everywhere, "sessions ended");
     let mut res = Json(json!({ "ended": ended })).into_response();
     if body.everywhere {
@@ -556,6 +556,11 @@ async fn installation(state: &AppState) -> Result<Response, ApiError> {
             "from": mail.map(|m| m.from.to_string()),
             "site": state.settings.public_url,
         },
+        "personal_ai": {
+            "allowed": state.db.personal_ai_allowed().await?,
+            // Why nobody can use one here, whatever is allowed.
+            "impossible": state.ai.impossible(),
+        },
     }))
     .into_response())
 }
@@ -634,17 +639,21 @@ pub async fn delete_account(
         return Err(invalid("invalid_workspaces", "delete_workspaces"));
     }
     let checked = check_password(&state, &user, body.password, "password").await?;
+    let ai = state.ai.leaving(&state.db, user.id).await;
     let workspaces = state
         .db
         .delete_account(user.id, &checked, &body.delete_workspaces)
         .await?;
     tracing::info!(user_id = %user.id, "account deleted");
-    state.hub.check_sessions(user.id);
+    state.sessions_changed(user.id);
     for ws in workspaces {
         state.hub.access(ws, None);
     }
     let cleaner = state.clone();
-    tokio::spawn(async move { crate::retention::remove_files(&cleaner).await });
+    tokio::spawn(async move {
+        cleaner.ai.left(user.id, ai).await;
+        crate::retention::remove_files(&cleaner).await
+    });
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
         .insert(header::SET_COOKIE, session::clear_cookie(&state));

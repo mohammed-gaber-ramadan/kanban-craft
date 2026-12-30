@@ -4,7 +4,7 @@
 // workspace with made-up people, so none depends on another.
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, BASE_URL } from "./env";
-import { apiCall, card, choose, screenshot, signIn } from "./helpers";
+import { apiCall, card, choose, clearToasts, screenshot, signIn } from "./helpers";
 import { axe, join, make, noon, noSideways, ok, panelOf, type Id } from "./kit";
 
 test.use({ actionTimeout: 10_000 });
@@ -193,37 +193,33 @@ test("cards are linked, looked at and unlinked; a private board stays private", 
   await sam.close();
 });
 
-test("the Timeline shows what waits for what, when asked", async ({ page }) => {
+test("the Timeline shows what waits for what", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, ADMIN);
   const m = await make(page, "Timeline team", ["Design", "Build", "Test", "Someday", "Announce"]);
   await page.goto(`${m.board}?view=timeline`);
   const plan: [string, number, number][] = [["Design", 0, 3], ["Build", 5, 9], ["Test", 7, 11], ["Announce", 14, 15]];
   for (const [c, from, to] of plan) await apiCall(page, "PUT", `${m.C(c)}/dates`, { start_at: noon(from), due_at: noon(to), due_complete: false, reminder_minutes: null });
-  // Without the extension there is nothing to switch on.
-  await expect(page.getByTestId("timeline-view")).toBeVisible();
-  await expect(page.getByTestId("timeline-show-deps")).toHaveCount(0);
+  await expect(page.getByTestId("timeline-no-deps")).toBeVisible();
   await apiCall(page, "PATCH", `${m.B}/extensions/dependencies`, { enabled: true });
   const waits = (a: string, b: string) => apiCall(page, "PUT", `${m.C(a)}/blockers/${m.cards[b]}`);
   await waits("Build", "Design");
   await waits("Test", "Build");
   await waits("Announce", "Someday");
   await page.reload();
-  await expect(page.getByTestId("timeline-lines")).toHaveCount(0);
-  await page.getByTestId("timeline-show-deps").click();
   await expect(page.getByTestId("timeline-line")).toHaveCount(2);
   await expect(page.locator('[data-testid="timeline-line"][data-conflict="start"]')).toHaveCount(1);
 
   // A line starts at the end of one bar and arrives at the start of the other.
-  const bar = async (title: string) => (await page.getByTestId("timeline-bar").filter({ hasText: title }).boundingBox())!;
+  const bar = async (title: string) => (await page.locator(`[data-testid="timeline-bar"][data-card-title="${title}"]`).boundingBox())!;
   const [d, b] = [await bar("Design"), await bar("Build")];
   const line = (await page.locator('[data-testid="timeline-line"]:not([data-conflict])').boundingBox())!;
   expect(Math.abs(line.x - (d.x + d.width))).toBeLessThanOrEqual(3);
   expect(Math.abs(line.x + line.width - b.x)).toBeLessThanOrEqual(8);
   expect(Math.abs(line.y - (d.y + d.height / 2))).toBeLessThanOrEqual(4);
 
-  // In words, with the card that has no dates; choosing one points out its lines.
-  await page.getByTestId("timeline-deps-toggle").click();
+  // In words, open by itself because one link has no line: a card without
+  // dates. Choosing one points out its lines.
   await expect(page.getByTestId("timeline-dep")).toHaveCount(3);
   await expect(page.getByTestId("timeline-deps")).toContainText("Announce waits for Someday (no dates)");
   await expect(page.getByTestId("timeline-dep").first()).toContainText("It starts before the card it waits for is due.");
@@ -239,7 +235,7 @@ test("the Timeline shows what waits for what, when asked", async ({ page }) => {
     await page.getByRole("button", { name: scale, exact: true }).click();
     await expect(page.getByTestId("timeline-line")).toHaveCount(2);
   }
-  // Remembered on this device; never on the board itself.
+  // Never on the board itself.
   await page.goto(m.board);
   await expect(card(page, "Build")).toBeVisible();
   await expect(page.getByTestId("timeline-lines")).toHaveCount(0);
@@ -403,6 +399,8 @@ test("cards are filtered by how they relate, and a filter is shared with the boa
   await expect(theirs.getByTestId("filter-shared")).toContainText("Shared by");
   await theirs.getByTestId("apply-saved-filter").click();
   await expect.poll(() => shown(kim.page)).toEqual(["Build"]);
+  // On a phone, the message about it lies where the menu opens.
+  await clearToasts(kim.page);
   await theirs.getByTestId("saved-filter-menu").click();
   await expect(kim.page.getByTestId("remove-filter")).toHaveCount(0);
   await expect(kim.page.getByTestId("unshare-filter")).toHaveCount(0);

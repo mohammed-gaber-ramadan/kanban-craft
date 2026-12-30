@@ -420,7 +420,9 @@ test("security activity: one's own, filtered, and everybody's for the administra
   await page.getByTestId("section-recovery").click();
   await expect(page.getByTestId("recovery-method")).toContainText("By email");
   await page.getByTestId("section-data").click();
-  await expect(page.getByTestId("admin-backups")).toContainText("restore-db.ps1");
+  await expect(page.getByTestId("admin-backups")).toBeVisible();
+  await expect(page.getByTestId("admin-retention")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/powershell|\.ps1/i);
   await fay.context.close();
 });
 

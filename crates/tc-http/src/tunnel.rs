@@ -125,7 +125,7 @@ fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
 
 /// Encrypts or decrypts for this Windows account. The secret travels through
 /// the helper's input and output, never through its command line.
-async fn dpapi(protect: bool, input: &str) -> std::io::Result<String> {
+pub(crate) async fn dpapi(protect: bool, input: &str) -> std::io::Result<String> {
     let script = if protect {
         "Add-Type -AssemblyName System.Security; $b=[Text.Encoding]::UTF8.GetBytes([Console]::In.ReadToEnd()); [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser')))"
     } else {

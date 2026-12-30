@@ -10,7 +10,7 @@ keywords: codex openai cli terminal command config.toml environment variable bea
 
 ## Connect
 
-1. [Create an access token](help:access-tokens#create-one). For everyday work choose **Change cards** and **Run automation buttons**.
+1. [Create an access token](help:access-tokens#create-one). For everyday work choose **Change cards** and **Run and prepare automations**.
 2. Keep it in a variable of your Windows account, with your token in place of `YOUR_TOKEN`:
 
    ```powershell

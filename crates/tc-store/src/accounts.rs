@@ -582,6 +582,9 @@ impl Db {
         sqlx::query("delete from oauth_codes where token_id is null")
             .execute(&mut *tx)
             .await?;
+        sqlx::query("select tc_end_ai_connections()")
+            .execute(&mut *tx)
+            .await?;
         let tokens = if integrations {
             sqlx::query("update access_tokens set revoked_at = now() where revoked_at is null")
                 .execute(&mut *tx)

@@ -5,6 +5,9 @@ import { matchPath, Navigate, ParamsProvider } from "@/lib/router";
 
 const IntegrationsPage = lazy(() => import("@/features/integrations/IntegrationsPage"));
 const AuthorizePage = lazy(() => import("@/features/integrations/AuthorizePage"));
+const ApprovePage = lazy(() => import("@/features/integrations/ApprovePage"));
+const ImportHandoffPage = lazy(() => import("@/features/import/ImportHandoffPage"));
+const ConnectedPage = lazy(() => import("@/features/ai/ConnectedPage"));
 const InvitePage = lazy(() => import("@/features/members/InvitePage"));
 const HelpPage = lazy(() => import("@/features/help/HelpPage"));
 const HelpSignedOut = lazy(() => import("@/features/help/HelpSignedOut"));
@@ -21,6 +24,12 @@ export default function MorePages({ path, signedIn }: { path: string; signedIn: 
   if (first === "admin") return <InstallationPage />;
   if (bare === "/integrations") return <IntegrationsPage />;
   if (bare === "/authorize") return <AuthorizePage key={path} />;
+  const approve = matchPath("/approve/:id", path);
+  if (approve) return <ApprovePage key={approve.id} id={approve.id!} />;
+  const handoff = matchPath("/import/:id", path);
+  if (handoff) return <ImportHandoffPage key={handoff.id} id={handoff.id!} />;
+  const connected = matchPath("/ai-connected/:ticket", path);
+  if (connected) return <ConnectedPage ticket={connected.ticket!} />;
   const invite = matchPath("/invite/:token", path);
   if (invite)
     return (

@@ -30,16 +30,30 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 
 > **Alpha release.** Keep backups before upgrading. Kanban Craft also creates a verified backup before applying database migrations.
 
-## New in v0.5.0 Alpha — Smarter Kanban
+## From v0.5.0 Alpha — Smarter Kanban
 
 - **Checklists that are followed up** — people hear when an item is theirs, before it is due and when it is late. An
   item that has grown becomes a card.
-- **Linked cards** — related, duplicate and blocking cards, with a quick preview and lines on the Timeline.
+- **Linked cards** — related, duplicate and blocking cards, with a quick preview, lines on the Timeline and a mark in the Table.
 - **Search inside cards** — comments, names of attached files and checklist items. Filters can be shared with the board.
 - **Reusable boards** — save a board as a template, choose what goes in, and look at it before you use it.
 - **Import** — an exported workspace becomes a workspace again, and a spreadsheet (CSV) becomes cards. You see a preview first.
 
 **Account security and privacy.** Manage your profile, change or recover your password, revoke sessions, review security activity, and manage account deletion and workspace retention. The administrator guide covers backup and restore.
+
+## New in v0.6.0 Alpha
+
+- **AI assistants can do nearly everything you can** — 86 tools instead of 51: linked cards, every filter, checklists with people and
+  dates, copies, templates, custom fields, automations and imports. Removing something for good, or switching an automation on, waits for
+  **your** approval on a page of your own Kanban Craft.
+- **Crafty, the Smart Assistant** — on every board. Ask it to find, analyse, compare, recommend or write something, or tell it what to change:
+  *Add a card for the printer, high priority, due Friday, with a checklist.* It prepares the change with all its details, and nothing happens until you
+  confirm. It answers with **Organization Claude** (set up by an administrator, off by default, with budgets and limits) or with **your own ChatGPT Plus or
+  Pro plan** on the computer Kanban Craft runs on. You see exactly what is sent.
+- **Backups without commands** — administrators back up, schedule, check, download and restore on the screen, and see every workspace's data
+  retention in one place.
+
+- **Planning improvements** — open Timeline in full screen, move and resize cards, and see related, duplicate and blocking links on the Timeline and in the Table. Set custom repeats and log time against an estimate.
 
 ## Features
 
@@ -76,8 +90,8 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 - **Custom fields** — text, long text, number, date, checkbox, dropdown with coloured options and links, with
   defaults and an option to show them on the card front. Fields work in the table, filters, sorting, search,
   templates and automation; removing one always asks first.
-- **Six views** — Board, Table, Calendar, **Timeline** (days, weeks or months, grouped by list or person, drag to
-  reschedule), **Dashboard** (clickable charts for status, priorities, deadlines, workloads, labels, custom fields
+- **Six views** — Board, Table, Calendar, **Timeline** (days, weeks or months, grouped by list or person; drag a bar
+  or either end of it to reschedule, with lines between linked cards and a full screen mode), **Dashboard** (clickable charts for status, priorities, deadlines, workloads, labels, custom fields
   and checklists) and **Map** (cards with a place as pins). Every view updates live.
 - **Templates** — start boards and cards from ten original starters (software, Scrum, bug tracking, projects,
   marketing, personal planning), or save your own boards and cards as templates; personal or shared with the workspace,
@@ -86,8 +100,8 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   at 16:00, send me a board summary*), due-date reminders, card and board buttons, suggestions, run reports and
   history. Built step by step: trigger → conditions → actions → review. Automations act only with their author's
   current permissions and never run scripts.
-- **Extensions** — built-in, switch-on features per board: enhanced calendar, time tracking and estimates,
-  dependencies and blockers, repeating tasks, voting, WIP limits, dashboard widgets and calendar export (.ics).
+- **Extensions** — built-in, switch-on features per board: enhanced calendar, time tracking against an estimate,
+  dependencies and blockers, repeating tasks (also by rules such as every second Monday), voting, WIP limits, dashboard widgets and calendar export (.ics).
 - **Themes and branding** — five app themes (Kanban Classic, Ocean, Forest, Slate, Aurora), each light, dark or
   following the system; workspaces can add a logo, brand colours and navigation style without breaking anyone's
   theme or readability.
@@ -112,9 +126,14 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   screen-reader labels (WCAG 2.2 AA is the target and is checked automatically).
 - **Yours** — your data stays on your computer in its own private database. Nothing is sent anywhere (the map
   uses no outside service unless an administrator adds one, and even then never sends card details). If you connect
-  an AI assistant, what it reads goes to that assistant's provider.
+  an AI assistant, what it reads goes to that assistant's provider. Asking Crafty sends the board's cards to the
+  service it is set up with (Anthropic or OpenAI); you see exactly what beforehand.
 
 ## Screenshots
+
+| Crafty prepares a card change | Backups and retention |
+|---|---|
+| ![Crafty shows a proposed card change for review and confirmation](docs/images/crafty-prepares.png) | ![Administrator backup controls and the list of backups](docs/images/backups.png) |
 
 | Timeline view | Board dashboard |
 |---|---|
@@ -152,9 +171,9 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 |---|---|
 | ![The Help Center with its categories and articles](docs/images/help-center.png) | ![Exporting a workspace as a ZIP](web/public/help/export.webp) |
 
-| Linked cards | Dependencies on the Timeline |
+| Linked cards | Links on the Timeline |
 |---|---|
-| ![The relationships of a card, with related and blocking cards](web/public/help/relationships.webp) | ![Lines on the Timeline from each card to the one that waits for it](web/public/help/dependencies.webp) |
+| ![The relationships of a card, with related and blocking cards](web/public/help/relationships.webp) | ![Lines between linked cards on the Timeline, and the same in words below](web/public/help/dependencies.webp) |
 
 | Import cards from a spreadsheet | Save a board as a template |
 |---|---|
@@ -163,6 +182,14 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 | Signed-in devices | Profile |
 |---|---|
 | ![The list of signed-in devices, each with a button to sign it out](web/public/help/sessions.webp) | ![The profile page with name, avatar, regional format and time zone](web/public/help/profile.webp) |
+
+| Crafty, the assistant on your boards | A change it prepared, waiting for your click |
+|---|---|
+| ![Crafty beside a board, with the board in numbers and the kinds of questions it answers](web/public/help/crafty.webp) | ![A card with all its details that Crafty prepared, with Confirm and Not now](web/public/help/crafty-confirm.webp) |
+
+| Backups with one button, or automatically | Testing an AI connection |
+|---|---|
+| ![The Backups page with the last backup, the schedule and the list of backups](web/public/help/backups.webp) | ![The result of a test: which model answered, in how long, and for how much](web/public/help/ai-test.webp) |
 
 <sub>All screenshots show fictional sample data.</sub>
 
@@ -189,10 +216,10 @@ first start only. No administrator rights, no Docker, nothing else to install.
 
 ### Backups and upgrades
 
-- Back up at any time (database and attachments, verified):
-  `powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1` — files go to `.data\backups\`.
-- Try a backup out beside your data, or go back to it with `-InPlace`:
-  `powershell -ExecutionPolicy Bypass -File scripts\restore-db.ps1 -Backup .data\backups\<name>.dump`
+- Open **Instance administration → Backups and retention** to back up now or automatically (database and files, verified), to download a copy, and to
+  go back to a backup. The files are in `.data\backups\`.
+- For technicians, `scripts\backup-db.ps1` and `scripts\restore-db.ps1` do the same from PowerShell. See the
+  [administrator guide](docs/guides/administrator.md#backups).
 - To upgrade, stop Kanban Craft, extract the new version into a new folder, and move the `.data` folder and the
   `.env` file across. The new version backs up your data before it upgrades it.
 
@@ -251,7 +278,7 @@ More: [local development guide](docs/guides/local-development.md) ·
 [workspace export](docs/guides/workspace-export.md) and [import](docs/guides/workspace-import.md),
 [CSV import](docs/guides/csv-import.md) ·
 [administrator guide](docs/guides/administrator.md) ·
-[release notes](docs/releases/v0.5.0-alpha.md).
+[v0.6.0 Alpha release notes](docs/releases/v0.6.0-alpha.md).
 
 ## Licence
 

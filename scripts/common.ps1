@@ -260,9 +260,9 @@ function Invoke-TcBuild([switch]$Force) {
 # too, so Stop (and Start's "already running" check) still find them.
 function Get-TcServerProcesses {
     $folder = if (Test-TcRelease) { 'bin\' } else { 'target\' }
-    $prefix = (Join-Path $script:Root $folder).ToLowerInvariant()
-    $found = @(Get-CimInstance Win32_Process -Filter "Name='kanban-craft.exe' OR Name='trello-craft.exe'" |
-        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLowerInvariant().StartsWith($prefix) })
+    $prefix = Join-Path $script:Root $folder
+    $found = @(Get-Process -Name 'kanban-craft', 'trello-craft' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
     # The leading comma keeps a one-item result an array (so .Count is always set).
     return , $found
 }
@@ -274,10 +274,27 @@ function Test-TcServerReady([int]$Port = (Get-TcPort)) {
     } catch { return $false }
 }
 
-# The process (if any) listening on a TCP port.
+# A TCP listener, with its process details when Windows makes them available.
 function Get-TcPortOwner([int]$Port) {
-    $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($c) { return (Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue) }
+    try {
+        $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($c) {
+            $process = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+            if ($process) { return $process }
+            return [pscustomobject]@{ ProcessName = $null; Id = $c.OwningProcess }
+        }
+    } catch {
+        # CIM can be unavailable to the account that runs Kanban Craft.
+        $client = New-Object System.Net.Sockets.TcpClient
+        try {
+            $client.Connect([System.Net.IPAddress]::Loopback, $Port)
+            return [pscustomobject]@{ ProcessName = $null; Id = $null }
+        } catch {
+            return $null
+        } finally {
+            $client.Dispose()
+        }
+    }
     return $null
 }
 
@@ -290,9 +307,9 @@ function Stop-TcServer([int]$TimeoutSec = 15) {
     if ($procs.Count -eq 0) { Write-Host 'Kanban Craft is not running.'; return }
     $helper = Join-Path $PSScriptRoot 'send-ctrl-c.ps1'
     foreach ($p in $procs) {
-        Write-Host "Stopping Kanban Craft (process $($p.ProcessId)) ..."
+        Write-Host "Stopping Kanban Craft (process $($p.Id)) ..."
         $h = Start-Process powershell -PassThru -WindowStyle Hidden `
-            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", $p.ProcessId)
+            -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", $p.Id)
         $null = $h.WaitForExit(10000)
     }
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
@@ -300,7 +317,7 @@ function Stop-TcServer([int]$TimeoutSec = 15) {
     $left = Get-TcServerProcesses
     if ($left.Count -gt 0) {
         Write-Warning 'Kanban Craft did not stop in time; forcing it to stop (saved data is not affected).'
-        foreach ($p in $left) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+        foreach ($p in $left) { Stop-Process -InputObject $p -Force -ErrorAction SilentlyContinue }
     } else {
         Write-Host 'Kanban Craft stopped gracefully.'
     }

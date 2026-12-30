@@ -10,7 +10,7 @@ import "@/lib/i18n-extra";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { CircleAlertIcon, CircleCheckIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, PlusIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, CircleCheckIcon, KeyRoundIcon, Loader2Icon, PlugZapIcon, PlusIcon, ShieldCheckIcon, TerminalIcon, TriangleAlertIcon } from "lucide-react";
 import { errorMessage } from "@/app/errors";
 import { useWorkspaces } from "@/app/queries";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useText } from "@/features/v3/text";
 import { checkConnection, endpointAnswers, integrations, type AccessToken, type Check, type Integrations } from "@/lib/api-integrations";
+import { approvals } from "@/lib/api-approvals";
 import { formatDate, formatDateTime } from "@/lib/i18n";
+import { Link } from "@/lib/router";
 import { cn } from "@/lib/utils";
 import { AccessFields, asRequest, placeChosen, scopeText, startAccess, type Access } from "./access";
 import { ChatGPT } from "./ChatGPT";
@@ -66,6 +68,7 @@ export default function IntegrationsPage() {
       )}
       {data && (
         <>
+          <Waiting />
           <Connection data={data} endpoint={endpoint} />
           <Tokens data={data} fresh={fresh} onNew={() => setCreating("Claude Code")} onHide={() => setFresh(null)} onRevoked={(id) => fresh?.id === id && setFresh(null)} />
           {data.mcp.enabled && (
@@ -90,6 +93,35 @@ export default function IntegrationsPage() {
         />
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- waiting
+
+/** What clients are waiting for; not there when there is nothing. */
+function Waiting() {
+  const { tt } = useText();
+  const waiting = useQuery({ queryKey: ["approvals"], queryFn: approvals.waiting, staleTime: 5_000, refetchOnWindowFocus: true }).data;
+  if (!waiting?.length) return null;
+  return (
+    <Panel icon={<ShieldCheckIcon aria-hidden="true" />} title={tt("ask.waiting", "Waiting for your approval")} testId="dev-approvals">
+      <ul className="grid gap-2">
+        {waiting.map((a) => (
+          <li key={a.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+            <span className="min-w-0 wrap-anywhere">
+              <span className="font-medium">{a.summary.title}</span>
+              <span className="block text-xs text-muted-foreground">
+                {a.client} · {a.summary.where}
+              </span>
+            </span>
+            <Link to={`/approve/${a.id}`} className="rounded underline underline-offset-4 pointer-coarse:py-3">
+              {tt("ask.answer", "Look and answer")}
+              <span className="sr-only"> {a.summary.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

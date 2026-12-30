@@ -51,7 +51,7 @@ Then try a change:
 
 ## Permissions and expiry
 
-**Change cards** and **Run automation buttons** are ticked on the approval page. **Manage workspaces and boards** and **Delete for good** aren’t. The approval ends at the time you chose there, or if ChatGPT hasn’t used it for 90 days. Then connect again from the plugin’s page in ChatGPT.
+**Change cards** and **Run and prepare automations** are ticked on the approval page. **Manage workspaces and boards** and **Delete for good** aren’t. The approval ends at the time you chose there, or if ChatGPT hasn’t used it for 90 days. Then connect again from the plugin’s page in ChatGPT.
 
 ## When something doesn’t work
 

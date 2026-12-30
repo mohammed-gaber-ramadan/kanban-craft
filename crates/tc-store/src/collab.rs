@@ -175,6 +175,9 @@ pub struct Activity {
     pub automation_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation_name: Option<String>,
+    /// The AI client the change came through.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 /// A card's dates, all exact moments.
@@ -511,7 +514,7 @@ impl WorkspaceTx {
         .fetch_all(&mut *self.tx)
         .await?;
         let activity = sqlx::query_as::<_, Activity>(
-            "select a.id, a.actor_id, coalesce(u.display_name, a.actor_name) as actor_name, u.avatar as actor_avatar, a.kind, a.data, a.created_at, a.automation_id,
+            "select a.id, a.actor_id, coalesce(u.display_name, a.actor_name) as actor_name, u.avatar as actor_avatar, a.kind, a.data, a.created_at, a.automation_id, a.via,
                     (select x.name from automations x where x.id = a.automation_id) as automation_name
              from activities a left join users u on u.id = a.actor_id
              where a.card_id = $1 order by a.created_at desc, a.id desc limit 200",

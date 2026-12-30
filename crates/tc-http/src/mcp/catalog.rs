@@ -8,6 +8,10 @@ use std::sync::OnceLock;
 use tc_core::validation::{LABEL_COLORS, REMINDER_MINUTES};
 use tc_store::agents::TokenIdentity;
 
+use super::tools::{
+    comparisons, due_states, filter_names, ACTIONS, BOARD_PARTS, CARD_PARTS, CONDITIONS, EVENTS,
+};
+
 /// Cards in one bulk call.
 pub const MAX_CARDS: usize = 50;
 /// Checklist items in one call.
@@ -165,6 +169,254 @@ fn confirm(what: &str) -> (&'static str, Value) {
     (
         "confirm",
         flag(&format!("Must be true: {what} Ask the person first.")),
+    )
+}
+
+/// For what a person approves themselves, on a page of Kanban Craft.
+fn approval() -> (&'static str, Value) {
+    (
+        "approval_id",
+        text("Leave it out first: the answer then has an `approval_url` where the person approves this themselves. Afterwards send the very same call again with the `approval_id` from that answer.", 36),
+    )
+}
+
+/// The orders filter_cards knows: the website's, and one by a custom field.
+fn sort_names() -> Vec<&'static str> {
+    let mut all = crate::board_filter::SORTS.to_vec();
+    all.push("custom_field");
+    all
+}
+
+fn list_of_board(what: &str) -> Value {
+    text(&format!("{what}: id or exact title."), 200)
+}
+
+fn include(all: &[&str], what: &str) -> (&'static str, Value) {
+    (
+        "include",
+        many(what, json!({ "type": "string", "enum": all }), all.len()),
+    )
+}
+
+fn leave_out(all: &[&str]) -> (&'static str, Value) {
+    (
+        "leave_out",
+        many(
+            "Parts that would normally come along but shouldn't.",
+            json!({ "type": "string", "enum": all }),
+            all.len(),
+        ),
+    )
+}
+
+/// Which cards of a board: the website's filters.
+fn conditions() -> Value {
+    let [due, relations, compare] = filter_names();
+    let mut c = object(
+        &[],
+        vec![
+            ("text", text("Words in the title or description.", 100)),
+            ("members", many("Assigned to any of these people.", member("A person"), 20)),
+            ("unassigned", flag("true: cards nobody is assigned to.")),
+            ("assigned_to_me", flag("true: cards assigned to whoever looks. In a shared filter that is each person for themselves.")),
+            ("labels", many("With any of these labels.", label("A label"), 20)),
+            ("priorities", many("With any of these priorities.", json!({ "type": "string", "enum": ["none", "low", "medium", "high", "urgent"] }), 5)),
+            ("due", many("Due in any of these ways.", json!({ "type": "string", "enum": due }), 5)),
+            ("completed", flag("true: only complete cards; false: only open ones.")),
+            ("relations", many("Related to other cards in any of these ways. blocked and blocking need the Dependencies extension.", json!({ "type": "string", "enum": relations }), 6)),
+            ("custom_fields", many("Every one of these must fit.", object(&["field", "is"], vec![
+                ("field", text("The custom field: id or exact name.", 100)),
+                ("is", choice("How it compares.", &compare)),
+                ("value", text("What to compare with: an option's name, a number, a date (2027-01-15), or true and false for a tick box.", 200)),
+            ]), 10)),
+        ],
+    );
+    c["description"] =
+        json!("Which cards. Different conditions must all fit; within one, any of its values.");
+    c
+}
+
+/// What starts an automation.
+fn starts() -> Value {
+    let mut w = object(
+        &["event"],
+        vec![
+            ("event", choice("What starts it.", &EVENTS)),
+            (
+                "list",
+                list_of_board("card_created, card_moved: only in or to this list"),
+            ),
+            (
+                "member",
+                member(
+                    "member_assigned, member_unassigned, checklist_item_assigned: only this person",
+                ),
+            ),
+            (
+                "label",
+                label("label_added, label_removed: only this label"),
+            ),
+            (
+                "priority",
+                choice(
+                    "priority_changed: only to this priority.",
+                    &["none", "low", "medium", "high", "urgent"],
+                ),
+            ),
+            (
+                "field",
+                text(
+                    "custom_field_changed: only this field (id or exact name).",
+                    100,
+                ),
+            ),
+            (
+                "text",
+                text("comment_added: only comments containing this.", 200),
+            ),
+            (
+                "minutes",
+                number(
+                    "around_due_date: how many minutes (1440 is a day).",
+                    0,
+                    129_600,
+                ),
+            ),
+            (
+                "before_or_after",
+                choice("around_due_date (normally before).", &["before", "after"]),
+            ),
+            (
+                "schedule",
+                object(
+                    &["every", "at"],
+                    vec![
+                        (
+                            "every",
+                            choice("How often.", &["day", "weekday", "week", "month"]),
+                        ),
+                        ("at", text("The local time, e.g. 09:00.", 5)),
+                        (
+                            "on_days",
+                            many(
+                                "For every week: the days.",
+                                json!({ "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }),
+                                7,
+                            ),
+                        ),
+                        ("day_of_month", number("For every month: the day.", 1, 31)),
+                        (
+                            "timezone",
+                            text("IANA time zone of `at` (normally the person's own).", 60),
+                        ),
+                    ],
+                ),
+            ),
+        ],
+    );
+    w["description"] = json!("What starts it.");
+    w
+}
+
+fn one_condition(group: Option<Value>) -> Value {
+    let known: Vec<&str> = CONDITIONS
+        .iter()
+        .filter(|c| **c != "group" || group.is_some())
+        .copied()
+        .collect();
+    let mut props = vec![
+        ("is", choice("What to look at.", &known)),
+        (
+            "lists",
+            many(
+                "in_list, not_in_list: the lists.",
+                list_of_board("A list"),
+                20,
+            ),
+        ),
+        ("member", member("has_member: who (left out: anyone)")),
+        ("label", label("has_label, without_label: which one")),
+        (
+            "priority",
+            choice(
+                "priority: which one.",
+                &["none", "low", "medium", "high", "urgent"],
+            ),
+        ),
+        (
+            "priority_is",
+            choice(
+                "priority: how it compares (normally exactly).",
+                &["exactly", "at_least", "at_most"],
+            ),
+        ),
+        ("due", choice("due: when.", &due_states())),
+        (
+            "text",
+            text("text_contains: in the title or description.", 200),
+        ),
+        ("field", text("custom_field: id or exact name.", 100)),
+        (
+            "field_is",
+            choice("custom_field: how it compares.", &comparisons()),
+        ),
+        ("value", text("custom_field: what to compare with.", 200)),
+    ];
+    if let Some(g) = group {
+        props.push(("group", g));
+    }
+    object(&["is"], props)
+}
+
+/// When an automation goes on: all or any of some conditions, nested once.
+fn only_if() -> Value {
+    let group = |inner: Value, what: &str| {
+        let mut g = object(
+            &["conditions"],
+            vec![
+                (
+                    "match",
+                    choice(
+                        "Whether all or any must fit (normally all).",
+                        &["all", "any"],
+                    ),
+                ),
+                ("conditions", many("The conditions.", inner, 10)),
+            ],
+        );
+        g["description"] = json!(what);
+        g
+    };
+    let inner = group(one_condition(None), "group: conditions that count as one.");
+    group(one_condition(Some(inner)), "It goes on only if this fits.")
+}
+
+fn steps() -> Value {
+    many(
+        "What it does, in order.",
+        object(
+            &["action"],
+            vec![
+                ("action", choice("What to do.", &ACTIONS)),
+                ("list", list_of_board("create_card, copy_card, move_card, sort_list: the list")),
+                ("title", text("create_card, rename_card, add_checklist: the title. {card}, {list}, {board}, {date} and {member} are filled in.", 500)),
+                ("template", text("create_card: a card template (id or exact name) to make it from.", 200)),
+                ("position", choice("move_card: where in the list (normally bottom).", &["top", "bottom"])),
+                ("text", text("append_description, comment, notify: the text.", 5_000)),
+                ("member", member("assign, unassign (left out: everyone): who; or person_in_the_change")),
+                ("label", label("add_label, remove_label: which one")),
+                ("priority", choice("set_priority: which one.", &["none", "low", "medium", "high", "urgent"])),
+                ("field", text("set_custom_field: id or exact name.", 100)),
+                ("value", long("set_custom_field: the value; empty clears it.", 500)),
+                ("date", choice("set_due_date, set_start_date: set it to some days from then, shift it by some days, or clear it.", &["set", "shift", "clear"])),
+                ("days", number("With set and shift: how many days.", -365, 365)),
+                ("hour", number("With set: the hour of the day.", 0, 23)),
+                ("items", many("add_checklist: its items.", text("What to do", 500), 50)),
+                ("to", choice("notify, board_report: who is told.", &["me", "assignees", "watchers", "board"])),
+                ("by", choice("sort_list: by what.", &["title", "newest", "oldest", "due"])),
+            ],
+        ),
+        10,
     )
 }
 
@@ -433,7 +685,7 @@ fn build() -> Vec<Tool> {
                 ("offset", number("Skip this many matches (for the next page).", 0, 1000)),
             ])),
         tool("get_card", "Card details", "read", Read,
-            "Everything about one card: description, members, labels, dates, checklists with item ids, attachments, the newest comments, and its web address.",
+            "Everything about one card: description, members, labels, dates, custom fields, checklists with item ids, related and duplicate cards, what it waits for, attachments, the newest comments, and its web address.",
             object(&["card"], vec![
                 card(), board_of_card(), workspace(),
                 ("comments", number("How many of the newest comments to include (normally 20).", 0, 100)),
@@ -461,6 +713,39 @@ fn build() -> Vec<Tool> {
         tool("list_templates", "List templates", "read", Read,
             "Card and board templates: built-in ones, the workspace's, and the person's own. Use one with create_from_template.",
             object(&[], vec![workspace(), ("kind", choice("Only card or only board templates.", &["card", "board"]))])),
+        tool("get_template", "Template details", "read", Read,
+            "One template: who may use it and what is in it.",
+            object(&["template"], vec![("template", text("The template: id or exact name from list_templates.", 200)), workspace()])),
+        tool("search_content", "Search everywhere", "read", Read,
+            "Looks for words in board names, cards, comments, names of attachments and checklist items, in everything the person can see. For cards by their properties use search_cards or filter_cards.",
+            object(&["query"], vec![("query", text("The words to look for.", 100)), workspace(), ("limit", limit(20, 50))])),
+        tool("list_saved_filters", "List saved filters", "read", Read,
+            "The saved filters of a board: the person's own and the shared ones, with their conditions.",
+            object(&["board"], vec![board(), workspace()])),
+        tool("filter_cards", "Filter cards", "read", Read,
+            "The cards of a board that fit a saved filter, or conditions you give: the same filters and sorting as on the website, with pages.",
+            object(&["board"], vec![
+                board(), workspace(),
+                ("saved_filter", text("A saved filter: id or exact name. Instead of `conditions`.", 100)),
+                ("conditions", conditions()),
+                ("sort", choice("The order (normally manual: as on the board).", &sort_names())),
+                ("sort_field", text("With sort custom_field: which one (id or exact name).", 100)),
+                timezone(),
+                ("limit", limit(50, 200)),
+                ("offset", number("Skip this many matches (for the next page).", 0, 100_000)),
+            ])),
+        tool("list_automations", "List automations", "read", Read,
+            "The automations of a board in words: what starts each one, its conditions, what it does, and whether it is on.",
+            object(&["board"], vec![board(), workspace()])),
+        tool("list_automation_runs", "Automation history", "read", Read,
+            "When the automations of a board ran and what came of it, newest first.",
+            object(&["board"], vec![board(), workspace(), ("automation", text("Only this automation: id or exact name.", 100)), ("limit", limit(30, 200))])),
+        tool("list_archived", "List archived", "read", Read,
+            "The archived lists and cards of a board. restore_list and restore_card bring them back.",
+            object(&["board"], vec![board(), workspace(), ("limit", limit(50, 200))])),
+        tool("get_import_status", "Import status", "read", Read,
+            "How an import started with start_card_import or start_workspace_import is doing: waiting for a file or for the person, done, declined, or what is wrong with the file.",
+            object(&["import_id"], vec![("import_id", text("The `import_id` from starting it.", 36))])),
 
         // ------------------------------------------------- workspaces and boards
         tool("create_workspace", "Create workspace", "boards", Create,
@@ -489,6 +774,41 @@ fn build() -> Vec<Tool> {
         tool("restore_board", "Restore board", "boards", Set,
             "Brings an archived board back.",
             object(&["board"], vec![board(), workspace()])),
+        tool("copy_board", "Copy board", "boards", Create,
+            "Makes a new board from an existing one in the same workspace: its lists, labels, custom fields, looks and settings, and what else you include. Up to 500 cards. Automations, comments, history and people of the board don't come along. The answer says what couldn't be copied.",
+            object(&["board"], vec![
+                board(), workspace(),
+                ("title", text("The new board's name (normally the same with \"(copy)\").", 120)),
+                ("private", flag("true: only people added to the new board see it.")),
+                include(&BOARD_PARTS, "What else to copy. cards brings the open cards with their descriptions, checklists, labels, priorities, field values and relations among each other; assignees, dates (moved so that the first one is today) and attachments only when named here."),
+                leave_out(&BOARD_PARTS),
+                timezone(), key(),
+            ])),
+        tool("create_custom_field", "Create custom field", "boards", Create,
+            "Adds a custom field to a board. Fill it in with set_card_fields.",
+            object(&["board", "name", "kind"], vec![
+                board(), workspace(),
+                ("name", text("Its name.", 60)),
+                ("kind", choice("What goes in it.", &["text", "long_text", "number", "date", "checkbox", "dropdown", "link"])),
+                ("options", many("For a dropdown: its options, in order.", object(&["name"], vec![("name", text("The option.", 40)), ("color", color("Its colour (normally picked for you)."))]), 50)),
+                ("normally", text("What new cards start with.", 500)),
+                ("show_on_cards", flag("true: also show it on the front of cards.")),
+                key(),
+            ])),
+        tool("update_custom_field", "Update custom field", "boards", Set,
+            "Renames a custom field, adds or renames dropdown options, or changes what new cards start with. Taking an option away is done on the website, because cards may use it.",
+            object(&["board", "field"], vec![
+                board(), workspace(),
+                ("field", text("The custom field: id or exact name.", 100)),
+                ("name", text("A new name.", 60)),
+                ("add_options", many("Options to add at the end.", object(&["name"], vec![("name", text("The option.", 40)), ("color", color("Its colour (normally picked for you)."))]), 50)),
+                ("rename_options", many("Options to rename.", object(&["option", "name"], vec![("option", text("The option now: id or exact name.", 40)), ("name", text("Its new name.", 40))]), 50)),
+                ("normally", long("What new cards start with; empty for nothing.", 500)),
+                ("show_on_cards", flag("Whether it is shown on the front of cards.")),
+            ])),
+        tool("start_workspace_import", "Import a workspace", "boards", Set,
+            "Prepares the import of a Kanban Craft export file (.zip or .json) as a new workspace. You get a page for the person, who sees what the file holds and starts the import there, and an address you may send the file to if they gave it to you. Nothing is merged into existing workspaces, and imported automations are off. Never give a path or web address of a file.",
+            object(&[], vec![])),
 
         // -------------------------------------------------------------- lists
         bulk(tool("create_lists", "Create lists", "write", Create,
@@ -497,13 +817,35 @@ fn build() -> Vec<Tool> {
         tool("rename_list", "Rename list", "write", Set,
             "Gives a list a new title.",
             object(&["board", "list", "title"], vec![board(), workspace(), ("list", text("The list: id or exact title.", 200)), ("title", text("The new title.", 120))])),
-        tool("move_list", "Reorder list", "write", Set,
-            "Moves a list on its board.",
+        tool("move_list", "Move list", "write", Set,
+            "Moves a list on its board, or with its cards to the end of another board of the same workspace. On another board, labels are matched by name, people who can't see it are unassigned, and values of the old board's custom fields are removed for good.",
             object(&["board", "list", "position"], vec![
                 board(), workspace(),
                 ("list", text("The list: id or exact title.", 200)),
                 ("position", choice("Where it goes; before and after need `other_list`.", &["first", "last", "before", "after"])),
                 ("other_list", text("The list to put it before or after.", 200)),
+                ("to_board", text("Another board to move it to, with position last: id, exact name or web address.", 300)),
+            ])),
+        tool("copy_list", "Copy list", "write", Create,
+            "Copies a list with its open cards (texts, dates, labels, checklists and members who can see the board) to the end of the same or another board of the workspace.",
+            object(&["board", "list"], vec![
+                board(), workspace(),
+                ("list", list_of_board("The list")),
+                ("title", text("The copy's title (normally the same).", 120)),
+                ("to_board", text("Another board for the copy: id, exact name or web address.", 300)),
+                key(),
+            ])),
+        tool("sort_list", "Sort list", "write", Set,
+            "Puts the cards of a list in order, for everyone.",
+            object(&["board", "list", "by"], vec![
+                board(), workspace(), ("list", list_of_board("The list")),
+                ("by", choice("By what.", &["title", "newest", "oldest", "due"])),
+            ])),
+        tool("set_list_limit", "Set list limit", "write", Set,
+            "Sets how many cards a list should hold at most, or takes the limit away. Needs the board's list limits extension.",
+            object(&["board", "list", "limit"], vec![
+                board(), workspace(), ("list", list_of_board("The list")),
+                ("limit", number("How many cards; 0 takes the limit away.", 0, 999)),
             ])),
         tool("archive_list", "Archive list", "write", Set,
             "Archives a list with its cards; restore_list brings it back.",
@@ -552,8 +894,15 @@ fn build() -> Vec<Tool> {
                 board_of_card(), workspace(),
             ])),
         tool("duplicate_card", "Duplicate card", "write", Create,
-            "Copies a card within its board, with its description, labels, priority, checklists (unticked) and custom fields. Members, dates, files, comments and links to other cards are not copied.",
-            object(&["card"], vec![card(), board_of_card(), workspace(), ("title", text("The copy's title (normally the same).", 500)), ("to_list", text("The list for the copy: id or exact title (normally the same list).", 200)), key()])),
+            "Copies a card within its board, with its description, labels, priority, checklists (unticked) and custom fields. Members, dates, files and links to other cards come along when you include them; comments never do.",
+            object(&["card"], vec![
+                card(), board_of_card(), workspace(),
+                ("title", text("The copy's title (normally the same).", 500)),
+                ("to_list", text("The list for the copy: id or exact title (normally the same list).", 200)),
+                include(&CARD_PARTS, "What else to copy: progress (ticked items stay ticked), assignees, dates, attachments, relations."),
+                leave_out(&CARD_PARTS),
+                key(),
+            ])),
         tool("archive_cards", "Archive cards", "write", Set,
             "Archives up to 50 cards: they leave the board but nothing is lost. restore_card brings one back.",
             object(&["cards"], vec![("cards", cards(MAX_CARDS)), board_of_card(), workspace()])),
@@ -563,6 +912,101 @@ fn build() -> Vec<Tool> {
                 ("card", text("The archived card: its id or web address.", 600)),
                 workspace(),
                 ("to_list", text("Another list for it: id or exact title.", 200)),
+            ])),
+        tool("add_card_link", "Link cards", "write", Set,
+            "Links two cards of the same workspace, also on different boards: as related, or one as a duplicate of the other. It only connects them: duplicate_card makes a copy, and set_card_dependency says that one waits for the other.",
+            object(&["card", "other_card", "relation"], vec![
+                card(), board_of_card(), workspace(),
+                ("other_card", text("The other card: its id, web address, or exact title.", 600)),
+                ("other_board", text("The other card's board, when `other_card` is a title on another board.", 300)),
+                ("relation", choice("What `card` is to `other_card`: related both ways; duplicate_of (`other_card` is the original); has_duplicate (`card` is the original).", &["related", "duplicate_of", "has_duplicate"])),
+            ])),
+        tool("remove_card_link", "Unlink cards", "write", Set,
+            "Takes the related or duplicate link between two cards away. The cards stay.",
+            object(&["card", "other_card"], vec![
+                card(), board_of_card(), workspace(),
+                ("other_card", text("The other card: its id, web address, or exact title.", 600)),
+                ("other_board", text("The other card's board, when `other_card` is a title on another board.", 300)),
+            ])),
+        tool("set_card_dependency", "Set dependency", "write", Set,
+            "Says that one card waits for another, or no longer does. Needs the board's Dependencies extension.",
+            object(&["card", "other_card", "direction"], vec![
+                card(), board_of_card(), workspace(),
+                ("other_card", text("The other card: its id, web address, or exact title.", 600)),
+                ("other_board", text("The other card's board, when `other_card` is a title on another board.", 300)),
+                ("direction", choice("blocked_by: `card` waits for `other_card`; blocks: the other way round.", &["blocked_by", "blocks"])),
+                ("remove", flag("true: it no longer waits.")),
+            ])),
+        tool("set_card_fields", "Fill in custom fields", "write", Set,
+            "Fills in or empties custom fields of a card. get_board lists the fields.",
+            object(&["card", "values"], vec![
+                card(), board_of_card(), workspace(),
+                ("values", many("The fields to set.", object(&["field", "value"], vec![
+                    ("field", text("The custom field: id or exact name.", 100)),
+                    ("value", long("The value as text: an option's name, a number, a date (2027-01-15), true or false for a tick box, a web address. Empty clears it.", 5_000)),
+                ]), 50)),
+            ])),
+        tool("set_card_extras", "Set card extras", "write", Set,
+            "Sets what a board's extensions add to a card: the time estimate, repeating, the person's vote, or a location. Each needs its extension.",
+            object(&["card"], vec![
+                card(), board_of_card(), workspace(),
+                ("estimate_minutes", number("How long it should take; 0 clears it.", 0, 1_000_000)),
+                ("repeat", object(&["every", "unit"], vec![
+                    ("every", number("Every how many units.", 1, 365)),
+                    ("unit", choice("The unit.", &["day", "week", "month", "year"])),
+                    ("on_days", many("With week: only these days, e.g. mon and wed.",
+                        json!({ "type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }), 7)),
+                    ("day_of_month", number("With month or year: the day of the month.", 1, 31)),
+                    ("which", choice("With month and one of on_days: the first to fourth, or last, such day.", &["first", "second", "third", "fourth", "last"])),
+                    ("until", text("The last day it may repeat for, e.g. 2027-12-31.", 10)),
+                    ("times", number("How many cards in all, this one included. Not together with until.", 1, 999)),
+                    ("timezone", text("IANA time zone it repeats in (normally the person's own).", 60)),
+                ])),
+                ("stop_repeating", flag("true: it no longer repeats.")),
+                ("vote", flag("true votes for the card as the person, false takes the vote back.")),
+                ("location", object(&["latitude", "longitude"], vec![
+                    ("name", text("What the place is called.", 200)),
+                    ("latitude", json!({ "type": "number", "description": "Degrees, -90 to 90." })),
+                    ("longitude", json!({ "type": "number", "description": "Degrees, -180 to 180." })),
+                ])),
+                ("clear_location", flag("true removes the location.")),
+            ])),
+        tool("log_time", "Log time", "write", Create,
+            "Adds time the person spent on a card. Needs the board's time tracking extension.",
+            object(&["card", "minutes"], vec![
+                card(), board_of_card(), workspace(),
+                ("minutes", number("How many minutes.", 1, 1_440)),
+                ("note", text("What was done.", 200)),
+                ("date", text("The day, e.g. 2027-01-15 (normally today).", 10)),
+                key(),
+            ])),
+        tool("start_card_import", "Import cards from CSV", "write", Set,
+            "Prepares an import of cards from a CSV file into a board. You get a page for the person, who matches the columns, sees what would be added, left out or is wrong, and starts the import there. Send small files as csv_text, use the upload address you get, or let the person pick the file on the page. Never give a path or web address of a file.",
+            object(&["board"], vec![
+                board(), workspace(),
+                ("list", list_of_board("The list for rows that don't name one")),
+                ("csv_text", text("The content of the file, up to 1 MB.", MAX_FILE)),
+                ("file_name", text("Its name, e.g. tasks.csv.", 255)),
+            ])),
+        tool("save_filter", "Save filter", "write", Create,
+            "Saves a filter of a board for the person, or for everyone who can see the board.",
+            object(&["board", "name", "conditions"], vec![
+                board(), workspace(),
+                ("name", text("Its name.", 60)),
+                ("conditions", conditions()),
+                ("shared", flag("true: everyone who can see the board can use it. Needs the right to edit the board.")),
+                ("preferred", flag("true: the board opens with it for this person.")),
+                key(),
+            ])),
+        tool("update_filter", "Update filter", "write", Set,
+            "Renames a saved filter, replaces its conditions, or shares or stops sharing it.",
+            object(&["board", "saved_filter"], vec![
+                board(), workspace(),
+                ("saved_filter", text("The saved filter: id or exact name.", 100)),
+                ("name", text("A new name.", 60)),
+                ("conditions", conditions()),
+                ("shared", flag("Whether everyone who can see the board can use it.")),
+                ("preferred", flag("Whether the board opens with it for this person.")),
             ])),
 
         // ------------------------------------------------------------- labels
@@ -605,7 +1049,21 @@ fn build() -> Vec<Tool> {
                     ("unassign", flag("true removes the responsible person.")),
                     ("due", moment("A new deadline")),
                     ("clear_due", flag("true removes the deadline.")),
+                    ("reminder_minutes", json!({ "type": "integer", "enum": REMINDER_MINUTES, "description": "Remind the responsible person this many minutes before the item's deadline." })),
+                    ("clear_reminder", flag("true removes the reminder.")),
                 ]), MAX_ITEMS)),
+            ])),
+        tool("checklist_item_to_card", "Turn item into card", "write", Create,
+            "Makes a card of a checklist item and links the two: the item is ticked when the card is complete. Asked again for the same item, you get the same card.",
+            object(&["card", "item"], vec![
+                card(), board_of_card(), workspace(),
+                ("item", text("The item: its id, or its exact text on this card.", 500)),
+                ("title", text("The card's title (normally the item's text).", 500)),
+                ("to_list", text("The list for it: id or exact title (normally the card's own).", 200)),
+                ("keep_assignee", flag("false: don't assign the item's person.")),
+                ("keep_due", flag("false: don't take the item's deadline along.")),
+                ("keep_done", flag("true: a ticked item becomes a complete card.")),
+                key(),
             ])),
 
         // ------------------------------------------- comments and attachments
@@ -644,8 +1102,34 @@ fn build() -> Vec<Tool> {
                 ("list", text("For a card template: the list (normally the first).", 200)),
                 ("title", text("The new card's or board's title (normally the template's).", 500)),
                 ("with_cards", flag("For a board template: false leaves out its example cards.")),
+                ("private", flag("For a board template: true makes a board only people added to it see.")),
+                ("with_members", flag("true: assign the people saved in it who can see the new board.")),
+                ("with_dates", flag("Whether saved dates come along, counted from today (normally only for a board).")),
+                ("with_attachments", flag("false leaves out its files and links.")),
                 timezone(),
                 key(),
+            ])),
+        tool("save_template", "Save as template", "write", Create,
+            "Saves a card or a board as a template, for the person alone or for the workspace. Automations and comments don't go in.",
+            object(&["name"], vec![
+                ("name", text("The template's name.", 100)),
+                board(), workspace(),
+                ("card", text("A card to save (id, web address, or exact title together with `board`). Left out: the whole board.", 600)),
+                ("description", long("What it is for.", 1000)),
+                ("category", text("Its group in the gallery (normally General).", 40)),
+                ("shared", flag("true: everyone in the workspace can use it.")),
+                include(&BOARD_PARTS, "For a board: what goes in besides lists, labels, custom fields, looks and settings. cards brings the open cards; assignees, dates and attachments only when named here."),
+                leave_out(&BOARD_PARTS),
+                key(),
+            ])),
+        tool("update_template", "Update template", "write", Set,
+            "Changes a template's name, description or category, or who can use it.",
+            object(&["template"], vec![
+                ("template", text("The template: id or exact name.", 200)), workspace(),
+                ("name", text("A new name.", 100)),
+                ("description", long("A new description; empty clears it.", 1000)),
+                ("category", text("A new group in the gallery.", 40)),
+                ("shared", flag("true: everyone in the workspace can use it; false: only its owner.")),
             ])),
         tool("run_card_button", "Run automation button", "automation", Create,
             "Presses one of a board's automation buttons, as the person this token belongs to, and reports what really happened. The button's own conditions apply: when they don't fit, nothing changes and the answer says so.",
@@ -656,22 +1140,71 @@ fn build() -> Vec<Tool> {
                 workspace(), key(),
             ])),
 
+        tool("create_automation", "Prepare automation", "automation", Create,
+            "Writes an automation for a board. It stays off: nothing happens until the person turns it on themselves (set_automation_enabled asks them). Show them what it says it will do.",
+            object(&["board", "name", "when", "do"], vec![
+                board(), workspace(),
+                ("name", text("Its name.", 100)),
+                ("when", starts()),
+                ("only_if", only_if()),
+                ("do", steps()),
+                key(),
+            ])),
+        tool("update_automation", "Change automation", "automation", Set,
+            "Changes an automation. What you leave out stays; `do` and `only_if` replace all there is. When the automation is on, the person has to approve the change first.",
+            object(&["board", "automation"], vec![
+                board(), workspace(),
+                ("automation", text("The automation: id or exact name.", 100)),
+                ("name", text("A new name.", 100)),
+                ("when", starts()),
+                ("only_if", only_if()),
+                ("do", steps()),
+                approval(),
+            ])),
+        tool("test_automation", "Test automation", "automation", Set,
+            "Tries an automation out and says what it would do, without changing or sending anything.",
+            object(&["board", "automation"], vec![
+                board(), workspace(),
+                ("automation", text("The automation: id or exact name.", 100)),
+                ("card", text("The card to try it on: id, web address or exact title.", 600)),
+            ])),
+        tool("set_automation_enabled", "Turn automation on or off", "automation", Set,
+            "Asks the person to turn an automation on or off. They see what it does and approve it in Kanban Craft; only then does the same call with `approval_id` do it.",
+            object(&["board", "automation", "enabled"], vec![
+                board(), workspace(),
+                ("automation", text("The automation: id or exact name.", 100)),
+                ("enabled", flag("true turns it on, false off.")),
+                approval(),
+            ])),
+
         // ----------------------------------------------------- remove for good
         tool("delete_label", "Delete label", "delete", Delete,
             "Deletes a label and takes it off every card.",
-            object(&["board", "label", "confirm"], vec![board(), workspace(), ("label", label("The label")), confirm("this can't be undone.")])),
+            object(&["board", "label", "confirm"], vec![board(), workspace(), ("label", label("The label")), confirm("this can't be undone."), approval()])),
         tool("delete_checklist", "Delete checklist", "delete", Delete,
             "Deletes a checklist with all its items.",
-            object(&["card", "checklist", "confirm"], vec![card(), board_of_card(), workspace(), ("checklist", text("The checklist: id or exact title.", 200)), confirm("this can't be undone.")])),
+            object(&["card", "checklist", "confirm"], vec![card(), board_of_card(), workspace(), ("checklist", text("The checklist: id or exact title.", 200)), confirm("this can't be undone."), approval()])),
         tool("delete_checklist_item", "Delete checklist item", "delete", Delete,
             "Deletes one checklist item. To mark it done, use update_checklist_items instead.",
-            object(&["card", "item", "confirm"], vec![card(), board_of_card(), workspace(), ("item", text("The item: its id, or its exact text on this card.", 500)), confirm("this can't be undone.")])),
+            object(&["card", "item", "confirm"], vec![card(), board_of_card(), workspace(), ("item", text("The item: its id, or its exact text on this card.", 500)), confirm("this can't be undone."), approval()])),
         tool("delete_comment", "Delete comment", "delete", Delete,
             "Deletes a comment the person may delete: their own, or any on boards they manage.",
-            object(&["card", "comment", "confirm"], vec![card(), board_of_card(), workspace(), ("comment", text("The comment's id.", 36)), confirm("this can't be undone.")])),
+            object(&["card", "comment", "confirm"], vec![card(), board_of_card(), workspace(), ("comment", text("The comment's id.", 36)), confirm("this can't be undone."), approval()])),
         tool("delete_attachment", "Delete attachment", "delete", Delete,
             "Deletes a file or link from a card.",
-            object(&["card", "attachment", "confirm"], vec![card(), board_of_card(), workspace(), ("attachment", text("The attachment: its id or exact name.", 255)), confirm("this can't be undone.")])),
+            object(&["card", "attachment", "confirm"], vec![card(), board_of_card(), workspace(), ("attachment", text("The attachment: its id or exact name.", 255)), confirm("this can't be undone."), approval()])),
+        tool("delete_custom_field", "Delete custom field", "delete", Delete,
+            "Deletes a custom field with everything entered in it.",
+            object(&["board", "field", "confirm"], vec![board(), workspace(), ("field", text("The custom field: id or exact name.", 100)), confirm("this can't be undone."), approval()])),
+        tool("delete_filter", "Delete saved filter", "delete", Delete,
+            "Deletes a saved filter. Cards don't change.",
+            object(&["board", "saved_filter", "confirm"], vec![board(), workspace(), ("saved_filter", text("The saved filter: id or exact name.", 100)), confirm("this can't be undone."), approval()])),
+        tool("delete_template", "Delete template", "delete", Delete,
+            "Deletes a template. Boards and cards made from it stay.",
+            object(&["template", "confirm"], vec![("template", text("The template: id or exact name.", 200)), workspace(), confirm("this can't be undone."), approval()])),
+        tool("delete_automation", "Delete automation", "delete", Delete,
+            "Deletes an automation with its run history.",
+            object(&["board", "automation", "confirm"], vec![board(), workspace(), ("automation", text("The automation: id or exact name.", 100)), confirm("this can't be undone."), approval()])),
     ]
 }
 
@@ -707,6 +1240,13 @@ mod tests {
             assert_eq!(t.kind == Kind::Delete, t.scope == "delete", "{}", t.name);
             if t.kind == Kind::Delete {
                 assert!(t.input["required"].to_string().contains("confirm"));
+            }
+            // What is gone for good, or acts by itself from then on, is the
+            // person's own decision.
+            if t.kind == Kind::Delete
+                || ["update_automation", "set_automation_enabled"].contains(&t.name)
+            {
+                assert!(props.contains_key("approval_id"), "{}", t.name);
             }
             // What creates things can be repeated safely.
             assert_eq!(
@@ -773,7 +1313,7 @@ mod tests {
                     "read" => "Read",
                     "write" => "Change cards",
                     "boards" => "Manage workspaces and boards",
-                    "automation" => "Run automation buttons",
+                    "automation" => "Run and prepare automations",
                     _ => "Delete for good",
                 }
             );

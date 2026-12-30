@@ -24,28 +24,9 @@ import { PRIORITY_KEY, PriorityIcon, priorityOf } from "@/lib/priority";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/app/errors";
 import { HelpLink } from "@/features/help/HelpLink";
-import { useText, type TT } from "@/features/v3/text";
+import { useText } from "@/features/v3/text";
 import { Section } from "./CardSections";
-
-/** How the other card relates to this one, as this card sees it. */
-export type Relation = "blocked_by" | "blocks" | "related" | "duplicate_of" | "has_duplicate" | "item_of";
-
-export function relationName(r: Relation, tt: TT): string {
-  switch (r) {
-    case "blocked_by":
-      return tt("rel.blockedBy", "Blocked by");
-    case "blocks":
-      return tt("rel.blocks", "Blocks");
-    case "related":
-      return tt("rel.related", "Related to");
-    case "duplicate_of":
-      return tt("rel.duplicateOf", "Duplicate of");
-    case "has_duplicate":
-      return tt("rel.hasDuplicate", "Has duplicate");
-    case "item_of":
-      return tt("rel.itemOf", "Was a checklist item of");
-  }
-}
+import { relationName, type Relation } from "./relationName";
 
 type Change = (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
 

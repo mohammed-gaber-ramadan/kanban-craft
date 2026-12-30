@@ -216,6 +216,7 @@ async fn check_data(db: &Db, config: &Config) -> anyhow::Result<Outcome> {
 async fn after_restore(db: &Db, integrations: bool) -> anyhow::Result<Outcome> {
     let (sessions, tokens) = db.secure_after_restore(integrations).await?;
     println!("Signed out {sessions} browser session(s) and cancelled open recovery links.");
+    println!("Personal ChatGPT connections in the backup were ended; their owners connect again.");
     if integrations {
         println!("Ended {tokens} access token(s) and connected app(s).");
     } else {

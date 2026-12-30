@@ -32,12 +32,16 @@ import { Avatar } from "@/components/Avatar";
 import { v3 } from "@/lib/api-v3";
 import { duration, useText } from "@/features/v3/text";
 import { confirmWaiting } from "./confirmWaiting";
+import { LinkedCards, linksByCard } from "./LinkedCards";
+import { readEdges, useDependencies } from "./TimelineDependencies";
 import { FieldCell } from "@/features/v3/FieldCell";
 import { inFieldOrder } from "@/features/v3/fieldFormat";
 
 interface Props {
   workspaceId: string;
   board: BoardDetail;
+  /** Every card of the board, also the ones the filters hide. */
+  allCards: Card[];
   canEdit: boolean;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
@@ -64,6 +68,7 @@ const SORTABLE: Partial<Record<Column, SortKey>> = {
 export default function TableView({
   workspaceId,
   board,
+  allCards,
   canEdit,
   sort,
   onSort,
@@ -83,6 +88,11 @@ export default function TableView({
   const lists = useMemo(
     () => [...board.lists].sort((a, b) => (a.position < b.position ? -1 : 1)),
     [board.lists],
+  );
+  const relations = useDependencies(workspaceId, board.id);
+  const links = useMemo(
+    () => linksByCard(relations ? readEdges(relations, { id: board.id, cards: allCards }).edges : []),
+    [relations, board.id, allCards],
   );
   const listOptions = useMemo(
     () => lists.map((l) => ({ value: l.id, label: l.title })),
@@ -342,6 +352,15 @@ export default function TableView({
                     >
                       {c.title}
                     </button>
+                    {links.has(c.id) && (
+                      <LinkedCards
+                        workspaceId={workspaceId}
+                        title={c.title}
+                        done={!!c.due_complete}
+                        links={links.get(c.id)!}
+                        onOpenCard={onOpenCard}
+                      />
+                    )}
                   </th>
                   <td className="px-3 py-2">
                     <SelectField

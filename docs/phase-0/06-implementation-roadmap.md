@@ -175,6 +175,7 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | **1G follow-ups** (PO requests, 2026-12-25) | **Add** in the card's header; workspace logo templates; Claude Desktop extension | Included in v0.4.0 Alpha. The extension was tried in Claude Desktop |
 | **v0.4.0 additions** (PO requests, 2026-12-25) | ChatGPT through OpenAI's Secure MCP Tunnel, with OAuth sign-in; workspace data export (from I9); Help Center | Included in v0.4.0 Alpha. ChatGPT has been tested with a stand-in |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
+| **v0.6.0 Alpha (combined)** (PO requests, 2026-12-28 / 2026-12-29) | External AI assistant parity (86 MCP tools + human approvals + import handoffs), Crafty (the assistant on boards, with a personal ChatGPT plan or the admin-managed Organization Claude), backups from the app, and a steadier Timeline with links, custom repeats and time against an estimate | [v0.6.0 Alpha release notes](../releases/v0.6.0-alpha.md) |
 | **v0.9.0 Beta** | I10 MVP hardening and deployment readiness | Not started |
 | **v1.0.0** | Stable MVP | Not started |
 
@@ -186,16 +187,32 @@ See the [v0.5.0 release notes](../releases/v0.5.0-alpha.md). Later milestones re
 |---|---|---|
 | **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Published |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
-| **v0.7.0 — Flexible project management** | *Proposal.* Optional child cards, milestones and approvals; more only with the PO's approval | Needs approval |
-| **v0.8.0 — AI Project Agent** | *Proposal.* Optional assistance that knows the board, acts only after approval, analyses projects and breaks tasks down | Needs approval |
+| **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | v0.6.0 Alpha release |
+| **v0.6.0 Alpha, future parts** | *Proposals*, see [below](#v060-alpha-parts-2-to-5) | Each needs approval |
+| **Flexible project management** | *Proposal.* Optional child cards, milestones and approvals | **On hold** (PO, 2026-12-28) |
 | **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
 | **v1.0.0** | The stable MVP: every MVP requirement met or knowingly dropped by the PO | Not started |
+
+### v0.6.0 Alpha, Parts 2 to 5
+
+Parts 1 and 2 are implemented together on `feature/v0.6.0-alpha-combined`, starting from `8671b0f`. The candidate includes assistant tool parity, approval and import handoffs, Crafty (the assistant on every board, which also prepares changes for the person to confirm) with a personal ChatGPT plan or the organization-managed Claude API provider, and backups, restores and a retention overview without commands. Parts 3 to 5 and hosted AI are deferred proposals.
+
+Before owner review, verify Rust lint and tests, the isolated backup and restore rehearsal, and Chromium end-to-end tests. Confirm the package upgrade from v0.5.0 Alpha, then run the full quality check after any fixes. The [release notes](../releases/v0.6.0-alpha.md) records these results and the owner’s live Claude API check.
+
+| Part | Proposal | To settle first |
+|---|---|---|
+| **2. Organization Claude (API)** | Admin-configured Claude Console Developer API key for Crafty | Delivered in combined v0.6.0 Alpha RC. Personal Claude logins/tokens are never collected |
+| **3. Personal API keys & more providers** | Personal keys, OpenAI API, DeepSeek, Qwen | Deferred. Needs budgets, data-routing rules, and explicit billing design |
+| **4. Ollama** | Models on the server Kanban Craft runs on, or in the private network | Deferred. Needs model selection, allowlists, and concurrency controls |
+| **5. The full agent** | Plans, previews that can be edited, changes carried out after approval, safe undo, reports, with every supported provider | Deferred. Builds on the approvals from Part 1 |
+| **Crafty across boards** | Add Crafty to Home and My work so people can ask questions across the workspaces and boards they can access | Planned follow-up. The current candidate works within one board; respect each person's permissions and show which boards support the answer |
+| **B2B hosted AI** | Kanban Craft-owned Console credentials, tenant-level metering and limits, and paid AI plans with included allowances | Deferred follow-up. Subscriptions, pricing, billing, and customer onboarding stay outside v0.6.0 Alpha; future margins must not rely on pilot subscriber credits |
 
 **After the MVP** (not scheduled, each needs its own decision):
 
 ### AI assistant capabilities and import follow-up
 
-The product goal is for authorized AI assistants to handle the same work available to a person using the website, subject to the user's permissions. Review each website workflow against the MCP tools and document supported, partial and missing capabilities. Prioritize reading, creating and removing related and duplicate card links, followed by the remaining gaps in search, checklist reminders and automation, templates, shared filters, and workspace and CSV import. Include permission isolation, confirmation for consequential actions, activity history and automated parity tests. Verify real Claude and ChatGPT workflows where accounts are available. This work remains planned, with implementation scope to be prioritized.
+The product goal is for authorized AI assistants to handle the same work available to a person using the website, subject to the user's permissions. Part 1 of v0.6.0 closed most gaps; the [MCP tool catalog](../guides/mcp-tools.md) lists the supported operations.
 
 Workspace imports in v0.5.0 create a new workspace and leave imported automations disabled for review. A future merge into an existing workspace requires conflict handling, permission mapping, preview and explicit confirmation. Review the remaining import limitations in the workspace import guide before planning that work.
 

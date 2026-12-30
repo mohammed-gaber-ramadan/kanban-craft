@@ -29,6 +29,10 @@ const mcp = (at, secret) =>
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "rehearsal", version: "1" } } }),
   }).then((r) => r.status);
 
+const claudeIsCleared = async (at) => (await at.sql(`select not enabled and not is_default
+  and credential is null and key_hint is null and key_set_at is null and verified_at is null
+  from ai_system_provider where provider = 'claude_api'`)) === "t";
+
 // ------------------------------------------------------------ the rehearsal
 
 async function main() {
@@ -38,6 +42,11 @@ async function main() {
   const people = ["ada", "ben", "cleo", "eve"];
   const before = {};
   for (const who of people) before[who] = await view(seed[who]);
+  // Seed a disposable credential reference without creating a key or calling any provider.
+  await A.sql(`update ai_system_provider set enabled = true, is_default = true,
+    credential = '00000000-0000-0000-0000-000000000001', key_hint = 'TEST',
+    key_set_at = now(), verified_at = now() where provider = 'claude_api'`);
+  check(!(await claudeIsCleared(A)), "The source database has an enabled Organization Claude configuration");
   const text = await A.must("backup-db.ps1", ["-Label", "rehearsal"]);
   const made = await A.fingerprint();
   const files = A.files();
@@ -64,10 +73,11 @@ async function main() {
     const r = await B.script("restore-db.ps1", ["-Backup", copy, "-InPlace", "-ConfirmDatabase", B.db, "-EndIntegrations"]);
     check(r.code === 0, "New computer: the backup loads into a fresh installation with other passwords", r.text.slice(-3000));
     const loaded = await B.fingerprint();
-    // Signing out, cancelled links, ended tokens and the entry about it are meant to differ.
-    const meant = ["sessions", "password_resets", "oauth_codes", "access_tokens", "security_events"];
+    // Restore ends sessions and integrations, resets the system provider, and records the restore.
+    const meant = ["sessions", "password_resets", "oauth_codes", "access_tokens", "security_events", "ai_system_provider"];
     const differs = Object.keys(made).filter((t) => made[t] !== loaded[t] && !meant.includes(t));
-    check(differs.length === 0 && Object.keys(loaded).length === Object.keys(made).length, `New computer: every value in ${Object.keys(made).length - meant.length} tables is the same; the other ${meant.length} hold sign-ins, links, tokens and the log`, differs.join(", "));
+    check(differs.length === 0 && Object.keys(loaded).length === Object.keys(made).length, `New computer: every value in ${Object.keys(made).length - meant.length} tables outside restore-managed state is the same`, differs.join(", "));
+    check(await claudeIsCleared(B), "New computer: Organization Claude is disabled and its credential reference is cleared");
     check(isDeepStrictEqual(B.files(), files), "New computer: every uploaded file is there with the same checksum");
     check(!(await B.databases()).includes("_before_restore_"), "New computer: the empty database from its setup is not kept");
     await B.start();
@@ -180,10 +190,20 @@ async function main() {
   await unchanged(state, "After four refused or failed restores");
 
   // Stopped in the middle, as by a power cut.
-  const half = A.script("restore-db.ps1", ["-Backup", dump, ...sure], { onOutput: (t) => (half.seen = t) });
-  for (let i = 0; i < 400 && !(await A.databases()).includes("_restoring_"); i++) await sleep(25);
-  await run("taskkill", ["/pid", String(half.child.pid), "/t", "/f"]);
-  await half;
+  const half = A.script("restore-db.ps1", ["-Backup", dump, ...sure]);
+  let loading = false;
+  for (let i = 0; i < 400 && half.child.exitCode === null; i++) {
+    loading = (await A.databases()).includes("_restoring_");
+    if (loading) break;
+    await sleep(25);
+  }
+  // Stop the restore controller directly. Any pg_restore child can only finish
+  // writing to the temporary database. The controller owns the live exchange.
+  const stopped = half.child.kill();
+  const interrupted = await half;
+  if (!loading || !stopped || interrupted.code === 0) {
+    throw new Error(`Could not interrupt the restore while loading (exit ${interrupted.code})`);
+  }
   const left = await A.databases();
   check(left.includes("_restoring_") && isDeepStrictEqual(await A.fingerprint(), state.rows) && (await A.ready()), "Killed while loading: the data is as it was, the app keeps running, only the half copy is left");
 
@@ -196,6 +216,7 @@ async function main() {
   check(r.code === 0 && !(await A.ready()), "In place: the app was stopped and the backup loaded", r.text.slice(-3000));
   check(readdirSync(folder).some((f) => f.endsWith("-before-restore.dump")), "In place: the present data was backed up first");
   check(isDeepStrictEqual(A.files(), files), "In place: the uploaded files are those of the backup, also one deleted since");
+  check(await claudeIsCleared(A), "In place: Organization Claude is disabled even when other integrations stay connected");
   await A.start();
   const adaNow = await ada.signIn(A);
   const benNow = await ben.signIn(A, PASS);

@@ -319,10 +319,29 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   await page.reload();
   await panel.getByTestId("card-relations").scrollIntoViewIfNeeded();
   await pic("relationships", [], panel.getByTestId("card-relations"));
+
+  // Time, partly used, and a repeat rule of one's own.
+  for (const x of ["time-tracking", "repeating-tasks"]) await apiCall(page, "PATCH", `${B}/extensions/${x}`, { enabled: true });
+  await apiCall(page, "PUT", `${B}/cards/${ids.hero}/estimate`, { minutes: 480 });
+  for (const [minutes, note, n] of [[90, "First sketches", -2], [120, "Two versions for the review", -1]] as const)
+    await apiCall(page, "POST", `${B}/cards/${ids.hero}/time`, { minutes, note, spent_on: day(n).slice(0, 10) });
+  await page.reload();
+  const time = panel.getByTestId("card-time");
+  await time.scrollIntoViewIfNeeded();
+  await pic("time", [], time);
+  await panel.getByTestId("bar-add").click();
+  await id("add-repeat").click();
+  await panel.getByTestId("card-repeat-unit").click();
+  await page.getByRole("option", { name: "Custom…" }).click();
+  const repeat = id("repeat-dialog");
+  await repeat.getByTestId("repeat-every").fill("2");
+  for (const d of [1, 4]) if ((await repeat.getByTestId(`repeat-day-${d}`).getAttribute("aria-pressed")) === "false") await repeat.getByTestId(`repeat-day-${d}`).click();
+  await repeat.getByTestId("repeat-ends-count").check();
+  await pic("repeat", [], repeat);
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${board}?view=timeline`);
-  await id("timeline-show-deps").click();
   await expect(id("timeline-line")).toHaveCount(3);
   await pic("dependencies");
 

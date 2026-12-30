@@ -9,9 +9,9 @@
 # kanban_craft_e2e) — the application database is never touched. Only one
 # quality check runs at a time (shared lock with Quick Check).
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\ci.ps1 [-SkipE2E]
+#   powershell -ExecutionPolicy Bypass -File scripts\ci.ps1 [-SkipE2E] [-EnvFile <path>]
 
-param([switch]$SkipE2E)
+param([switch]$SkipE2E, [string]$EnvFile)
 . "$PSScriptRoot\common.ps1"
 . "$PSScriptRoot\quality-results.ps1"
 $ErrorActionPreference = 'Continue'
@@ -25,7 +25,12 @@ try {
     $git = Get-TcGitState
     $root = Get-TcRoot
     Set-Location $root
-    Import-TcEnv
+    if ($EnvFile) {
+        $EnvFile = (Resolve-Path -LiteralPath $EnvFile -ErrorAction Stop).Path
+        $env:TC_E2E_ENV_FILE = $EnvFile
+        Import-TcEnv $EnvFile
+        if (-not $env:TC_PG_DATA) { $env:TC_PG_DATA = Join-Path (Split-Path $EnvFile) '.data\postgres' }
+    } else { Import-TcEnv }
     Start-TcPg
 
     $script:gateNo = 0
@@ -75,16 +80,20 @@ try {
         $ok = $LASTEXITCODE
         Invoke-TcPsql $db 'select count(*) as applied_migrations from _sqlx_migrations where success;'
         Invoke-TcPsql 'postgres' "drop database if exists $db with (force);"
-        Import-TcEnv
+        if ($EnvFile) { Import-TcEnv $EnvFile } else { Import-TcEnv }
         $global:LASTEXITCODE = $ok
     }
-    Invoke-Gate 'Native startup + restart persistence smoke test (Windows)' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\smoke.ps1') } {
+    $smokeArgs = if ($EnvFile) { @('-EnvFile', $EnvFile) } else { @() }
+    Invoke-Gate 'Native startup + restart persistence smoke test (Windows)' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\smoke.ps1') @smokeArgs } {
         param($o)
         $s = Get-Content (Join-Path $root 'bench\results\smoke.json') -Raw | ConvertFrom-Json
         "ready_in=$($s.startup_to_ready_ms)ms idle_working_set=$($s.idle_working_set_mb)MB persistence_after_restart=$($s.persistence_after_restart) api_version=$($s.api_version) backgrounds_kept=$($s.backgrounds_saved_and_kept_after_restart)"
     }
     # Two installations of their own, with their own database servers.
     Invoke-Gate 'Backup and restore rehearsal (two throwaway installations)' { node (Join-Path $root 'scripts\rehearse-restore.mjs') } {
+        param($o) ([regex]::Match($o, '\d+ checks passed')).Value
+    }
+    Invoke-Gate 'Backup and restore from the app (throwaway installation)' { node (Join-Path $root 'scripts\rehearse-app-backups.mjs') } {
         param($o) ([regex]::Match($o, '\d+ checks passed')).Value
     }
     if ($SkipE2E) { Add-NotTested 'End-to-end (Playwright)' 'skipped with -SkipE2E' }

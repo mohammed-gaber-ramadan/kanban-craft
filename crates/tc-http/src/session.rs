@@ -137,7 +137,8 @@ impl Agent {
     /// about the account itself (tokens, sign-in, administration) is closed.
     fn allows_path(&self, path: &str) -> bool {
         match path.strip_prefix("/workspaces/") {
-            None => matches!(path, "/workspaces" | "/my-work"),
+            // Both list only what is in its workspaces.
+            None => matches!(path, "/workspaces" | "/my-work" | "/search"),
             Some(rest) => rest
                 .split('/')
                 .next()
@@ -297,6 +298,7 @@ mod tests {
         assert!(limited.allows_path(&format!("/workspaces/{mine}/boards")));
         assert!(!limited.allows_path(&format!("/workspaces/{other}/boards")));
         assert!(free.allows_path(&format!("/workspaces/{other}/boards")));
+        assert!(limited.allows_path("/search") && free.allows_path("/search"));
         for path in [
             "/me",
             "/me/tokens",
@@ -308,7 +310,8 @@ mod tests {
             "/admin/security-events",
             "/ws",
             "/notifications",
-            "/search",
+            "/me/approvals",
+            "/me/handoffs/x",
             "/workspaces/x",
         ] {
             assert!(

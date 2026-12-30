@@ -56,6 +56,8 @@ npx -w web playwright test --project=help-pictures
 
 To make only some of them, name them: `$env:TC_HELP_ONLY = "profile,sessions"`.
 
+The pictures of Crafty and of the Backups page need made-up services, so they have a program of their own: `$env:TC_CRAFTY_SHOTS = "1"` and `--project=crafty-pictures`.
+
 This writes `web/public/help/*.webp` and their sizes in `en/pictures.json`. Which parts get a number is in `web/e2e/help-pictures.spec.ts`; the numbered list under a picture has to match. Look at the pictures before you commit them.
 
 ## Contextual help

@@ -121,6 +121,25 @@ impl Agent<'_> {
             .unwrap_or_else(|e| panic!("{tool} {args} failed: {e}"))
     }
 
+    /// Calls a tool that needs the person's own approval: the client asks, the
+    /// person says yes at their browser, and the client repeats the call.
+    pub async fn approved(&self, cookie: &str, tool: &str, mut args: Value) -> Value {
+        let e = self.refused(tool, args.clone()).await;
+        assert_eq!(e["code"], "approval_needed", "{tool}: {e}");
+        let id = e["approval_id"].as_str().unwrap();
+        let r = self
+            .h
+            .post(
+                &format!("/api/me/approvals/{id}/approve"),
+                json!({}),
+                cookie,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        args["approval_id"] = json!(id);
+        self.call(tool, args).await
+    }
+
     pub async fn refused(&self, tool: &str, args: Value) -> Value {
         match self.try_call(tool, args.clone()).await {
             Err(e) => e,

@@ -48,6 +48,12 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<CustomField | null>(null);
+  /** The option just added: its name takes the focus. */
+  const [added, setAdded] = useState("");
+  const colorName = (c: string) => {
+    const name = t(`labels.color.${c}`);
+    return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+  };
   const kindName = (k: FieldKind) =>
     tt(`fields.kind.${k}`, { text: "Text", long_text: "Long text", number: "Number", date: "Date", checkbox: "Checkbox", dropdown: "Dropdown", link: "Link" }[k]);
 
@@ -217,9 +223,13 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
                   {draft.options.map((o, i) => (
                     <div key={o.id} className="flex items-center gap-2">
                       <Input
+                        className="min-w-0 flex-1"
                         aria-label={tt("fields.optionLabel", "Option {{n}}", { n: i + 1 })}
+                        placeholder={tt("fields.optionName", "Name of option {{n}}", { n: i + 1 })}
                         value={o.label}
                         maxLength={40}
+                        dir="auto"
+                        autoFocus={o.id === added}
                         onChange={(e) => setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, label: e.target.value } : x)) })}
                         data-testid="field-option"
                       />
@@ -228,9 +238,8 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
                         className="w-32 shrink-0"
                         aria-label={tt("fields.optionColor", "Colour of option {{n}}", { n: i + 1 })}
                         value={o.color}
-                        style={optionColors(o.color)}
                         onValueChange={(v) => setDraft({ ...draft, options: draft.options.map((x) => (x.id === o.id ? { ...x, color: v } : x)) })}
-                        options={COLORS.map((c) => ({ value: c, label: t(`labels.color.${c}`) }))}
+                        options={COLORS.map((c) => ({ value: c, label: colorName(c), dot: optionColors(c).background }))}
                       />
                       <Button
                         type="button"
@@ -247,13 +256,13 @@ export default function FieldsSheet({ workspaceId, board, canEdit, onChanged, on
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="justify-self-start"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        options: [...draft.options, { id: `o${Date.now().toString(36)}`, label: "", color: COLORS[draft.options.length % COLORS.length]! }],
-                      })
-                    }
+                    // Its text lines up with the names above it.
+                    className="-ms-2.5 justify-self-start"
+                    onClick={() => {
+                      const id = `o${Date.now().toString(36)}`;
+                      setAdded(id);
+                      setDraft({ ...draft, options: [...draft.options, { id, label: "", color: COLORS[draft.options.length % COLORS.length]! }] });
+                    }}
                     data-testid="field-option-add"
                   >
                     <PlusIcon aria-hidden="true" />
@@ -304,7 +313,7 @@ function DefaultInput({ draft, onChange }: { draft: Draft; onChange: (v: FieldVa
           aria-label={label}
           value={typeof v === "string" ? v : ""}
           onValueChange={(x) => onChange(x || null)}
-          options={[{ value: "", label: tt("fields.noDefault", "No default") }, ...draft.options.filter((o) => o.label.trim()).map((o) => ({ value: o.id, label: o.label }))]}
+          options={[{ value: "", label: tt("fields.noDefault", "No default") }, ...draft.options.filter((o) => o.label.trim()).map((o) => ({ value: o.id, label: o.label, dot: optionColors(o.color).background }))]}
         />
       );
     case "long_text":

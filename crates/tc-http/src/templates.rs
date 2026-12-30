@@ -23,7 +23,7 @@ use tc_core::validation;
 use tc_core::WorkspaceRole;
 use tc_store::templates::{
     board_preview, starter_templates, AppliedBoard, ApplyOptions, TemplateBoard, TemplateCard,
-    TemplateContent, TemplateInput,
+    TemplateContent, TemplateInput, TemplateSkipped,
 };
 use uuid::Uuid;
 
@@ -295,25 +295,97 @@ pub async fn use_template(
         require(&ws, Action::CreateBoard)?;
         let title = validation::board_title(body.title.as_deref().unwrap_or(&name))?;
         let board: TemplateBoard = serde_json::from_value(payload).map_err(|_| bad())?;
-        let mut made = ws
-            .apply_board_template(&board, &title, body.private, body.with_cards, &body.options)
-            .await?;
-        let mut files = CopiedFiles::default();
-        let v = match finish_board(&state, &mut ws, &made, &mut files).await {
-            Ok(v) => v,
-            Err(e) => {
-                files.undo().await;
-                return Err(e);
-            }
-        };
-        made.skipped.files += files.missing;
-        files.commit(&state, ws).await?;
+        let (v, skipped) = make_board(
+            &state,
+            ws,
+            &board,
+            &title,
+            body.private,
+            body.with_cards,
+            &body.options,
+        )
+        .await?;
         Ok((
             StatusCode::CREATED,
-            Json(json!({ "board": v, "skipped": made.skipped })),
+            Json(json!({ "board": v, "skipped": skipped })),
         )
             .into_response())
     }
+}
+
+#[derive(Deserialize)]
+pub struct CopyBody {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    private: bool,
+    #[serde(default)]
+    include: TemplateContent,
+    #[serde(default)]
+    timezone: Option<String>,
+}
+
+/// Copies a board the caller can see to a new board of the same workspace: what
+/// "Save as template" and "Create board from template" do, in one step and
+/// without keeping a template. The rules and limits are theirs.
+pub async fn copy_board(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+    Path((ws_id, board_id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<CopyBody>,
+) -> Result<Response, ApiError> {
+    let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
+    let source = require_board(&mut ws, board_id, BoardAction::View).await?;
+    require(&ws, Action::CreateBoard)?;
+    ws.require_writable()?;
+    let title = match body.title.as_deref() {
+        Some(t) => validation::board_title(t)?,
+        None => format!("{} (copy)", source.title)
+            .chars()
+            .take(120)
+            .collect(),
+    };
+    let with = &body.include;
+    let (content, cards_left_out) = ws.board_as_template(board_id, with).await?;
+    let options = ApplyOptions {
+        assignees: Some(with.assignees),
+        dates: Some(with.dates),
+        attachments: Some(with.attachments),
+        timezone: body.timezone,
+    };
+    let (v, skipped) =
+        make_board(&state, ws, &content, &title, body.private, true, &options).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "board": v, "skipped": skipped, "cards_left_out": cards_left_out })),
+    )
+        .into_response())
+}
+
+/// A new board from a template's content, with its files, committed.
+async fn make_board(
+    state: &AppState,
+    mut ws: tc_store::WorkspaceTx,
+    board: &TemplateBoard,
+    title: &str,
+    private: bool,
+    with_cards: bool,
+    options: &ApplyOptions,
+) -> Result<(Value, TemplateSkipped), ApiError> {
+    let mut made = ws
+        .apply_board_template(board, title, private, with_cards, options)
+        .await?;
+    let mut files = CopiedFiles::default();
+    let v = match finish_board(state, &mut ws, &made, &mut files).await {
+        Ok(v) => v,
+        Err(e) => {
+            files.undo().await;
+            return Err(e);
+        }
+    };
+    made.skipped.files += files.missing;
+    files.commit(state, ws).await?;
+    Ok((v, made.skipped))
 }
 
 /// Copies the files of a new board's cards and points their descriptions at

@@ -97,7 +97,7 @@ export class Installation {
   }
   programs() {
     for (const d of ["scripts", "bin", "dist"]) mkdirSync(join(this.dir, d), { recursive: true });
-    for (const s of ["common", "launch", "shutdown", "send-ctrl-c", "setup-db", "backup-db", "restore-db", "admin"]) copyFileSync(join(root, "scripts", `${s}.ps1`), join(this.dir, "scripts", `${s}.ps1`));
+    for (const s of ["common", "launch", "shutdown", "send-ctrl-c", "setup-db", "backup-db", "restore-db", "restore-from-app", "admin"]) copyFileSync(join(root, "scripts", `${s}.ps1`), join(this.dir, "scripts", `${s}.ps1`));
     copyFileSync(exe, join(this.dir, "bin", "kanban-craft.exe"));
     writeFileSync(join(this.dir, "dist", "index.html"), "<!doctype html><title>Kanban Craft</title>");
     const migrations = readdirSync(join(root, "migrations")).filter((f) => f.endsWith(".sql")).length;

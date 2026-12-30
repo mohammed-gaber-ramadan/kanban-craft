@@ -53,6 +53,7 @@ export function FeedLine({ entry, onOpenCard, showBoard }: { entry: FeedEntry; o
             ))}
           {entry.card_title && entry.list_title && <span>· {entry.list_title}</span>}
           {showBoard && <span>· {entry.board_title}</span>}
+          {entry.via && <span data-testid="via-client">· {t("v3.activity.viaClient", { defaultValue: "via {{name}}", name: entry.via })}</span>}
           <span>· {formatDateTime(entry.created_at)}</span>
         </p>
       </div>

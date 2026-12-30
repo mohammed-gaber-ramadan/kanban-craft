@@ -80,15 +80,26 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(json!({ "automation": a }))).into_response())
 }
 
+#[derive(Deserialize)]
+pub struct UpdateBody {
+    #[serde(flatten)]
+    input: AutomationInput,
+    /// Refused when the rule isn't at this version any more.
+    #[serde(default)]
+    expected_version: Option<i32>,
+}
+
 pub async fn update(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
     Path((ws_id, board_id, id)): Path<Ids3>,
-    Json(input): Json<AutomationInput>,
+    Json(body): Json<UpdateBody>,
 ) -> Result<Response, ApiError> {
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
     require_board(&mut ws, board_id, BoardAction::Edit).await?;
-    let a = ws.save_automation(board_id, Some(id), &input).await?;
+    ws.expect_automation(board_id, id, body.expected_version)
+        .await?;
+    let a = ws.save_automation(board_id, Some(id), &body.input).await?;
     ws.commit().await?;
     Ok(Json(json!({ "automation": a })).into_response())
 }
@@ -120,6 +131,9 @@ pub async fn duplicate(
 #[derive(Deserialize)]
 pub struct EnabledBody {
     enabled: bool,
+    /// Refused when the rule isn't at this version any more.
+    #[serde(default)]
+    expected_version: Option<i32>,
 }
 
 pub async fn set_enabled(
@@ -130,6 +144,8 @@ pub async fn set_enabled(
 ) -> Result<Response, ApiError> {
     let mut ws = state.db.begin_workspace(user.id, ws_id).await?;
     require_board(&mut ws, board_id, BoardAction::Edit).await?;
+    ws.expect_automation(board_id, id, body.expected_version)
+        .await?;
     let a = ws
         .set_automation_enabled(board_id, id, body.enabled)
         .await?;

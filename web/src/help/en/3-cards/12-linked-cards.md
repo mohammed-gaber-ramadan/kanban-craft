@@ -35,9 +35,21 @@ As soon as the card you wait for is complete, the members of the waiting card ar
 
 If you mark a card complete that still waits for others, you are asked first. It is a hint, not a lock.
 
-## See it on the Timeline
+## See links on the board’s views
 
-On the [Timeline](help:six-views#timeline), **Show dependencies** draws a line from each card to the one that waits for it, and lists dates that don’t fit together.
+On the [Timeline](help:six-views#timeline), a line connects linked cards. An arrow leads from a card to the one that waits for it, and is red when their dates don’t fit. Links of the other kinds are plain lines. They say that cards belong together and don’t affect dates. A list below the bars says the same in words, and names linked cards that have no line, for example because they have no dates.
+
+In the [Table](help:six-views#table), a linked card has a small button under its title, such as *2 linked cards*. Choose it to see which ones, and how they belong together.
+
+## When you move a card that others wait for
+
+If you change dates on the Timeline and a waiting card would start too early, you are asked first:
+
+- **Move them too** gives the waiting cards new dates, with the same length as before.
+- **Only this card** leaves them. The line between them turns red.
+- **Cancel** changes nothing.
+
+Cards on other boards are never moved.
 
 ## Find linked cards
 

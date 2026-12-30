@@ -1,6 +1,7 @@
 // v0.3.0 endpoints: custom fields, card extras, templates, extensions,
 // workspace branding and automation. Used only by screens that load on demand.
 import { b, request, type CustomField, type FieldOption, type FieldValue, type WorkspaceTheme } from "./api";
+import type { RepeatRule } from "./repeat";
 
 export interface CardMore {
   fields: Record<string, FieldValue>;
@@ -18,7 +19,7 @@ export interface CardMore {
   item_of: CardLink[];
   votes: number;
   voted: boolean;
-  recurrence: { unit: "day" | "week" | "month"; every: number; timezone?: string | null } | null;
+  recurrence: RepeatRule | null;
   extensions: Record<string, Record<string, unknown>>;
 }
 
@@ -37,9 +38,12 @@ export interface CardLink {
   assignees: { id: string; name: string; avatar?: string | null }[];
 }
 
-/** What waits for what on a board; `elsewhere` describes the cards that aren't open cards of it. */
+/** How the cards of a board relate; `elsewhere` describes the cards that aren't open cards of it. */
 export interface BoardDependencies {
+  /** What waits for what: only with the Dependencies extension. */
   edges: { card_id: string; blocker_id: string }[];
+  /** `card_id` is related to, a duplicate of, or was a checklist item of `other_id`. */
+  links: { kind: "related" | "duplicate" | "item"; card_id: string; other_id: string }[];
   elsewhere: CardLink[];
 }
 
@@ -279,8 +283,8 @@ export const v3 = {
       : request<void>("DELETE", `${b(ws, board)}/cards/${card}/location`),
   setEstimate: (ws: string, board: string, card: string, minutes: number | null) =>
     request<void>("PUT", `${b(ws, board)}/cards/${card}/estimate`, { minutes }),
-  addTime: (ws: string, board: string, card: string, minutes: number, note: string) =>
-    request<{ id: string }>("POST", `${b(ws, board)}/cards/${card}/time`, { minutes, note }),
+  addTime: (ws: string, board: string, card: string, minutes: number, note: string, spent_on?: string) =>
+    request<{ id: string }>("POST", `${b(ws, board)}/cards/${card}/time`, { minutes, note, spent_on }),
   deleteTime: (ws: string, board: string, card: string, entry: string) => request<void>("DELETE", `${b(ws, board)}/cards/${card}/time/${entry}`),
   setBlocker: (ws: string, board: string, card: string, blocker: string, on: boolean) =>
     request<void>(on ? "PUT" : "DELETE", `${b(ws, board)}/cards/${card}/blockers/${blocker}`),

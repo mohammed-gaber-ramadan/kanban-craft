@@ -31,8 +31,66 @@ pub struct Config {
     pub mcp: bool,
     pub oauth_hosts: Vec<String>,
     pub tunnel: Option<tc_http::tunnel::Setup>,
+    pub personal_ai: tc_http::ai::Setup,
+    pub claude: Option<tc_http::ai::ClaudeService>,
+    pub backups: tc_http::backups::Setup,
     /// The address in links this server sends or prints.
     pub public_url: String,
+}
+
+/// People's own ChatGPT plans (ADR-0041). OpenAI offers this to open-source apps
+/// that run on their user's own computer, so that is the only place it works.
+fn personal_ai(bind: &SocketAddr, origins: &[String]) -> anyhow::Result<tc_http::ai::Setup> {
+    use tc_http::ai::{Service, Setup};
+    if !parse("TC_PERSONAL_AI", true)? {
+        return Ok(Setup::Off);
+    }
+    let own = |o: &String| {
+        ["http://localhost", "http://127.0.0.1"].iter().any(|h| {
+            o.strip_prefix(h)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(':'))
+        })
+    };
+    if bind.ip() != std::net::Ipv4Addr::LOCALHOST || !origins.iter().all(own) {
+        return Ok(Setup::NotLocal);
+    }
+    Ok(Setup::Local {
+        own: format!("http://127.0.0.1:{}", bind.port()),
+        service: Box::new(match var("TC_PERSONAL_AI_SERVICE") {
+            None => Service::openai(),
+            Some(at) => Service::stand_in(&at).context(
+                "TC_PERSONAL_AI_SERVICE is only for a stand-in on this computer, like http://127.0.0.1:4010",
+            )?,
+        }),
+    })
+}
+
+/// Claude for the organization (ADR-0042). An administrator sets it up in the
+/// app; `TC_ORGANIZATION_AI=false` takes even that away. No key is ever read
+/// from here.
+fn claude() -> anyhow::Result<Option<tc_http::ai::ClaudeService>> {
+    use tc_http::ai::ClaudeService;
+    if !parse("TC_ORGANIZATION_AI", true)? {
+        return Ok(None);
+    }
+    Ok(Some(match var("TC_CLAUDE_SERVICE") {
+        None => ClaudeService::anthropic(),
+        Some(at) => ClaudeService::stand_in(&at).context(
+            "TC_CLAUDE_SERVICE is only for a stand-in on this computer, like http://127.0.0.1:4011",
+        )?,
+    }))
+}
+
+/// The backup pages work where the scripts are: in the folder Kanban Craft runs in.
+fn backups(database_url: &str) -> anyhow::Result<tc_http::backups::Setup> {
+    if !parse("TC_BACKUPS", true)? {
+        return Ok(tc_http::backups::Setup::Off);
+    }
+    let home = match var("TC_BACKUP_HOME") {
+        Some(p) => PathBuf::from(p),
+        None => std::env::current_dir().context("cannot read the current folder")?,
+    };
+    Ok(tc_http::backups::Setup::find(home, database_url))
 }
 
 /// The email server for recovery links. No `TC_SMTP_HOST`, no email.
@@ -137,10 +195,14 @@ impl Config {
         {
             bail!("TC_PUBLIC_URL must be this installation's address, like https://kanban.example.com");
         }
+        let database_url = var("TC_DATABASE_URL").context("TC_DATABASE_URL is required")?;
         Ok(Self {
+            personal_ai: personal_ai(&bind, &allowed_origins)?,
+            claude: claude()?,
+            backups: backups(&database_url)?,
             bind,
             public_url,
-            database_url: var("TC_DATABASE_URL").context("TC_DATABASE_URL is required")?,
+            database_url,
             database_owner_url: var("TC_DATABASE_OWNER_URL"),
             max_connections: parse("TC_DATABASE_MAX_CONNECTIONS", 20)?,
             allowed_origins,
@@ -210,6 +272,9 @@ impl Config {
             mcp: self.mcp,
             oauth_hosts: self.oauth_hosts.clone(),
             tunnel: self.tunnel.clone(),
+            backups: self.backups.clone(),
+            personal_ai: self.personal_ai.clone(),
+            claude: self.claude.clone(),
             mail: mail()?,
             public_url: self.public_url.clone(),
         })

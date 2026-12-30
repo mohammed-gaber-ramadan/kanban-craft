@@ -125,8 +125,11 @@ export interface CardsAdded {
 }
 
 export const cardImports = {
-  check: (ws: string, board: string, body: CardImport) => request<{ check?: CardImportCheck; result?: CardsAdded }>("POST", `${b(ws, board)}/card-imports/check`, body),
-  add: (ws: string, board: string, body: CardImport) => request<{ result: CardsAdded; before: boolean }>("POST", `${b(ws, board)}/card-imports`, body),
+  // `handoff`: prepared by an AI client, which hears how it went.
+  check: (ws: string, board: string, body: CardImport, handoff?: string) =>
+    request<{ check?: CardImportCheck; result?: CardsAdded }>("POST", `${b(ws, board)}/card-imports/check${handoff ? `?handoff=${handoff}` : ""}`, body),
+  add: (ws: string, board: string, body: CardImport, handoff?: string) =>
+    request<{ result: CardsAdded; before: boolean }>("POST", `${b(ws, board)}/card-imports${handoff ? `?handoff=${handoff}` : ""}`, body),
 };
 
 export const isCode = (err: unknown, code: string) => err instanceof ApiError && err.code === code;

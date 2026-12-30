@@ -260,6 +260,73 @@ async fn repeating_cards_keep_their_local_time_when_clocks_change() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repeating_cards_follow_the_days_of_their_rule_and_end() {
+    let s = setup(TestDb::new().await).await;
+    let mut card = s.card("Report").await;
+    // Tuesday and Thursday every other week, three cards in all, across the
+    // spring clock change of London. Start and due date stay a day apart.
+    let due = datetime!(2027-03-23 17:00 UTC);
+    s.set(card, dates(Some(due - time::Duration::days(1)), Some(due)))
+        .await
+        .unwrap();
+    let rule = json!({ "unit": "week", "every": 2, "weekdays": [4, 2, 4], "count": 3, "timezone": "Europe/London" });
+    let mut tx = s.t.db.begin_workspace(s.user, s.ws).await.unwrap();
+    tx.set_recurrence(s.board, card, &rule).await.unwrap();
+    for (next, left) in [
+        (datetime!(2027-03-25 17:00 UTC), 2),
+        (datetime!(2027-04-06 16:00 UTC), 1),
+    ] {
+        sqlx::query("update cards set due_complete = true where id = $1")
+            .bind(card)
+            .execute(&mut *tx.tx)
+            .await
+            .unwrap();
+        let old = card;
+        card = tx.repeat_card(s.board, old).await.unwrap().unwrap();
+        let x = tx.card_extras(s.board, card).await.unwrap();
+        assert_eq!(x.dates.due_at, Some(next));
+        assert_eq!(x.dates.start_at, Some(next - time::Duration::days(1)));
+        let more = tx.card_more(s.board, card).await.unwrap();
+        let rule = more.recurrence.unwrap();
+        assert_eq!(rule["count"], left);
+        assert_eq!(rule["weekdays"], json!([2, 4]));
+        // Only the newest card carries the rule.
+        let more = tx.card_more(s.board, old).await.unwrap();
+        assert!(more.recurrence.is_none());
+    }
+    // The third was the last one.
+    sqlx::query("update cards set due_complete = true where id = $1")
+        .bind(card)
+        .execute(&mut *tx.tx)
+        .await
+        .unwrap();
+    assert!(tx.repeat_card(s.board, card).await.unwrap().is_none());
+    assert!(tx.repeat_card(s.board, card).await.unwrap().is_none());
+
+    tx.commit().await.unwrap();
+
+    // A card with only a start keeps only a start; the last Friday of a month.
+    let only = s.card("Only a start").await;
+    s.set(only, dates(Some(datetime!(2027-01-29 08:00 UTC)), None))
+        .await
+        .unwrap();
+    let mut tx = s.t.db.begin_workspace(s.user, s.ws).await.unwrap();
+    let rule = json!({ "unit": "month", "every": 1, "nth": -1, "weekday": 5, "until": "2027-02-26", "timezone": "UTC" });
+    tx.set_recurrence(s.board, only, &rule).await.unwrap();
+    sqlx::query("update cards set due_complete = true where id = $1")
+        .bind(only)
+        .execute(&mut *tx.tx)
+        .await
+        .unwrap();
+    let next = tx.repeat_card(s.board, only).await.unwrap().unwrap();
+    let x = tx.card_extras(s.board, next).await.unwrap();
+    assert_eq!(x.dates.start_at, Some(datetime!(2027-02-26 08:00 UTC)));
+    assert_eq!(x.dates.due_at, None);
+    drop(tx);
+    s.t.cleanup().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn local_times_become_the_right_moment_everywhere() {
     let t = TestDb::new().await;
     for (local, tz, utc) in [

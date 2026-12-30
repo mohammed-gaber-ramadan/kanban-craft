@@ -9,7 +9,11 @@
 
 pub mod accounts;
 pub mod agents;
+pub mod ai;
+pub mod ai_system;
+pub mod approvals;
 pub mod automation;
+pub mod backups;
 pub mod boards;
 pub mod branding;
 pub mod card_import;
@@ -27,6 +31,7 @@ pub mod members;
 pub mod oauth;
 pub mod productivity;
 pub mod relations;
+pub mod repeat;
 pub mod retention;
 pub mod security;
 pub mod templates;
@@ -133,6 +138,12 @@ impl Db {
     }
 }
 
+tokio::task_local! {
+    /// The AI client the current request comes through, for the history. Set by
+    /// the server around such a request; nothing on the website has one.
+    pub static VIA: String;
+}
+
 /// Sets the tenant context of a new transaction, membership checked first.
 async fn enter_workspace(
     mut tx: Tx,
@@ -157,6 +168,12 @@ async fn enter_workspace(
         .bind(workspace_id.to_string())
         .execute(&mut *tx)
         .await?;
+    if let Ok(via) = VIA.try_with(Clone::clone) {
+        sqlx::query("select set_config('tc.via', $1, true)")
+            .bind(via)
+            .execute(&mut *tx)
+            .await?;
+    }
     Ok(WorkspaceTx {
         tx,
         workspace_id,

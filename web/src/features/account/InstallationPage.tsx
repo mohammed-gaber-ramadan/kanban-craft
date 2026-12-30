@@ -1,10 +1,12 @@
 // "Instance administration": what the administrator of an installation can see
-// and decide. Making reset links and restoring backups happens on the server's
-// own computer, never over the network, so here it is only explained.
+// and decide. Making reset links happens on the server's own computer, never
+// over the network, so here it is only explained.
 import { useId, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { ArchiveIcon, HistoryIcon, KeyRoundIcon } from "lucide-react";
+import { ArchiveIcon, HistoryIcon, KeyRoundIcon, SparklesIcon } from "lucide-react";
+import { useReason } from "@/features/ai/parts";
+import { OrganizationClaude, UseClaudeDesktop } from "@/features/ai/Providers";
 import { errorMessage } from "@/app/errors";
 import { useMe } from "@/app/queries";
 import { FormField } from "@/components/FormField";
@@ -12,7 +14,10 @@ import { Button } from "@/components/ui/button";
 import { HelpLink } from "@/features/help/HelpLink";
 import { useText } from "@/features/v3/text";
 import { installation, type Installation } from "@/lib/api-account";
-import { Busy, Facts, Failed, Loading, Panel, SettingsPages } from "./parts";
+import { ai } from "@/lib/api-ai";
+import { Backups } from "./Backups";
+import { RetentionOverview } from "./RetentionOverview";
+import { Busy, Facts, Failed, Loading, Panel, Problem, SettingsPages, Tick } from "./parts";
 import { SecurityLog } from "./SecurityLog";
 
 const KEY = ["installation"];
@@ -50,7 +55,24 @@ export default function InstallationPage() {
           ),
         },
         { id: "recovery", title: tt("admin.recovery", "Password recovery"), icon: <KeyRoundIcon aria-hidden="true" />, page: () => <Recovery /> },
-        { id: "data", title: tt("admin.data", "Backups and retention"), icon: <ArchiveIcon aria-hidden="true" />, page: () => <DataCare /> },
+        {
+          id: "ai",
+          title: tt("admin.providers", "AI providers"),
+          icon: <SparklesIcon aria-hidden="true" />,
+          page: () => (
+            <>
+              <OrganizationClaude />
+              <UseClaudeDesktop />
+              <PersonalAi />
+            </>
+          ),
+        },
+        { id: "data", title: tt("admin.data", "Backups and retention"), icon: <ArchiveIcon aria-hidden="true" />, page: () => (
+            <>
+              <Backups />
+              <RetentionOverview />
+            </>
+          ) },
       ]}
     />
   );
@@ -161,24 +183,46 @@ function Recovery() {
   );
 }
 
-function DataCare() {
-  const { tt } = useText();
-  const backups = tt("admin.backups", "Backups");
-  const retention = tt("retention.title", "Data retention");
+/** Whether, never who: administrators don't see or use anybody's connection. */
+function PersonalAi() {
+  const { t, tt } = useText();
+  const qc = useQueryClient();
+  const query = useInstallation();
+  const reason = useReason();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  if (query.isPending) return <Loading />;
+  if (query.error) return <Failed error={query.error} onRetry={() => void query.refetch()} />;
+  const { allowed, impossible } = query.data.personal_ai;
+  const title = tt("admin.personalAi", "ChatGPT plans of your people");
+
+  async function save(on: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await ai.allow(on);
+      toast.success(tt("admin.saved", "Saved."));
+    } catch (err) {
+      setError(errorMessage(t, err));
+    } finally {
+      await qc.invalidateQueries({ queryKey: KEY });
+      setBusy(false);
+    }
+  }
   return (
-    <>
-      <Panel title={backups} action={<HelpLink to="backups" about={backups} />} testId="admin-backups">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          {tt("admin.backupHow", "Backups are made and loaded on the computer Kanban Craft runs on, with the scripts that come with it. A restore is first tried out beside the running installation, so you can check it without changing anything.")}
+    <Panel title={title} action={<HelpLink to="crafty" about={title} />} testId="admin-ai">
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {tt("admin.personalAiHow", "People can connect their own ChatGPT plan and ask Crafty about boards they can open. What they ask about goes to OpenAI. You can switch this off for everyone, but you can’t see, test or use anybody’s connection.")}
+      </p>
+      {impossible && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm" data-testid="admin-ai-impossible">
+          {reason(impossible)}
         </p>
-        <Command>{"powershell -ExecutionPolicy Bypass -File scripts\\backup-db.ps1\npowershell -ExecutionPolicy Bypass -File scripts\\restore-db.ps1 -Backup <file>"}</Command>
-      </Panel>
-      <Panel title={retention} action={<HelpLink to="data-retention" about={retention} />} testId="admin-retention">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          {tt("admin.retentionHow", "Owners and admins decide in their workspace’s settings whether old archived items and activity are deleted automatically. It is off until they turn it on. This shows what every workspace has chosen, and what would be deleted now, without deleting anything:")}
-        </p>
-        <Command>{"powershell -ExecutionPolicy Bypass -File scripts\\admin.ps1 retention"}</Command>
-      </Panel>
-    </>
+      )}
+      <Tick checked={allowed} disabled={busy} onChange={(on) => void save(on)} testId="admin-ai-allowed">
+        {tt("admin.personalAiAllow", "Let people use their own ChatGPT plan here")}
+      </Tick>
+      <Problem text={error} />
+    </Panel>
   );
 }

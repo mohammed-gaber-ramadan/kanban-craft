@@ -76,8 +76,9 @@ impl FromRequestParts<AppState> for ClientInfo {
 /// checklist items in "My work", access tokens for AI clients); 9 = ChatGPT
 /// sign-in and tunnel, workspace export; 10 = v0.5.0 (accounts, security log,
 /// retention); 11 = v0.6.0 (links between cards, reminders of checklist items,
-/// deeper search, imports).
-pub const API_VERSION: u32 = 11;
+/// deeper search, imports); 12 = v0.6.0 Part 1 (approvals, import references,
+/// AI connections, Crafty).
+pub const API_VERSION: u32 = 13;
 
 pub async fn instance(State(state): State<AppState>) -> Result<Response, ApiError> {
     instance_response(&state).await
@@ -266,7 +267,7 @@ pub async fn sign_out(
             .delete_session(&session::hash_token(&token))
             .await?
         {
-            state.hub.check_sessions(user);
+            state.sessions_changed(user);
         }
     }
     let mut res = StatusCode::NO_CONTENT.into_response();

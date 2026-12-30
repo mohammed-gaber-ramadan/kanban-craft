@@ -1,7 +1,7 @@
 // Screenshots for the public README, made from fictional sample data on a fresh
 // test database (never real data). Opt-in: run with TC_README_SHOTS=1
 //   npx playwright test --project=readme
-// Writes docs/images/*.png.
+// Writes docs/images/*.png; TC_README_ONLY=timeline,table leaves the others as they are.
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ROOT } from "./env";
@@ -9,7 +9,9 @@ import { card, clearToasts, lane } from "./helpers";
 import { seed, seedMore } from "./sample";
 
 const OUT = path.join(ROOT, "docs", "images");
+const ONLY = process.env.TC_README_ONLY?.split(",");
 async function shot(page: Page, name: string) {
+  if (ONLY && !ONLY.includes(name.replace(".png", ""))) return;
   await clearToasts(page);
   await page.mouse.move(0, 0);
   // No leftover focus ring from an earlier click (an open palette keeps its own).

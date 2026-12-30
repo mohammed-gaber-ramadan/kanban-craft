@@ -1519,7 +1519,7 @@ impl Checked<'_> {
                     new["location_lat"] = Value::Null;
                     new["location_lng"] = Value::Null;
                 }
-                new["recurrence"] = match fields::recurrence(&new["recurrence"]) {
+                new["recurrence"] = match crate::repeat::recurrence(&new["recurrence"]) {
                     Ok(r) => r.unwrap_or(Value::Null),
                     Err(_) => {
                         self.warn("recurrence_unknown", Some(text_of(new, "title")));

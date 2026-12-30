@@ -172,6 +172,7 @@ pub async fn revoke(
     Path(id): Path<Uuid>,
 ) -> Result<Response, ApiError> {
     let token = state.db.revoke_access_token(user.id, id).await?;
+    state.handoffs.forget_token(id);
     tracing::info!(user_id = %user.id, token = %id, "access token revoked");
     let kind = if token.app.is_some() {
         "app_disconnected"

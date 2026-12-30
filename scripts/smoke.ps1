@@ -9,12 +9,17 @@
 #     positions survived the restart.
 # Exits non-zero on any failure and writes bench\results\smoke.json.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\smoke.ps1 [-EnvFile <path>]
 
+param([string]$EnvFile)
 . "$PSScriptRoot\common.ps1"
 $root = Get-TcRoot
+if ($EnvFile) { $EnvFile = (Resolve-Path -LiteralPath $EnvFile).Path }
 Set-Location $root
-Import-TcEnv
+if ($EnvFile) {
+    Import-TcEnv $EnvFile
+    if (-not $env:TC_PG_DATA) { $env:TC_PG_DATA = Join-Path (Split-Path $EnvFile) '.data\postgres' }
+} else { Import-TcEnv }
 Start-TcPg
 
 $exe = Join-Path $env:CARGO_TARGET_DIR 'release\kanban-craft.exe'
@@ -30,7 +35,9 @@ $env:TC_ALLOWED_ORIGINS = $base
 $env:TC_DATABASE_URL = $env:TC_DATABASE_URL -replace '/[^/]+$', "/$db"
 $env:TC_DATABASE_OWNER_URL = $env:TC_DATABASE_OWNER_URL -replace '/[^/]+$', "/$db"
 $env:TC_LOG_FORMAT = 'json'
-$log = Join-Path $root '.data\smoke-server.log'
+$testData = if ($EnvFile) { Join-Path (Split-Path $EnvFile) '.data' } else { Join-Path $root '.data' }
+$env:TC_DATA_DIR = Join-Path $testData 'smoke'
+$log = Join-Path $testData 'smoke-server.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
 function Start-Server {

@@ -71,10 +71,21 @@ pub struct DependencyEdge {
     pub blocker_id: Uuid,
 }
 
+/// A link that says nothing about time: `related`, `duplicate` (`card_id` is a
+/// duplicate of `other_id`) or `item` (`card_id` was a checklist item of it).
+#[derive(Debug, Clone, FromRow, Serialize)]
+pub struct BoardLink {
+    pub kind: String,
+    pub card_id: Uuid,
+    pub other_id: Uuid,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct BoardDependencies {
+    /// What waits for what; empty without the Dependencies extension.
     pub edges: Vec<DependencyEdge>,
-    /// Cards at one end of an edge that aren't open cards of this board.
+    pub links: Vec<BoardLink>,
+    /// Cards at one end of an edge or link that aren't open cards of this board.
     pub elsewhere: Vec<CardLink>,
 }
 
@@ -150,7 +161,7 @@ impl WorkspaceTx {
     }
 
     /// The cards among `ids` that the caller can see, by title.
-    async fn linked_cards(&mut self, ids: &[Uuid]) -> Result<Vec<CardLink>, StoreError> {
+    pub(crate) async fn linked_cards(&mut self, ids: &[Uuid]) -> Result<Vec<CardLink>, StoreError> {
         Ok(sqlx::query_as::<_, CardLink>(&format!(
             "select {LINK_COLUMNS} from cards c {LINK_JOINS}
              where c.id = any($1) and c.workspace_id = $2 order by c.due_complete, lower(c.title), c.id"
@@ -324,16 +335,34 @@ impl WorkspaceTx {
         Ok(())
     }
 
-    /// Everything that blocks or is blocked on a board, for the Timeline.
+    /// How the cards of a board relate, for the Timeline and the Table.
+    /// What waits for what (`blocking`) belongs to the Dependencies extension.
     pub async fn board_dependencies(
         &mut self,
         board_id: Uuid,
+        blocking: bool,
     ) -> Result<BoardDependencies, StoreError> {
-        let edges = sqlx::query_as::<_, DependencyEdge>(
+        let edges = if blocking {
+            sqlx::query_as::<_, DependencyEdge>(
             "select d.card_id, d.blocker_id from card_dependencies d
              join cards c on c.id = d.card_id join cards k on k.id = d.blocker_id
              where (c.board_id = $1 or k.board_id = $1) and c.archived_at is null and k.archived_at is null
              order by d.created_at, d.card_id, d.blocker_id limit 5000",
+            )
+            .bind(board_id)
+            .fetch_all(&mut *self.tx)
+            .await?
+        } else {
+            Vec::new()
+        };
+        let links = sqlx::query_as::<_, BoardLink>(
+            "select x.kind, x.card_id, x.other_id
+             from (select kind, card_id, other_id from card_links
+                   union
+                   select 'item', linked_card_id, card_id from checklist_items where linked_card_id is not null) x
+             join cards c on c.id = x.card_id join cards o on o.id = x.other_id
+             where (c.board_id = $1 or o.board_id = $1) and c.archived_at is null and o.archived_at is null
+             order by x.card_id, x.other_id, x.kind limit 5000",
         )
         .bind(board_id)
         .fetch_all(&mut *self.tx)
@@ -341,6 +370,7 @@ impl WorkspaceTx {
         let ids: Vec<Uuid> = edges
             .iter()
             .flat_map(|e| [e.card_id, e.blocker_id])
+            .chain(links.iter().flat_map(|l| [l.card_id, l.other_id]))
             .collect();
         let elsewhere = self
             .linked_cards(&ids)
@@ -348,6 +378,10 @@ impl WorkspaceTx {
             .into_iter()
             .filter(|c| c.board_id != board_id || c.archived)
             .collect();
-        Ok(BoardDependencies { edges, elsewhere })
+        Ok(BoardDependencies {
+            edges,
+            links,
+            elsewhere,
+        })
     }
 }

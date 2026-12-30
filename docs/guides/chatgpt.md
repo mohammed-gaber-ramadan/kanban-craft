@@ -11,11 +11,14 @@ Work with your boards in ChatGPT conversations on the web. Not in a release yet.
 | Needs | Windows 10 or 11 (64-bit), Kanban Craft running, and being its administrator (the first account) |
 | At ChatGPT | An account whose plan and workspace may add custom MCP servers. OpenAI decides that and changes it at times |
 | At OpenAI's platform | An organisation where you may create a tunnel and an API key |
-| Offers | The same 51 tools as every other client ([list](mcp-tools.md)), as far as you allow |
+| Offers | The same 86 tools as every other client ([list](mcp-tools.md)), as far as you allow |
 | Sign-in | OAuth 2.1 on Kanban Craft's own page. ChatGPT doesn't accept a pasted access token |
 
 ChatGPT runs at OpenAI, so it can't reach `localhost`. OpenAI's **Secure MCP Tunnel** solves that: a small program on your
 computer connects *out* to OpenAI and picks up ChatGPT's requests. No port is opened and nothing becomes public.
+
+This is ChatGPT working with your boards from **its** app. To ask questions about a board inside Kanban Craft with your ChatGPT plan, see the
+[Crafty](administrator.md#crafty-and-personal-chatgpt-plans). They are two separate connections.
 
 ## Set up
 

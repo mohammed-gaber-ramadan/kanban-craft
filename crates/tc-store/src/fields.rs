@@ -1,6 +1,7 @@
 //! v0.3.0: board custom fields and their card values, plus the per-card data of
 //! the map view (location) and of the built-in extensions (estimates and time
-//! entries, dependencies, votes, repetition) and list work-in-progress limits.
+//! entries, dependencies, votes) and list work-in-progress limits. Repeating
+//! cards are in `repeat.rs`.
 //!
 //! Every change is checked twice: here (board edit rights are verified by the
 //! HTTP layer before calling) and by row-level security (migration 8). Changes
@@ -72,6 +73,8 @@ where
     Ok(Some(Option::<Value>::deserialize(d)?))
 }
 
+time::serde::format_description!(iso_day, Date, "[year]-[month]-[day]");
+
 #[derive(Debug, Clone, FromRow, Serialize)]
 pub struct TimeEntry {
     pub id: Uuid,
@@ -79,6 +82,7 @@ pub struct TimeEntry {
     pub user_name: Option<String>,
     pub minutes: i32,
     pub note: String,
+    #[serde(with = "iso_day")]
     pub spent_on: time::Date,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -256,29 +260,6 @@ pub fn value_text(kind: &str, options: &[FieldOption], v: &Value) -> String {
 
 pub fn options_of(v: &Value) -> Vec<FieldOption> {
     serde_json::from_value(v.clone()).unwrap_or_default()
-}
-
-/// Repetition rule of a repeating card: every N days, weeks or months.
-pub fn recurrence(raw: &Value) -> Result<Option<Value>, StoreError> {
-    if raw.is_null() {
-        return Ok(None);
-    }
-    let unit = raw.get("unit").and_then(Value::as_str).unwrap_or("");
-    let every = raw.get("every").and_then(Value::as_i64).unwrap_or(1);
-    if !["day", "week", "month"].contains(&unit) || !(1..=365).contains(&every) {
-        return Err(StoreError::Invalid("invalid_recurrence"));
-    }
-    let mut rule = json!({ "unit": unit, "every": every });
-    // Where the rule was made: "every week at 09:00" stays 09:00 there when the
-    // clocks change. Rules without it repeat by exact days of 24 hours.
-    if let Some(tz) = raw.get("timezone").filter(|v| !v.is_null()) {
-        let tz = tz
-            .as_str()
-            .filter(|s| !s.is_empty() && s.len() <= 64)
-            .ok_or(StoreError::Invalid("invalid_time_zone"))?;
-        rule["timezone"] = json!(tz);
-    }
-    Ok(Some(rule))
 }
 
 impl WorkspaceTx {
@@ -877,32 +858,6 @@ impl WorkspaceTx {
         Ok(())
     }
 
-    pub async fn set_recurrence(
-        &mut self,
-        board_id: Uuid,
-        card_id: Uuid,
-        raw: &Value,
-    ) -> Result<(), StoreError> {
-        self.editable_card(board_id, card_id).await?;
-        let rule = recurrence(raw)?;
-        if let Some(tz) = rule.as_ref().and_then(|r| r["timezone"].as_str()) {
-            self.require_time_zone(tz).await?;
-        }
-        sqlx::query("update cards set recurrence = $2, version = version + 1, updated_at = now() where id = $1")
-            .bind(card_id)
-            .bind(rule.clone().map(Json))
-            .execute(&mut *self.tx)
-            .await?;
-        self.log(
-            board_id,
-            Some(card_id),
-            None,
-            "recurrence_changed",
-            json!({ "rule": rule }),
-        )
-        .await
-    }
-
     pub async fn set_wip_limit(
         &mut self,
         board_id: Uuid,
@@ -930,102 +885,6 @@ impl WorkspaceTx {
         Ok(())
     }
 
-    /// The next occurrence of a completed repeating card: a copy in the same
-    /// list with its dates moved on, which carries the rule forward. Returns
-    /// the new card, or `None` when the card no longer repeats.
-    pub async fn repeat_card(
-        &mut self,
-        board_id: Uuid,
-        card_id: Uuid,
-    ) -> Result<Option<Uuid>, StoreError> {
-        #[allow(clippy::type_complexity)]
-        let row: Option<(
-            Uuid,
-            String,
-            Option<Json<Value>>,
-            Option<OffsetDateTime>,
-            Option<OffsetDateTime>,
-            bool,
-        )> = sqlx::query_as(
-            "select list_id, title, recurrence, start_at, due_at, due_complete from cards
-                 where id = $1 and board_id = $2 and archived_at is null",
-        )
-        .bind(card_id)
-        .bind(board_id)
-        .fetch_optional(&mut *self.tx)
-        .await?;
-        let Some((list, title, Some(rule), start, due, done)) = row else {
-            return Ok(None);
-        };
-        if !done {
-            return Ok(None);
-        }
-        let every = rule
-            .0
-            .get("every")
-            .and_then(Value::as_i64)
-            .unwrap_or(1)
-            .clamp(1, 365);
-        let unit = rule.0.get("unit").and_then(Value::as_str).unwrap_or("week");
-        let tz = rule.0.get("timezone").and_then(Value::as_str);
-        let copy = self.duplicate_card(board_id, card_id, list, &title).await?;
-        self.copy_card_parts(card_id, copy.id, &CopyParts::automatic())
-            .await?;
-        // Checklist deadlines move on with the card's own dates.
-        let items: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
-            "select id, due_at from checklist_items where card_id = $1 and due_at is not null",
-        )
-        .bind(copy.id)
-        .fetch_all(&mut *self.tx)
-        .await?;
-        for (item, due) in items {
-            sqlx::query("update checklist_items set due_at = $2 where id = $1")
-                .bind(item)
-                .bind(self.next_occurrence(due, unit, every, tz).await?)
-                .execute(&mut *self.tx)
-                .await?;
-        }
-        let new_start = match start {
-            Some(t) => Some(self.next_occurrence(t, unit, every, tz).await?),
-            None => None,
-        };
-        let new_due = match due {
-            Some(t) => Some(self.next_occurrence(t, unit, every, tz).await?),
-            None if new_start.is_none() => Some(
-                self.next_occurrence(OffsetDateTime::now_utc(), unit, every, tz)
-                    .await?,
-            ),
-            None => None,
-        };
-        sqlx::query(
-            "update cards set start_at = $2, due_at = $3, due_complete = false, recurrence = $4,
-                    start_has_time = (select start_has_time from cards where id = $5),
-                    reminder_minutes = (select reminder_minutes from cards where id = $5)
-             where id = $1",
-        )
-        .bind(copy.id)
-        .bind(new_start)
-        .bind(new_due)
-        .bind(&rule)
-        .bind(card_id)
-        .execute(&mut *self.tx)
-        .await?;
-        // The finished card stops repeating: only the newest occurrence carries the rule.
-        sqlx::query("update cards set recurrence = null where id = $1")
-            .bind(card_id)
-            .execute(&mut *self.tx)
-            .await?;
-        self.log(
-            board_id,
-            Some(copy.id),
-            Some(list),
-            "card_repeated",
-            json!({ "from": title }),
-        )
-        .await?;
-        Ok(Some(copy.id))
-    }
-
     /// Fails unless PostgreSQL knows this IANA time zone.
     pub async fn require_time_zone(&mut self, tz: &str) -> Result<(), StoreError> {
         let known: bool =
@@ -1038,32 +897,6 @@ impl WorkspaceTx {
         } else {
             Err(StoreError::Invalid("invalid_time_zone"))
         }
-    }
-
-    /// `t` moved on by one period: at the same local time in `tz` when the rule
-    /// has a zone (so changing clocks don't shift it), else by exact time.
-    async fn next_occurrence(
-        &mut self,
-        t: OffsetDateTime,
-        unit: &str,
-        every: i64,
-        tz: Option<&str>,
-    ) -> Result<OffsetDateTime, StoreError> {
-        let Some(tz) = tz else {
-            return Ok(add_period(t, unit, every));
-        };
-        Ok(sqlx::query_scalar(
-            "select ((($1::timestamptz at time zone $2) + make_interval(
-                        months => case when $3 = 'month' then $4::int else 0 end,
-                        weeks => case when $3 = 'week' then $4::int else 0 end,
-                        days => case when $3 = 'day' then $4::int else 0 end)) at time zone $2)",
-        )
-        .bind(t)
-        .bind(tz)
-        .bind(unit)
-        .bind(every as i32)
-        .fetch_one(&mut *self.tx)
-        .await?)
     }
 
     /// Copies the chosen parts of a card to another one of the same board. The
@@ -1177,27 +1010,6 @@ impl WorkspaceTx {
     }
 }
 
-/// `t` moved on by `every` days, weeks or months (month ends are kept in range).
-pub fn add_period(t: OffsetDateTime, unit: &str, every: i64) -> OffsetDateTime {
-    match unit {
-        "day" => t + time::Duration::days(every),
-        "month" => {
-            let date = t.date();
-            let total = date.year() as i64 * 12 + (date.month() as i64 - 1) + every;
-            let year = (total / 12) as i32;
-            let month =
-                time::Month::try_from((total % 12 + 1) as u8).unwrap_or(time::Month::January);
-            let last = month.length(year);
-            let day = date.day().min(last);
-            match time::Date::from_calendar_date(year, month, day) {
-                Ok(d) => t.replace_date(d),
-                Err(_) => t,
-            }
-        }
-        _ => t + time::Duration::weeks(every),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1254,23 +1066,5 @@ mod tests {
         .is_err());
         let dup = vec![opts()[0].clone(), opts()[0].clone()];
         assert!(field_options(&dup).is_err());
-    }
-
-    #[test]
-    fn periods_roll_over_month_ends() {
-        let t = time::macros::datetime!(2027-01-31 09:00 UTC);
-        assert_eq!(
-            add_period(t, "month", 1).date(),
-            time::macros::date!(2027 - 02 - 28)
-        );
-        assert_eq!(
-            add_period(t, "week", 2).date(),
-            time::macros::date!(2027 - 02 - 14)
-        );
-        assert_eq!(
-            add_period(t, "day", 1).date(),
-            time::macros::date!(2027 - 02 - 01)
-        );
-        assert!(recurrence(&json!({"unit": "year", "every": 1})).is_err());
     }
 }

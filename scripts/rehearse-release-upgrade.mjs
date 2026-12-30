@@ -9,14 +9,18 @@
 //
 // The package given is only read. The project's own installation is never opened.
 //
-//   node scripts/rehearse-release-upgrade.mjs <folder of the old package> [--keep]
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+//   node scripts/rehearse-release-upgrade.mjs <old package folder> [candidate package folder] [--keep]
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { check, difference, fill, Installation, rehearse, view } from "./rehearsal.mjs";
 
-const from = process.argv[2];
+const [from, candidate] = process.argv.slice(2).filter((arg) => arg !== "--keep");
 if (!from || !existsSync(join(from, "release.json"))) {
   console.error("Pass the folder of an unpacked Kanban Craft package.");
+  process.exit(2);
+}
+if (candidate && !existsSync(join(candidate, "release.json"))) {
+  console.error("Pass the folder of an unpacked candidate package.");
   process.exit(2);
 }
 const version = JSON.parse(readFileSync(join(from, "release.json"), "utf8")).version;
@@ -138,7 +142,8 @@ async function main() {
   await old.must("shutdown.ps1");
 
   // As the read-me says.
-  now.programs();
+  if (candidate) cpSync(candidate, now.dir, { recursive: true, filter: (f) => !/[\\/](\.data|\.env|\.tools)$/.test(f) });
+  else now.programs();
   renameSync(join(old.dir, ".data"), join(now.dir, ".data"));
   renameSync(join(old.dir, ".env"), join(now.dir, ".env"));
   now.readEnv();
