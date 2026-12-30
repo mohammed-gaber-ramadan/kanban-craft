@@ -206,6 +206,7 @@ export function BoardPage() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [menuLoaded, setMenuLoaded] = useState(false);
+  const boardMenuTrigger = useRef<HTMLButtonElement>(null);
   // Null until it is first opened; its conversation lasts while the board is open.
   const [agentOpen, setAgentOpen] = useState<boolean | null>(null);
   const [panel, setPanel] = useState<
@@ -421,6 +422,7 @@ export function BoardPage() {
             <Suspense fallback={menuButton}>
               {menuLoaded ? (
                 <BoardMenu
+                  triggerRef={boardMenuTrigger}
                   canEdit={!readOnly}
                   onAgent={() => setAgentOpen(true)}
                   onArchived={() => setArchivedOpen(true)}
@@ -616,6 +618,7 @@ export function BoardPage() {
           panel === "import-csv") &&
           data && (
             <BoardTools
+              boardMenuTrigger={boardMenuTrigger}
               tool={panel}
               workspaceId={workspaceId}
               board={data.board}
