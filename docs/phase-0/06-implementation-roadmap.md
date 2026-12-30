@@ -181,14 +181,14 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 
 ### Release sequence
 
-The [v0.6.0 Alpha release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.6.0-alpha) is the latest published version as of 2026-12-30. Later milestones remain proposals.
+The v0.6.1 Alpha release delivers the keyboard focus fix and this updated roadmap. Later milestones remain proposals.
 
 | Release | What it brings | State |
 |---|---|---|
 | **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Published |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
-| **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | Latest published release |
-| **v0.6.1 Alpha** | Keyboard focus fix and release verification | Recommended patch. See [next steps](#recommended-next-steps) |
+| **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | Published |
+| **v0.6.1 Alpha** | Keyboard focus fix and release verification | v0.6.1 Alpha release |
 | **Crafty follow-ups** | Read-only cross-board briefings first, then evaluate expanded actions and providers | See [AI follow-ups](#ai-follow-ups) |
 | **Flexible project management** | *Proposal.* Optional child cards, milestones and approvals | **On hold** (PO, 2026-12-28) |
 | **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
@@ -196,9 +196,8 @@ The [v0.6.0 Alpha release](https://github.com/mohammed-gaber-ramadan/kanban-craf
 
 ### Recommended next steps
 
-1. **Close the v0.6.0 keyboard regression.** [PR #5](https://github.com/mohammed-gaber-ramadan/kanban-craft/pull/5) is merged with all five PR checks passing. Confirm the post-merge CI run on `main` and check that Escape returns focus to the Board menu after closing Save as template at 390 px. Ship the fix in a small v0.6.1 Alpha patch if the packaged smoke test passes. Validate the exact Windows ZIP with startup and the v0.6.0-to-patch upgrade, including preservation of existing data and a verified pre-upgrade backup. Publish the patch with its own checksums and release notes, and verify that the packaged roadmap and GitHub guide links open correctly.
-2. **Finish the live Crafty pilot.** In an approved test workspace, verify a read, a proposed card or checklist change, confirmation, and cancellation through Organization Claude. Verify that confirmation applies the intended change once and cancellation leaves the data intact. Check that a restricted user cannot read or change inaccessible cards. Exercise an eligible personal ChatGPT plan separately and record the results. Physical phones, Safari, Firefox, a screen reader and live SMTP remain open acceptance checks.
-3. **Start cross-board Crafty on Home and My work after the pilot.** Begin with a read-only briefing of upcoming work and blockers. Scope every result to boards the user can open, show the boards and cards behind the answer, and test private boards and revoked access. Consider cross-board changes separately after the briefing is validated.
+1. **Finish the live Crafty pilot.** In an approved test workspace, verify a read, a proposed card or checklist change, confirmation, and cancellation through Organization Claude. Verify that confirmation applies the intended change once and cancellation leaves the data intact. Check that a restricted user cannot read or change inaccessible cards. Exercise an eligible personal ChatGPT plan separately and record the results. Physical phones, Safari, Firefox, a screen reader and live SMTP remain open acceptance checks.
+2. **Start cross-board Crafty on Home and My work after the pilot.** Begin with a read-only briefing of upcoming work and blockers. Scope every result to boards the user can open, show the boards and cards behind the answer, and test private boards and revoked access. Consider cross-board changes separately after the briefing is validated.
 
 ### AI follow-ups
 

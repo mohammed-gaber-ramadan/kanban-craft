@@ -150,11 +150,15 @@ async function main() {
   await now.start();
   const log = readFileSync(join(now.dir, ".data", "launcher.log"), "utf8");
   const backups = readdirSync(join(now.dir, ".data", "backups"));
-  check(/Backup verified/.test(log) && backups.some((f) => f.endsWith(`-before-migration-${migrations + 1}.dump`)), `From ${version}: the new version backed the data up by itself first, and checked it`);
   const after = Number(await now.sql("select count(*) from _sqlx_migrations where success"));
+  if (after > migrations) {
+    check(/Backup verified/.test(log) && backups.some((f) => f.endsWith(`-before-migration-${migrations + 1}.dump`)), `From ${version}: the new version backed the data up by itself first, and checked it`);
+  } else {
+    check(backups.some((f) => f.endsWith("-old.dump")), "The pre-upgrade backup remains available for this same-schema upgrade");
+  }
   const upgraded = await print(now);
   const changed = Object.keys(rows).filter((t) => rows[t] !== upgraded[t]);
-  check(after > migrations && changed.length === 0, `Upgraded from ${migrations} to ${after} migrations: every value in ${Object.keys(rows).length} tables is as it was`, changed.map((t) => `${t}: ${rows[t]} / ${upgraded[t]}`).join("\n"));
+  check(after >= migrations && changed.length === 0, `Upgraded from ${migrations} to ${after} migrations: every value in ${Object.keys(rows).length} tables is as it was`, changed.map((t) => `${t}: ${rows[t]} / ${upgraded[t]}`).join("\n"));
 
   // Sessions from before the upgrade go on.
   for (const who of people) {
@@ -178,11 +182,13 @@ async function main() {
   check(kept.cards === again.cards && kept.users === again.users && kept._sqlx_migrations === again._sqlx_migrations && JSON.stringify(await ada.get(seed.b)).includes("After the upgrade"), "After a restart everything is still there and nothing is upgraded twice");
   await now.stopApp();
 
-  // The old program on the new data.
-  renameSync(join(now.dir, ".env"), join(old.dir, ".env"));
-  const refused = await old.script("launch.ps1", [], { env: { TC_PG_DATA: join(now.dir, ".data", "postgres") } });
-  check(refused.code !== 0 && !(await old.ready()), `${version} refuses the upgraded data instead of damaging it`);
-  renameSync(join(old.dir, ".env"), join(now.dir, ".env"));
+  // A previous version must refuse a schema it cannot understand.
+  if (after > migrations) {
+    renameSync(join(now.dir, ".env"), join(old.dir, ".env"));
+    const refused = await old.script("launch.ps1", [], { env: { TC_PG_DATA: join(now.dir, ".data", "postgres") } });
+    check(refused.code !== 0 && !(await old.ready()), `${version} refuses the upgraded data instead of damaging it`);
+    renameSync(join(old.dir, ".env"), join(now.dir, ".env"));
+  }
 
   const dump = join(now.dir, ".data", "backups", backups.find((f) => f.endsWith("-old.dump")));
   const r = await now.script("restore-db.ps1", ["-Backup", dump, "-InPlace", "-ConfirmDatabase", now.db]);
