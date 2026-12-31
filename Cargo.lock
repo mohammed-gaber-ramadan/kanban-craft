@@ -2086,7 +2086,7 @@ dependencies = [
 
 [[package]]
 name = "tc-app"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2101,7 +2101,7 @@ dependencies = [
 
 [[package]]
 name = "tc-bridge"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde_json",
  "ureq",
@@ -2109,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "tc-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde",
  "thiserror",
@@ -2118,7 +2118,7 @@ dependencies = [
 
 [[package]]
 name = "tc-http"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "argon2",
  "axum",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "tc-store"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "dotenvy",

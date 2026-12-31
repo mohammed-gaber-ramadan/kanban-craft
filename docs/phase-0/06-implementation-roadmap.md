@@ -2,7 +2,7 @@
 
 Status: **Approved (Phase 0)** · I0 + I1 delivered as **Phase 1A**, I2 as **Phase 1B**, I3 as **Phase 1C**, and
 I4 + I5 + I6 + I7 (plus list actions) combined into the **Alpha milestone, Phase 1D** (see 6.5) · Where we are and what
-comes next: [release sequence](#release-sequence) · No calendar commitments: sizes are relative
+comes next: [release sequence](#release-sequence) and [recommended next steps](#recommended-next-steps) · No calendar commitments: sizes are relative
 (S ≈ a few days of focused work, M ≈ about a week, L ≈ more than a week) and will be re-estimated after
 Iteration 1 provides real velocity data.
 
@@ -175,37 +175,43 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | **1G follow-ups** (PO requests, 2026-12-25) | **Add** in the card's header; workspace logo templates; Claude Desktop extension | Included in v0.4.0 Alpha. The extension was tried in Claude Desktop |
 | **v0.4.0 additions** (PO requests, 2026-12-25) | ChatGPT through OpenAI's Secure MCP Tunnel, with OAuth sign-in; workspace data export (from I9); Help Center | Included in v0.4.0 Alpha. ChatGPT has been tested with a stand-in |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
-| **v0.6.0 Alpha (combined)** (PO requests, 2026-12-28 / 2026-12-29) | External AI assistant parity (86 MCP tools + human approvals + import handoffs), Crafty (the assistant on boards, with a personal ChatGPT plan or the admin-managed Organization Claude), backups from the app, and a steadier Timeline with links, custom repeats and time against an estimate | [v0.6.0 Alpha release notes](../releases/v0.6.0-alpha.md) |
+| **v0.6.0 Alpha (combined)** (PO requests, 2026-12-28 / 2026-12-29) | External AI assistant parity (86 MCP tools + human approvals + import handoffs), Crafty (the assistant on boards, with a personal ChatGPT plan or the admin-managed Organization Claude), backups from the app, and a steadier Timeline with links, custom repeats and time against an estimate | [v0.6.0 Alpha release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.6.0-alpha) |
 | **v0.9.0 Beta** | I10 MVP hardening and deployment readiness | Not started |
 | **v1.0.0** | Stable MVP | Not started |
 
 ### Release sequence
 
-See the [v0.5.0 release notes](../releases/v0.5.0-alpha.md). Later milestones remain proposals.
+The v0.6.1 Alpha release delivers the keyboard focus fix and this updated roadmap. Later milestones remain proposals.
 
 | Release | What it brings | State |
 |---|---|---|
 | **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Published |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
-| **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | v0.6.0 Alpha release |
-| **v0.6.0 Alpha, future parts** | *Proposals*, see [below](#v060-alpha-parts-2-to-5) | Each needs approval |
+| **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | Published |
+| **v0.6.1 Alpha** | Keyboard focus fix and release verification | v0.6.1 Alpha release |
+| **Crafty follow-ups** | Read-only cross-board briefings first, then evaluate expanded actions and providers | See [AI follow-ups](#ai-follow-ups) |
 | **Flexible project management** | *Proposal.* Optional child cards, milestones and approvals | **On hold** (PO, 2026-12-28) |
 | **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
 | **v1.0.0** | The stable MVP: every MVP requirement met or knowingly dropped by the PO | Not started |
 
-### v0.6.0 Alpha, Parts 2 to 5
+### Recommended next steps
 
-Parts 1 and 2 are implemented together on `feature/v0.6.0-alpha-combined`, starting from `8671b0f`. The candidate includes assistant tool parity, approval and import handoffs, Crafty (the assistant on every board, which also prepares changes for the person to confirm) with a personal ChatGPT plan or the organization-managed Claude API provider, and backups, restores and a retention overview without commands. Parts 3 to 5 and hosted AI are deferred proposals.
+1. **Finish the live Crafty pilot.** In an approved test workspace, verify a read, a proposed card or checklist change, confirmation, and cancellation through Organization Claude. Verify that confirmation applies the intended change once and cancellation leaves the data intact. Check that a restricted user cannot read or change inaccessible cards. Exercise an eligible personal ChatGPT plan separately and record the results. Physical phones, Safari, Firefox, a screen reader and live SMTP remain open acceptance checks.
+2. **Start cross-board Crafty on Home and My work after the pilot.** Begin with a read-only briefing of upcoming work and blockers. Scope every result to boards the user can open, show the boards and cards behind the answer, and test private boards and revoked access. Consider cross-board changes separately after the briefing is validated.
 
-Before owner review, verify Rust lint and tests, the isolated backup and restore rehearsal, and Chromium end-to-end tests. Confirm the package upgrade from v0.5.0 Alpha, then run the full quality check after any fixes. The [release notes](../releases/v0.6.0-alpha.md) records these results and the owner’s live Claude API check.
+### AI follow-ups
+
+v0.6.0 Alpha shipped assistant tool parity, approval and import handoffs, board-level Crafty, in-app backup scheduling and restore, and Timeline improvements. Parts 3 to 5 and hosted AI are deferred proposals.
+
+The [release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.6.0-alpha) record Windows startup, the 17-check upgrade from v0.5.0 Alpha, and the scope of the live Organization Claude check.
 
 | Part | Proposal | To settle first |
 |---|---|---|
-| **2. Organization Claude (API)** | Admin-configured Claude Console Developer API key for Crafty | Delivered in combined v0.6.0 Alpha RC. Personal Claude logins/tokens are never collected |
+| **2. Organization Claude (API)** | Admin-configured Claude Console Developer API key for Crafty | Shipped in v0.6.0 Alpha. Live answers were verified in an allowed workspace. Live actions are still to be verified |
 | **3. Personal API keys & more providers** | Personal keys, OpenAI API, DeepSeek, Qwen | Deferred. Needs budgets, data-routing rules, and explicit billing design |
 | **4. Ollama** | Models on the server Kanban Craft runs on, or in the private network | Deferred. Needs model selection, allowlists, and concurrency controls |
 | **5. The full agent** | Plans, previews that can be edited, changes carried out after approval, safe undo, reports, with every supported provider | Deferred. Builds on the approvals from Part 1 |
-| **Crafty across boards** | Add Crafty to Home and My work so people can ask questions across the workspaces and boards they can access | Planned follow-up. The current candidate works within one board; respect each person's permissions and show which boards support the answer |
+| **Crafty across boards** | Add Crafty to Home and My work so people can ask questions across the workspaces and boards they can access | Proposed next feature after the pilot. Start with read-only briefings and source links |
 | **B2B hosted AI** | Kanban Craft-owned Console credentials, tenant-level metering and limits, and paid AI plans with included allowances | Deferred follow-up. Subscriptions, pricing, billing, and customer onboarding stay outside v0.6.0 Alpha; future margins must not rely on pilot subscriber credits |
 
 **After the MVP** (not scheduled, each needs its own decision):
@@ -219,7 +225,7 @@ Workspace imports in v0.5.0 create a new workspace and leave imported automation
 - Imported people are represented as names and assignments must be restored manually. JSON exports do not contain attachment files.
 - CSV import creates cards, supports UTF-8 files up to 20 MB and 5,000 rows, and does not accept XLSX or files from other applications.
 - Templates support up to 500 cards. Search does not index attachment contents. Checklist notifications do not include email.
-- Verification remains for real phones, Safari, Firefox, a screen reader, real SMTP delivery, real ChatGPT and other AI clients. The Windows package is unsigned. Two-factor authentication and scheduled, encrypted backups remain future work.
+- Verification remains for real phones, Safari, Firefox, a screen reader, real SMTP delivery, real ChatGPT and other AI clients. The Windows package is unsigned. Scheduled backups shipped in v0.6.0 Alpha. Built-in backup encryption and two-factor authentication remain future work.
 
 - *Advanced work management:* importing files of other tools; search in the contents of attached files; public API webhooks.
 - *Reach:* email notifications, Arabic with right-to-left layout, installable app and offline use, S3 storage.

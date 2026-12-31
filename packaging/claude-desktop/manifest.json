@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "kanban-craft",
   "display_name": "Kanban Craft",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Read and update your Kanban Craft boards from Claude: cards, assignments, checklists, comments and dates.",
   "long_description": "Connects Claude Desktop to your own Kanban Craft server, on this computer or on your network.\n\nClaude acts as you, within the permissions and workspaces of the access token you enter. Create the token in Kanban Craft: open the account menu, choose **Developer integrations**, then **New token**. You can revoke it there at any time.\n\nNothing is sent to anyone but your own Kanban Craft server and Claude.",
   "author": { "name": "Kanban Craft" },
