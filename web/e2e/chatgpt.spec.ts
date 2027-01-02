@@ -6,14 +6,14 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, BASE_URL, MEMBER, ROOT } from "./env";
-import { apiCall, clearToasts, screenshot, signIn } from "./helpers";
+import { apiCall, clearToasts, screenshot, settled, signIn } from "./helpers";
 
 const REDIRECT = "https://chatgpt.com/connector/oauth/browser-test";
 const TUNNEL_ID = `tunnel_${"0123456789abcdef".repeat(2)}`;
 
 async function axe(page: Page) {
   await clearToasts(page);
-  await page.waitForTimeout(250);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }

@@ -1,14 +1,14 @@
 // Where questions to Crafty are written.
-import { useId, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from "react";
+import { useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { ArrowUpIcon, LightbulbIcon, SquareIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useText } from "@/features/v3/text";
-import type { AgentState, AiWay, Question } from "@/lib/api-ai";
+import type { AiWay } from "@/lib/api-ai";
 import { cn } from "@/lib/utils";
 import { GLOW } from "./Face";
 import { COMPANY, ManageUsage } from "./parts";
-import { Examples } from "./Welcome";
+import { Examples, type Topic } from "./Welcome";
 
 const MAX = 2000;
 /** Stop and Send share a place: a second click right after stopping isn't a new question. */
@@ -16,7 +16,16 @@ const AFTER_STOP = 1000;
 
 interface Props {
   box: RefObject<HTMLTextAreaElement | null>;
-  data: AgentState;
+  /** What the box is for, and what stands in it while it is empty. */
+  label: string;
+  placeholder: string;
+  topics: Topic[];
+  /** How many cards a question sends. */
+  sent: number;
+  /** Above the box: what the question is about. */
+  above?: ReactNode;
+  /** Nothing can be asked right now. */
+  off?: boolean;
   way: AiWay;
   draft: string;
   onDraft: (text: string) => void;
@@ -25,22 +34,21 @@ interface Props {
   talking: boolean;
   next: string[];
   onStop: () => void;
-  onAsk: (kind: Question["kind"], shown: string) => void;
+  onAsk: (question: string) => void;
   onOptions: () => void;
 }
 
-export function Composer({ box, data, way, draft, onDraft, busy, talking, next, onStop, onAsk, onOptions }: Props) {
+export function Composer({ box, label, placeholder, topics, sent, above, off, way, draft, onDraft, busy, talking, next, onStop, onAsk, onOptions }: Props) {
   const { tt } = useText();
   const id = useId();
   const stoppedAt = useRef(-AFTER_STOP);
   const [ideas, setIdeas] = useState(false);
   const text = draft.trim();
-  const ask = tt("agent.ask", "Ask about this board");
   const send = (e?: FormEvent) => {
     e?.preventDefault();
-    if (!text || busy || performance.now() - stoppedAt.current <= AFTER_STOP) return;
+    if (!text || off || busy || performance.now() - stoppedAt.current <= AFTER_STOP) return;
     setIdeas(false);
-    onAsk("question", text);
+    onAsk(text);
   };
   const stop = (e: MouseEvent) => {
     // The question comes back to the box; this click must not send it again.
@@ -54,7 +62,7 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
       {ideas && talking && (
         <div className="max-h-[40dvh] overflow-y-auto p-1">
           <Examples
-            canEdit={data.can_edit}
+            topics={topics}
             onPick={(x) => {
               setIdeas(false);
               onDraft(x);
@@ -70,7 +78,7 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
               <button
                 type="button"
                 className="rounded-2xl border border-[#7c3aed]/40 bg-[#7c3aed]/5 px-3 py-1.5 text-start text-xs font-medium outline-none wrap-anywhere hover:bg-[#7c3aed]/12 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
-                onClick={() => onAsk("question", q)}
+                onClick={() => onAsk(q)}
               >
                 {q}
               </button>
@@ -78,8 +86,9 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
           ))}
         </ul>
       )}
+      {above}
       <label htmlFor={id} className="sr-only">
-        {ask}
+        {label}
       </label>
       <div className="flex items-end gap-1 rounded-2xl border bg-card p-1.5 shadow-xs focus-within:border-[#7c3aed] focus-within:ring-3 focus-within:ring-[#7c3aed]/20">
         <Textarea
@@ -90,7 +99,7 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
           maxLength={MAX}
           dir="auto"
           autoComplete="off"
-          placeholder={data.can_edit ? tt("agent.askOrDo", "Ask, or tell me what to change…") : ask}
+          placeholder={placeholder}
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -110,7 +119,7 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
             <SquareIcon aria-hidden="true" />
           </Button>
         ) : (
-          <Button key="send" type="submit" size="icon" className={cn("size-9 shrink-0 rounded-xl pointer-coarse:size-11", text && GLOW, "hover:brightness-110")} disabled={!text} aria-label={tt("agent.send", "Send")} data-testid="agent-send">
+          <Button key="send" type="submit" size="icon" className={cn("size-9 shrink-0 rounded-xl pointer-coarse:size-11", text && GLOW, "hover:brightness-110")} disabled={!text || off} aria-label={tt("agent.send", "Send")} data-testid="agent-send">
             <ArrowUpIcon aria-hidden="true" />
           </Button>
         )}
@@ -119,7 +128,7 @@ export function Composer({ box, data, way, draft, onDraft, busy, talking, next, 
         <span data-testid="agent-using">{way === "claude_api" ? tt("agent.usingOrg", "Using Organization Claude") : tt("agent.using", "Using your ChatGPT plan")}</span>
         <span aria-hidden="true">·</span>
         <button type="button" className="rounded underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2" onClick={onOptions} data-testid="agent-sent">
-          {tt("agent.sentTo", "Sends {{count}} cards to {{who}}", { one: "Sends {{count}} card to {{who}}", count: data.sent, who: COMPANY[way] })}
+          {tt("agent.sentTo", "Sends {{count}} cards to {{who}}", { one: "Sends {{count}} card to {{who}}", count: sent, who: COMPANY[way] })}
         </button>
         {way === "chatgpt_plan" && <ManageUsage />}
       </p>

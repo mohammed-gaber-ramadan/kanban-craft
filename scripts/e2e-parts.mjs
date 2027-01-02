@@ -6,7 +6,7 @@
 //   node scripts/e2e-parts.mjs                  everything
 //   node scripts/e2e-parts.mjs agent backups    only these, after a change
 import { fork, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,7 @@ const PARTS = [
   ["desktop", "essentials", "mobile", "quality", "assistant"],
   ["desktop", "team", "collab", "productivity", "v030"],
   ["desktop", "refinements", "chatgpt", "imports", "agent"],
-  ["desktop", "card-details", "export", "help", "planning"],
+  ["desktop", "card-details", "export", "help", "planning", "across"],
   ["desktop", "phase-1g", "claude-desktop", "backups", "widths"],
   ["desktop", "account", "smarter", "organization-claude"],
 ];
@@ -40,6 +40,9 @@ if (unknown.length) {
 
 mkdirSync(out, { recursive: true });
 const started = Date.now();
+// What axe finds: a file per part (web/e2e/axe-log.ts), put together at the end.
+const axeOf = (part) => join(out, "axe", `part-${part}.json`);
+for (const i of PARTS.keys()) rmSync(axeOf(i + 1), { force: true });
 async function waitForServer(server, port) {
   const deadline = Date.now() + 120_000;
   while (server.exitCode === null && server.signalCode === null && Date.now() < deadline) {
@@ -95,6 +98,8 @@ const runs = await Promise.all(
   }),
 );
 for (const r of runs) if (r.code !== 0) console.log(`\n--- part ${r.part}\n${r.text.slice(-6000)}`);
+const axe = Object.assign({}, ...runs.filter((r) => existsSync(axeOf(r.part))).map((r) => JSON.parse(readFileSync(axeOf(r.part), "utf8"))));
+if (Object.keys(axe).length) writeFileSync(join(out, "axe-results.json"), JSON.stringify(axe, null, 2));
 const sum = (key) => runs.reduce((n, r) => n + r[key], 0);
 // The journey runs again in other parts; each test counts once.
 const again = runs.slice(1).reduce((n, r) => n + (r.text.match(/^\s+ok\s+\d+ \[desktop\]/gm)?.length ?? 0), 0);

@@ -41,6 +41,23 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
 
 **Account security and privacy.** Manage your profile, change or recover your password, revoke sessions, review security activity, and manage account deletion and workspace retention. The administrator guide covers backup and restore.
 
+## New in v0.7.0 Alpha — Crafty across boards
+
+- **Ask about all your projects at once** — on Home and My work: *Which projects need management attention, and why? What is blocking my work?*
+  Crafty looks across the boards you can open, or those you choose, and only reads there. What it names is a link to the card, board or workspace.
+- **How projects are doing** — Home shows which boards need attention and the reasons, counted by fixed rules, without AI.
+- **Reports to copy** — daily briefing, stand-up, weekly status, management summary, risks, workload and more, also without AI.
+
+Answers across boards have been tested with made-up services only, not yet with a real AI account. [Release notes](docs/releases/v0.7.0-alpha.md)
+
+| Crafty answers on Home | A report without AI, ready to copy |
+|---|---|
+| ![An answer about several projects beside the home page, with its sources](web/public/help/crafty-across.webp) | ![A management summary with the projects that need attention and the reasons](web/public/help/reports.webp) |
+
+| Choose what Crafty looks at | My work |
+|---|---|
+| ![Choosing workspaces and boards for a question, or only one’s own work](web/public/help/crafty-scope.webp) | ![My work with Crafty, suggested questions, filters and the cards assigned to one person](docs/images/my-work.png) |
+
 ## New in v0.6.0 Alpha
 
 - **AI assistants can do nearly everything you can** — 86 tools instead of 51: linked cards, every filter, checklists with people and
@@ -52,7 +69,6 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   Pro plan** on the computer Kanban Craft runs on. You see exactly what is sent.
 - **Backups without commands** — administrators back up, schedule, check, download and restore on the screen, and see every workspace's data
   retention in one place.
-
 - **Planning improvements** — open Timeline in full screen, move and resize cards, and see related, duplicate and blocking links on the Timeline and in the Table. Set custom repeats and log time against an estimate.
 
 ## Features
@@ -82,7 +98,8 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   calendar where you drag cards to reschedule them.
 - **Priorities** — Urgent, High, Medium, Low or none, shown on the card and usable in filters and sorting.
 - **Your work in one place** — a home page with what's overdue, due soon and recently changed on your cards,
-  recent and starred boards, and **My work**: every card assigned to you across all workspaces.
+  recent and starred boards, how every project is doing, and **My work**: every card assigned to you across all workspaces.
+  Nine reports to copy, from a daily stand-up to a management summary.
 - **Board insights and activity** — live counts per list, due date, person, label and priority, and a filterable
   board activity feed (recorded from the moment each change happens; nothing earlier is invented).
 - **Bulk changes** — select several cards to move, assign, label, prioritise, date, complete or archive them in one
@@ -126,8 +143,8 @@ Windows 10/11 (64-bit) · Local accounts · No subscription or telemetry
   screen-reader labels (WCAG 2.2 AA is the target and is checked automatically).
 - **Yours** — your data stays on your computer in its own private database. Nothing is sent anywhere (the map
   uses no outside service unless an administrator adds one, and even then never sends card details). If you connect
-  an AI assistant, what it reads goes to that assistant's provider. Asking Crafty sends the board's cards to the
-  service it is set up with (Anthropic or OpenAI); you see exactly what beforehand.
+  an AI assistant, what it reads goes to that assistant's provider. Asking Crafty sends cards of the board, or of
+  the boards you chose, to the service it is set up with (Anthropic or OpenAI); you see exactly what beforehand.
 
 ## Screenshots
 
@@ -233,6 +250,7 @@ keep both private. Everything for the person who runs an installation is in the
   part of the Alpha.
 - Someone forgot their password and there is no mail server? The administrator makes a link on the computer:
   `powershell -ExecutionPolicy Bypass -File scripts\admin.ps1 reset-link --email name@example.com`
+- Crafty changes cards only on the board that is open, after your click. Across boards it reads.
 - Not in this version: two-factor sign-in, changing an email address, email notifications, offline use, other languages and third-party extensions.
 - Automation runs inside Kanban Craft while it is running; scheduled automations that were missed while it was
   stopped run once on the next start (if less than a day late).
@@ -278,7 +296,7 @@ More: [local development guide](docs/guides/local-development.md) ·
 [workspace export](docs/guides/workspace-export.md) and [import](docs/guides/workspace-import.md),
 [CSV import](docs/guides/csv-import.md) ·
 [administrator guide](docs/guides/administrator.md) ·
-[v0.6.0 Alpha release notes](docs/releases/v0.6.0-alpha.md).
+[v0.7.0 Alpha release notes](docs/releases/v0.7.0-alpha.md), [v0.6.0](docs/releases/v0.6.0-alpha.md).
 
 ## Licence
 

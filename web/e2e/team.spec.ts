@@ -1,25 +1,18 @@
 // Phase 1C in the browser: members page, invitation links (invite-only
 // registration through a link, single use, revocation), private boards with
 // board membership, accessibility of the new surfaces, and report screenshots.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ROOT } from "./env";
-import { apiCall, clearToasts, screenshot, signIn, openWorkspace } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN } from "./env";
+import { apiCall, clearToasts, openWorkspace, screenshot, settled, signIn } from "./helpers";
 
 const TEAMMATE = { name: "Taylor Teammate", email: "taylor@example.test", password: "a long team passphrase" };
 
 async function axe(page: Page, name: string) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

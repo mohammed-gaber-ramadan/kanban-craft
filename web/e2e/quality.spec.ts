@@ -1,24 +1,16 @@
 // Accessibility (axe), light/dark themes, pseudo-RTL smoke test and tablet layout.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ROOT } from "./env";
-import { lane, screenshot, signIn, openWorkspace } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN } from "./env";
+import { lane, openWorkspace, screenshot, settled, signIn } from "./helpers";
 
-const axeLog: Record<string, unknown> = {};
 
 /** Runs axe (WCAG 2.0–2.2 A/AA rules), records the result and returns compact violation lines. */
 async function axe(page: Page, name: string) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  axeLog[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  fs.writeFileSync(out, JSON.stringify({ ...previous, ...axeLog }, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

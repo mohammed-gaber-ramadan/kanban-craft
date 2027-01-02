@@ -4,12 +4,12 @@
 // checklist items in My work, home and the calendar, links to copy, moving a
 // card to another board and adding several cards at once. Each test makes its
 // own workspace, so none depends on another.
-import fs from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
+import { keepAxe } from "./axe-log";
 import { ADMIN, BASE_URL, ROOT } from "./env";
-import { apiCall, card, cardAction, cardTitles, choose, clearToasts, copyText, lane, pasted, screenshot, signIn } from "./helpers";
+import { apiCall, card, cardAction, cardTitles, choose, clearToasts, copyText, lane, pasted, screenshot, settled, signIn } from "./helpers";
 
 type Id = { id: string };
 const HOUR = 3_600_000;
@@ -19,19 +19,12 @@ const panelOf = (page: Page) => page.getByTestId("card-panel");
 
 async function axe(page: Page, name: string, opts: { exclude?: string; include?: string } = {}) {
   await clearToasts(page);
-  await page.waitForTimeout(250);
+  await settled(page);
   let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   if (opts.exclude) builder = builder.exclude(opts.exclude);
   if (opts.include) builder = builder.include(opts.include);
   const result = await builder.analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

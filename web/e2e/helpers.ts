@@ -82,6 +82,24 @@ export async function touchDrag(page: Page, source: Locator, to: { x: number; y:
   await cdp.detach();
 }
 
+/**
+ * Waits until nothing fades or moves any more. A button that has just been
+ * switched on is half transparent for 150 ms, longer on a busy computer, and a
+ * check for contrast in between measures a colour nobody ends up seeing.
+ */
+export async function settled(page: Page) {
+  await page.evaluate(async () => {
+    // Two frames, so that what the last click changed has started.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const moving = () => document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+    const until = Date.now() + 5000;
+    while (moving().length && Date.now() < until) await Promise.race([Promise.allSettled(moving().map((a) => a.finished)), new Promise((done) => setTimeout(done, 500))]);
+  });
+}
+
+/** Coming back to a tab that was in the background, which a test can't do by clicking. */
+export const comeBack = (page: Page) => page.evaluate(() => void window.dispatchEvent(new Event("visibilitychange")));
+
 /** Dismisses every notification, so screenshots show only what they are about. */
 export async function clearToasts(page: Page) {
   const toasts = page.locator("[data-sonner-toast]");

@@ -176,20 +176,24 @@ test from an earlier build, security review against ASVS L1 checklist, trademark
 | **v0.4.0 additions** (PO requests, 2026-12-25) | ChatGPT through OpenAI's Secure MCP Tunnel, with OAuth sign-in; workspace data export (from I9); Help Center | Included in v0.4.0 Alpha. ChatGPT has been tested with a stand-in |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
 | **v0.6.0 Alpha (combined)** (PO requests, 2026-12-28 / 2026-12-29) | External AI assistant parity (86 MCP tools + human approvals + import handoffs), Crafty (the assistant on boards, with a personal ChatGPT plan or the admin-managed Organization Claude), backups from the app, and a steadier Timeline with links, custom repeats and time against an estimate | [v0.6.0 Alpha release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.6.0-alpha) |
+| **v0.7.0 Alpha — Crafty across boards and workspaces** (PO request, 2027-01-01) | Crafty on Home and My work, read-only: scopes, sources, project health by rules, reports to copy | Published. Live AI checks are open. [Release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.7.0-alpha) |
 | **v0.9.0 Beta** | I10 MVP hardening and deployment readiness | Not started |
 | **v1.0.0** | Stable MVP | Not started |
 
 ### Release sequence
 
-The v0.6.1 Alpha release delivers the keyboard focus fix and this updated roadmap. Later milestones remain proposals.
+The [v0.7.0 Alpha release](https://github.com/mohammed-gaber-ramadan/kanban-craft/releases/tag/v0.7.0-alpha) is the latest. Later milestones are proposals, with scope and timing subject to Product Owner review.
 
 | Release | What it brings | State |
 |---|---|---|
 | **v0.4.0 Alpha** | MCP integrations (Claude Code, Codex, Claude Desktop, ChatGPT), card improvements (Card Details V2, start times, one date picker, moving cards to other boards, several cards at once), workspace export, Help Center | Published |
 | **v0.5.0 Alpha — Smarter Kanban** | Account security, privacy, backup and restore, checklist notices, card relationships, search, templates, and workspace and CSV import | Combined public release |
 | **v0.6.0 Alpha — AI assistants and Crafty (combined)** | Assistant parity through MCP (86 tools); personal ChatGPT plan; admin-managed Organization Claude API provider (starts disabled) | Published |
-| **v0.6.1 Alpha** | Keyboard focus fix and release verification | v0.6.1 Alpha release |
-| **Crafty follow-ups** | Read-only cross-board briefings first, then evaluate expanded actions and providers | See [AI follow-ups](#ai-follow-ups) |
+| **v0.6.1 Alpha** | Keyboard focus fix and release verification | Published |
+| **v0.7.0 Alpha — Crafty across boards and workspaces** | Read-only cross-board and cross-workspace briefings on Home and My work, personal briefings, project intelligence, context selection and source references | Published. [Release notes](../releases/v0.7.0-alpha.md), [acceptance sheet](../testing/crafty-across-acceptance.md). Live provider verification remains open |
+| **v0.7.1 Alpha** | Product Owner feedback, reliability and UX refinements | Proposed |
+| **v0.8.0 Alpha** | Cross-board AI actions, editable execution plans, approvals and undo | Proposed for separate approval after read-only validation |
+| **v0.8.1 Alpha** | Additional AI providers and local Ollama integration | Proposed for separate approval |
 | **Flexible project management** | *Proposal.* Optional child cards, milestones and approvals | **On hold** (PO, 2026-12-28) |
 | **v0.9.0 Beta** | MVP hardening and deployment readiness: container image and compose file (if approved), sharing over HTTPS, full benchmark, accessibility and security review, code signing if approved (I10) | Not started |
 | **v1.0.0** | The stable MVP: every MVP requirement met or knowingly dropped by the PO | Not started |
@@ -197,7 +201,7 @@ The v0.6.1 Alpha release delivers the keyboard focus fix and this updated roadma
 ### Recommended next steps
 
 1. **Finish the live Crafty pilot.** In an approved test workspace, verify a read, a proposed card or checklist change, confirmation, and cancellation through Organization Claude. Verify that confirmation applies the intended change once and cancellation leaves the data intact. Check that a restricted user cannot read or change inaccessible cards. Exercise an eligible personal ChatGPT plan separately and record the results. Physical phones, Safari, Firefox, a screen reader and live SMTP remain open acceptance checks.
-2. **Start cross-board Crafty on Home and My work after the pilot.** Begin with a read-only briefing of upcoming work and blockers. Scope every result to boards the user can open, show the boards and cards behind the answer, and test private boards and revoked access. Consider cross-board changes separately after the briefing is validated.
+2. **Validate reading across boards.** v0.7.0 was built and tested with stand-ins. Run the 20 prompts of the [acceptance sheet](../testing/crafty-across-acceptance.md#live-checks-to-do) live, in the same pilot. Use v0.7.1 for what comes out of it. Consider changes across boards (v0.8.0) only after that.
 
 ### AI follow-ups
 
@@ -211,7 +215,7 @@ The [release notes](https://github.com/mohammed-gaber-ramadan/kanban-craft/relea
 | **3. Personal API keys & more providers** | Personal keys, OpenAI API, DeepSeek, Qwen | Deferred. Needs budgets, data-routing rules, and explicit billing design |
 | **4. Ollama** | Models on the server Kanban Craft runs on, or in the private network | Deferred. Needs model selection, allowlists, and concurrency controls |
 | **5. The full agent** | Plans, previews that can be edited, changes carried out after approval, safe undo, reports, with every supported provider | Deferred. Builds on the approvals from Part 1 |
-| **Crafty across boards** | Add Crafty to Home and My work so people can ask questions across the workspaces and boards they can access | Proposed next feature after the pilot. Start with read-only briefings and source links |
+| **Crafty across boards** | Add Crafty to Home and My work so people can ask questions across the workspaces and boards they can access | Reading: published in v0.7.0, not yet tested with a real AI account. Changing across boards: proposed for v0.8.0, after reading is validated |
 | **B2B hosted AI** | Kanban Craft-owned Console credentials, tenant-level metering and limits, and paid AI plans with included allowances | Deferred follow-up. Subscriptions, pricing, billing, and customer onboarding stay outside v0.6.0 Alpha; future margins must not rely on pilot subscriber credits |
 
 **After the MVP** (not scheduled, each needs its own decision):

@@ -3,31 +3,24 @@
 // list shortcuts), extensions, the five themes and workspace branding — with
 // a teammate seeing automation results live and never seeing personal
 // templates, accessibility scans of every new screen, and a phone layout.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ROOT } from "./env";
-import { apiCall, card, cardAction, choose, clearToasts, lane, openWorkspace, screenshot, signIn } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN } from "./env";
+import { apiCall, card, cardAction, choose, clearToasts, lane, openWorkspace, screenshot, settled, signIn } from "./helpers";
 
 const MATE = { name: "Robin Ruler", email: "robin@example.test", password: "a long automation passphrase" };
 
 async function axe(page: Page, name: string) {
   await clearToasts(page);
+  await settled(page);
   const check = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   // Slower engines are measured once the cards are drawn, and then this rule (which
   // axe itself calls experimental) wants a tile's "0/2" word for word in its name,
   // which says "0 of 2 checklist items done". Known in every browser, not a gap.
   if (page.context().browser()?.browserType().name() !== "chromium") check.disableRules(["label-content-name-mismatch"]);
   const result = await check.analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

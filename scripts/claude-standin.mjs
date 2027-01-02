@@ -11,6 +11,7 @@
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
+import { aboutWork } from "./standin-work.mjs";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const FIELDS = ["model", "max_tokens", "system", "messages", "output_config", "stream"];
@@ -154,7 +155,7 @@ export class ClaudeStandin {
   #text(asked) {
     if (this.settings.say) return this.settings.say;
     const first = asked.messages[0].content[0].text;
-    if (!first.startsWith("Board data (JSON):\n")) return "OK";
+    if (!first.startsWith("Board data (JSON):\n")) return aboutWork(first, asked.messages.at(-1).content.at(-1).text) || "OK";
     const data = JSON.parse(first.split("\n").slice(1).join("\n"));
     const ref = data.cards[0]?.ref;
     return `Claude sees ${data.counts.open} open cards and ${data.counts.overdue} overdue.\n- Look at the first card${ref ? ` [${ref}]` : ""} first.`;

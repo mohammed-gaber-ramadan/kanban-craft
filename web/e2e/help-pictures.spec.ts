@@ -215,10 +215,7 @@ test("Help Center pictures from sample data", async ({ page, browser }) => {
   await pic("search", [], id("command-palette"), 560);
   await page.keyboard.press("Escape");
 
-  // Home, My work, and the workspace.
-  await page.goto("/#/");
-  await expect(id("home-recent-boards")).toBeVisible();
-  await pic("home");
+  // My work and the workspace. Home is in crafty-pictures.spec.ts, with several projects.
   await page.goto("/#/my-work");
   await expect(id("work-card").first()).toBeVisible();
   await pic("my-work");

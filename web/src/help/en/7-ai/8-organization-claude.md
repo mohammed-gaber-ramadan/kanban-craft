@@ -3,7 +3,7 @@ title: Organization Claude
 summary: Let an administrator let Crafty answer with Claude in chosen workspaces, paid through the organization’s Claude API account.
 keywords: claude anthropic api key organization workspace budget quota limit spend credits console service account crafty project agent admin billing
 ---
-**Organization Claude** lets an administrator offer [Crafty](help:crafty), the assistant on every board, to chosen workspaces without asking every person to connect ChatGPT or bring their own key. It uses the official Claude API directly from the Kanban Craft server and starts **Disabled**.
+**Organization Claude** lets an administrator offer [Crafty](help:crafty), the assistant on every board, on Home and on My work, to chosen workspaces without asking every person to connect ChatGPT or bring their own key. It uses the official Claude API directly from the Kanban Craft server and starts **Disabled**.
 
 This is separate from **Claude Desktop**. Connecting **Claude Desktop** uses each person’s own Claude account and an access token over MCP, needs no API key, and never enables **Organization Claude** inside Kanban Craft.
 
@@ -42,7 +42,8 @@ Optional: tick **Use it as the default in these workspaces** so **Organization C
 
 Sharing **Organization Claude** never shares boards, conversations, or individual usage details:
 
-- Every question uses only what the signed-in person can see on that board. **See exactly what is sent** shows the exact text beforehand.
+- Every question uses only what the signed-in person can see. On a board, **See exactly what is sent** shows the exact text beforehand.
+- A question [across boards](help:crafty#across) reads only workspaces you ticked under **Workspaces that may use it**. Others are left out, even for people who are members there. It counts once against every limit.
 - Questions and answers are not saved in usage logs. Administrators see only token counts, question counts, and estimated costs by **Workspace**, **Person**, and **Model** (in UTC).
 - Local estimates are based on Anthropic’s published prices from 2026-12-29. Your authoritative bill is on the **Cost** and **Billing** pages in the Claude Console.
 - If a call breaks off before Anthropic reports token usage, Kanban Craft keeps the worst-case estimate counted and flags it as unconfirmed.

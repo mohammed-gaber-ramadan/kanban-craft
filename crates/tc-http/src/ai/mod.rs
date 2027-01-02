@@ -11,6 +11,7 @@
 //!   open-source apps. Elsewhere it is off and the page says why.
 //! * Nothing is sent to the provider unless its owner asks for it.
 
+mod across;
 mod actions;
 mod agent;
 mod board;
@@ -46,7 +47,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 pub use actions::{act, Inside};
-pub use agent::{ask, preview};
+pub use agent::{ask, ask_across, look_across, preview};
 pub use chatgpt::Service;
 pub use claude::ClaudeService;
 
@@ -179,7 +180,8 @@ struct Run {
     id: Uuid,
     session: Uuid,
     through: Through,
-    workspace: Uuid,
+    /// Everything it reads from.
+    workspaces: Vec<Uuid>,
     stop: tokio::sync::watch::Sender<Option<&'static str>>,
 }
 
@@ -546,7 +548,12 @@ struct ConnectBody {
     other_account: bool,
 }
 
-fn limited(state: &AppState, what: &str, user: Uuid, per_minute: u32) -> Result<(), ApiError> {
+pub(crate) fn limited(
+    state: &AppState,
+    what: &str,
+    user: Uuid,
+    per_minute: u32,
+) -> Result<(), ApiError> {
     let key = format!("ai-{what}:{user}");
     if state
         .limiter

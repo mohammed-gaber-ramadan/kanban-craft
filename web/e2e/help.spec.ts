@@ -3,13 +3,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, BASE_URL } from "./env";
-import { apiCall, clearToasts, screenshot, signIn } from "./helpers";
+import { apiCall, clearToasts, screenshot, settled, signIn } from "./helpers";
 
 type Id = { id: string };
 
 async function axe(page: Page) {
   await clearToasts(page);
   await page.waitForTimeout(150);
+  await settled(page);
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }

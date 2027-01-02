@@ -60,6 +60,8 @@ export function useMe() {
       }
     },
     staleTime: 5 * 60_000,
+    // On the sign-in screen: somebody may have signed in from another tab since.
+    refetchOnWindowFocus: (q) => (q.state.data === null ? "always" : false),
   });
 }
 

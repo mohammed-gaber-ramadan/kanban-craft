@@ -51,9 +51,17 @@
     880,
     1115
   ],
+  "crafty-across.webp": [
+    1280,
+    860
+  ],
   "crafty-confirm.webp": [
     440,
     812
+  ],
+  "crafty-scope.webp": [
+    440,
+    852
   ],
   "crafty.webp": [
     1280,
@@ -97,7 +105,7 @@
   ],
   "home.webp": [
     1280,
-    800
+    860
   ],
   "import-csv.webp": [
     672,
@@ -146,6 +154,10 @@
   "repeat.webp": [
     448,
     566
+  ],
+  "reports.webp": [
+    688,
+    716
   ],
   "save-template.webp": [
     512,

@@ -1,21 +1,24 @@
-//! Crafty, the smart assistant of a board: it answers questions about one board
-//! and prepares changes a person then confirms (`actions`). It changes nothing
-//! itself, and has no memory outside this process.
+//! Crafty, the smart assistant. On a board it answers questions about that board
+//! and prepares changes a person then confirms (`actions`); from Home and My work
+//! it answers questions about several boards (`across`) and can only read. It
+//! changes nothing itself, and has no memory outside this process.
 //!
 //! One question is one request through the connection the person chose: their own
 //! ChatGPT plan, or Claude of the organization. Their session, that connection and
-//! their access to the board are checked before anything is sent and every two
-//! seconds while the answer comes in. Whatever goes wrong, nothing is sent again
-//! on its own, and the other connection doesn't step in.
+//! their access to every board involved are checked before anything is sent and
+//! every two seconds while the answer comes in. Whatever goes wrong, nothing is
+//! sent again on its own, and the other connection doesn't step in.
 //!
-//! A conversation belongs to one person, session, board and connection. Sharing
-//! the organization's Claude shares nothing else.
+//! A conversation belongs to one person, session and connection, and to one board
+//! or one choice of boards. Sharing the organization's Claude shares nothing else.
 
+use super::across::{self, Refs};
 use super::actions::{self, For, Offers, Part, Proposals, Sieve};
-use super::board::{self, Names, Options, Snapshot};
+use super::board::{self, Options, Snapshot};
 use super::organization::{Meter, Offer, Reserved, Use, LONGEST};
 use super::provider::{Ask, Model, Personal, Provider, Said, Stop, Turn};
 use super::{chatgpt, claude, limited, lock, Ai, Direct, Run, Through};
+use crate::overview::{self, Chosen, Scope, Space};
 use crate::session::AtBrowser;
 use crate::{ApiError, AppState};
 use axum::body::Body;
@@ -86,25 +89,43 @@ const ATTENTION: &str = "What needs my attention today? Look at what is assigned
 (overdue, due today, blocked, my open checklist items), then at urgent work nobody has. \
 Give the order you would take it in and why.";
 
+/// What a conversation is about. It never changes: another choice is another
+/// conversation, so that nothing of one gets into the other.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum About {
+    Board {
+        workspace: Uuid,
+        board: Uuid,
+        options: Options,
+    },
+    Across(Scope),
+}
+
 struct Chat {
     user: Uuid,
     session: Uuid,
     through: Through,
-    workspace: Uuid,
-    board: Uuid,
-    options: Options,
-    names: Names,
-    /// Other boards that cards named so far are on.
-    boards: Vec<Uuid>,
+    about: About,
+    names: Refs,
+    /// Every board something was read from so far, with its workspace.
+    boards: Vec<(Uuid, Uuid)>,
     turns: Vec<Turn>,
     last: Instant,
+}
+
+/// The workspaces of these boards.
+fn workspaces(boards: &[(Uuid, Uuid)]) -> Vec<Uuid> {
+    let mut all: Vec<Uuid> = boards.iter().map(|(w, _)| *w).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 /// Whose a conversation is, and through what, to end those of somebody.
 pub struct Belongs {
     pub user: Uuid,
     pub session: Uuid,
-    pub workspace: Uuid,
+    pub workspaces: Vec<Uuid>,
     pub(super) through: Through,
 }
 
@@ -125,7 +146,7 @@ impl Chats {
             !gone(&Belongs {
                 user: c.user,
                 session: c.session,
-                workspace: c.workspace,
+                workspaces: workspaces(&c.boards),
                 through: c.through,
             })
         });
@@ -153,7 +174,7 @@ impl Place {
         user: Uuid,
         session: Uuid,
         through: Through,
-        workspace: Uuid,
+        workspaces: Vec<Uuid>,
     ) -> Result<(Self, watch::Receiver<Option<&'static str>>), ApiError> {
         let mut runs = lock(&state.ai.runs);
         if runs.contains_key(&user) {
@@ -165,7 +186,7 @@ impl Place {
             id,
             session,
             through,
-            workspace,
+            workspaces,
             stop,
         };
         runs.insert(user, run);
@@ -244,51 +265,11 @@ pub async fn preview(
         comments: q.comments,
     };
     // The board first: without access to it the rest is nobody's business.
-    if !board::visible(&state.db, who.user.id, ws, &[b]).await {
+    if !overview::visible(&state.db, who.user.id, &[(ws, b)]).await {
         return Err(ApiError::not_found());
     }
     let offer = state.ai.offer(&state.db, ws).await?;
-    let reason = match state.ai.usable(&state.db, &direct).await {
-        Ok(_) => None,
-        Err(e) if e.status == StatusCode::CONFLICT => Some(e.code),
-        Err(e) => return Err(e),
-    };
-    let own = state
-        .db
-        .ai_connection(who.user.id)
-        .await?
-        .filter(|c| c.state == "connected");
-    let connected = own.is_some();
-    let credits_ok = own.is_some_and(|c| c.credits_ok_at.is_some());
-    // The administrator's choice for this workspace, else their own plan, else
-    // the only one there is. Otherwise the person chooses first.
-    let chosen = match (q.provider, &offer) {
-        (Some(Which::ClaudeApi), None) => None,
-        (Some(which), _) => Some(which),
-        (None, Some(o)) if o.settings.is_default => Some(Which::ClaudeApi),
-        _ if reason.is_none() && connected => Some(Which::ChatgptPlan),
-        (None, Some(_)) => reason.is_some().then_some(Which::ClaudeApi),
-        (None, None) => Some(Which::ChatgptPlan),
-    };
-    let room = match (&offer, chosen) {
-        (Some(o), Some(Which::ClaudeApi)) => whole(o).saturating_sub(FRAME).min(board::MAX_CHARS),
-        _ => board::MAX_CHARS,
-    };
-    let organization = match &offer {
-        None => None,
-        Some(o) => {
-            let used = state.db.system_ai_used_today(who.user.id).await?;
-            let of = o.settings.user_requests_per_day;
-            Some(json!({
-                "model": o.model.name,
-                "kept_days": o.model.kept_days,
-                "default": o.settings.is_default,
-                "stand_in": state.ai.claude().is_some_and(claude::Claude::is_stand_in),
-                "left_today": (i64::from(of) - used).max(0),
-                "per_day": of,
-            }))
-        }
-    };
+    let ways = Ways::of(&state, &who, &direct, offer.as_ref(), q.provider).await?;
     let s = board::read(
         &state.db,
         who.user.id,
@@ -296,28 +277,352 @@ pub async fn preview(
         b,
         &q.tz,
         options,
-        room,
-        &mut Names::default(),
+        ways.room,
+        &mut Refs::default().cards,
     )
     .await?;
-    Ok(Json(json!({
-        "user_id": who.user.id,
-        "provider": chosen.map(Which::id),
-        "personal": {
-            "available": reason.is_none(),
-            "reason": reason,
-            "stand_in": state.ai.stand_in(),
-            "connected": connected,
-            "credits_ok": credits_ok,
+    let mut out = ways.json;
+    for (key, v) in [
+        ("user_id", json!(who.user.id)),
+        ("facts", s.facts.clone()),
+        ("can_edit", json!(s.can_edit)),
+        ("sent", json!(s.sent)),
+        ("left_out", json!(s.left_out)),
+        ("linked_boards", json!(s.other_boards.len())),
+        ("text", json!(data_text(&s))),
+    ] {
+        out[key] = v;
+    }
+    Ok(Json(out))
+}
+
+/// The connections somebody can choose from, and the one a question would use.
+struct Ways {
+    chosen: Option<Which>,
+    /// For the data of a first question, in characters.
+    room: usize,
+    json: Value,
+}
+
+impl Ways {
+    async fn of(
+        state: &AppState,
+        who: &AtBrowser,
+        direct: &Direct,
+        offer: Option<&Offer>,
+        wanted: Option<Which>,
+    ) -> Result<Self, ApiError> {
+        let reason = match state.ai.usable(&state.db, direct).await {
+            Ok(_) => None,
+            Err(e) if e.status == StatusCode::CONFLICT => Some(e.code),
+            Err(e) => return Err(e),
+        };
+        let own = state
+            .db
+            .ai_connection(who.user.id)
+            .await?
+            .filter(|c| c.state == "connected");
+        let connected = own.is_some();
+        let credits_ok = own.is_some_and(|c| c.credits_ok_at.is_some());
+        // The administrator's choice for this workspace, else their own plan, else
+        // the only one there is. Otherwise the person chooses first.
+        let chosen = match (wanted, offer) {
+            (Some(Which::ClaudeApi), None) => None,
+            (Some(which), _) => Some(which),
+            (None, Some(o)) if o.settings.is_default => Some(Which::ClaudeApi),
+            _ if reason.is_none() && connected => Some(Which::ChatgptPlan),
+            (None, Some(_)) => reason.is_some().then_some(Which::ClaudeApi),
+            (None, None) => Some(Which::ChatgptPlan),
+        };
+        let room = match (offer, chosen) {
+            (Some(o), Some(Which::ClaudeApi)) => {
+                whole(o).saturating_sub(FRAME).min(board::MAX_CHARS)
+            }
+            _ => board::MAX_CHARS,
+        };
+        let organization = match offer {
+            None => None,
+            Some(o) => {
+                let used = state.db.system_ai_used_today(who.user.id).await?;
+                let of = o.settings.user_requests_per_day;
+                Some(json!({
+                    "model": o.model.name,
+                    "kept_days": o.model.kept_days,
+                    "default": o.settings.is_default,
+                    "stand_in": state.ai.claude().is_some_and(claude::Claude::is_stand_in),
+                    "left_today": (i64::from(of) - used).max(0),
+                    "per_day": of,
+                }))
+            }
+        };
+        let json = json!({
+            "provider": chosen.map(Which::id),
+            "personal": {
+                "available": reason.is_none(),
+                "reason": reason,
+                "stand_in": state.ai.stand_in(),
+                "connected": connected,
+                "credits_ok": credits_ok,
+            },
+            "organization": organization,
+        });
+        Ok(Self { chosen, room, json })
+    }
+}
+
+// --------------------------------------------------------- several boards
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LookBody {
+    tz: String,
+    #[serde(default)]
+    provider: Option<Which>,
+    #[serde(default)]
+    scope: Scope,
+    /// What is about to be asked: it can name cards and boards, which go first.
+    #[serde(default)]
+    text: String,
+    /// The conversation the page still shows, to hear whether it can go on.
+    #[serde(default)]
+    conversation: Option<Uuid>,
+}
+
+/// The boards of a choice that may go through a connection.
+struct Target {
+    spaces: Vec<Space>,
+    chosen: Chosen,
+    /// Workspaces where the organization's connection may be used, of all.
+    allowed: Vec<Uuid>,
+    /// Chosen workspaces that may not use it.
+    without: Vec<Uuid>,
+}
+
+impl Target {
+    /// Whether the organization's connection may be used for any of it.
+    fn open_to_organization(&self) -> bool {
+        self.chosen.boards.is_empty() || self.without.len() < self.chosen.boards.len()
+    }
+
+    fn narrow(&mut self, which: Which) {
+        if which == Which::ClaudeApi {
+            self.chosen.boards.retain(|(w, _)| self.allowed.contains(w));
+        }
+    }
+
+    fn excluded(&self, which: Option<Which>) -> &[Uuid] {
+        match which {
+            Some(Which::ClaudeApi) => &self.without,
+            _ => &[],
+        }
+    }
+}
+
+async fn target(
+    state: &AppState,
+    user: Uuid,
+    scope: &Scope,
+) -> Result<(Target, Option<Offer>), ApiError> {
+    let spaces = overview::spaces(&state.db, user).await?;
+    let chosen = overview::choose(&spaces, scope);
+    let all: Vec<Uuid> = spaces.iter().map(|s| s.id).collect();
+    let (allowed, offer) = state.ai.offered(&state.db, &all).await?;
+    let mut without = chosen.workspaces();
+    without.retain(|w| !allowed.contains(w));
+    let target = Target {
+        spaces,
+        chosen,
+        allowed,
+        without,
+    };
+    Ok((target, offer))
+}
+
+/// What there is to choose from, and what would be sent. Sends nothing.
+pub async fn look_across(
+    State(state): State<AppState>,
+    who: AtBrowser,
+    direct: Direct,
+    Json(body): Json<LookBody>,
+) -> Result<Json<Value>, ApiError> {
+    limited(&state, "look", who.user.id, 120)?;
+    let user = who.user.id;
+    let scope = body.scope.checked()?;
+    let (mut target, offer) = target(&state, user, &scope).await?;
+    let ways = Ways::of(&state, &who, &direct, offer.as_ref(), body.provider).await?;
+    if let Some(which) = ways.chosen {
+        target.narrow(which);
+    }
+    let text: String = body.text.chars().take(MAX_QUESTION).collect();
+    let s = across::read(
+        &state.db,
+        user,
+        &target.spaces,
+        &target.chosen,
+        &scope,
+        &body.tz,
+        &text,
+        target.excluded(ways.chosen).len(),
+        ways.room,
+        &mut Refs::default(),
+    )
+    .await?;
+    let goes_on = match body.conversation {
+        None => false,
+        Some(id) => still_open(&state, &who, id, &About::Across(scope)).await,
+    };
+    let mut out = ways.json;
+    for (key, v) in [
+        ("user_id", json!(user)),
+        ("facts", s.facts.clone()),
+        ("sent", json!(s.sent)),
+        ("left_out", json!(s.left_out)),
+        ("text", json!(across_text(&s))),
+        (
+            "places",
+            overview::spaces_json(&target.spaces, &target.allowed),
+        ),
+        (
+            "covers",
+            json!(target
+                .chosen
+                .all()
+                .iter()
+                .map(|(_, b)| b)
+                .collect::<Vec<_>>()),
+        ),
+        ("excluded", json!(target.excluded(ways.chosen))),
+        ("missing", json!(target.chosen.missing)),
+        ("conversation", json!(goes_on)),
+    ] {
+        out[key] = v;
+    }
+    Ok(Json(out))
+}
+
+fn across_text(s: &Snapshot) -> String {
+    format!("Work data (JSON):\n{}", s.text)
+}
+
+/// Whether a conversation can go on as it is: it is theirs, and they can still
+/// see everything that was read for it. One that can't is forgotten.
+async fn still_open(state: &AppState, who: &AtBrowser, id: Uuid, about: &About) -> bool {
+    let found = lock(&state.ai.chats.chats)
+        .get(&id)
+        .filter(|c| {
+            c.user == who.user.id
+                && c.session == who.session
+                && c.about == *about
+                && c.last.elapsed() < KEEP
+        })
+        .map(|c| (c.through, c.boards.clone()));
+    let Some((through, boards)) = found else {
+        return false;
+    };
+    let ok = connection_allowed(state, who, through, &workspaces(&boards))
+        .await
+        .is_ok()
+        && overview::visible(&state.db, who.user.id, &boards).await;
+    if !ok {
+        lock(&state.ai.chats.chats).remove(&id);
+    }
+    ok
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum AcrossKind {
+    Brief,
+    Attention,
+    Question,
+    Report,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcrossBody {
+    request_id: Uuid,
+    signed_in_as: Uuid,
+    provider: Which,
+    #[serde(default)]
+    conversation: Option<Uuid>,
+    kind: AcrossKind,
+    /// Which report, for that kind.
+    #[serde(default)]
+    report: String,
+    #[serde(default)]
+    text: String,
+    tz: String,
+    #[serde(default)]
+    scope: Scope,
+}
+
+/// A question about several boards.
+pub async fn ask_across(
+    State(state): State<AppState>,
+    who: AtBrowser,
+    direct: Direct,
+    Json(body): Json<AcrossBody>,
+) -> Result<Response, ApiError> {
+    let conflict = |code| ApiError::new(StatusCode::CONFLICT, code);
+    let user = who.user.id;
+    if body.signed_in_as != user {
+        return Err(conflict("account_changed"));
+    }
+    let question = match body.kind {
+        AcrossKind::Brief => across::BRIEF.to_owned(),
+        AcrossKind::Attention => across::ATTENTION.to_owned(),
+        AcrossKind::Report => across::report(&body.report).unwrap_or("").to_owned(),
+        AcrossKind::Question => body.text.trim().to_owned(),
+    };
+    checked_question(&question)?;
+    let scope = body.scope.checked()?;
+    let (mut target, offer) = target(&state, user, &scope).await?;
+    if target.chosen.missing > 0 {
+        return Err(conflict("scope_changed"));
+    }
+    let (through, offer) = match body.provider {
+        Which::ChatgptPlan => (own(&state, &who, &direct).await?, None),
+        Which::ClaudeApi => {
+            let offer = offer
+                .filter(|_| target.open_to_organization())
+                .ok_or_else(|| conflict("org_ai_off"))?;
+            (Through::Organization(offer.credential), Some(offer))
+        }
+    };
+    target.narrow(body.provider);
+    if target.chosen.boards.is_empty() {
+        return Err(conflict("nothing_to_ask_about"));
+    }
+    let wanted = Wanted {
+        boards: target.chosen.all(),
+        about: About::Across(scope),
+        conversation: body.conversation,
+        question,
+        zone: body.tz,
+        kind: match body.kind {
+            AcrossKind::Brief | AcrossKind::Report => "brief",
+            AcrossKind::Attention => "attention",
+            AcrossKind::Question => "question",
         },
-        "organization": organization,
-        "facts": s.facts,
-        "can_edit": s.can_edit,
-        "sent": s.sent,
-        "left_out": s.left_out,
-        "linked_boards": s.other_boards.len(),
-        "text": data_text(&s),
-    })))
+        through,
+        offer,
+        request: body.request_id,
+        who,
+        target: Some(target),
+    };
+    start(state, wanted).await
+}
+
+fn checked_question(question: &str) -> Result<(), ApiError> {
+    if question.is_empty() || question.chars().count() > MAX_QUESTION {
+        return Err(ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: "invalid_question",
+            field: Some("text"),
+        });
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -371,15 +676,31 @@ fn say(out: &Out, line: Value) {
     let _ = out.send(Bytes::from(format!("{line}\n")));
 }
 
+/// A question that may be asked as far as the request itself tells.
+struct Wanted {
+    who: AtBrowser,
+    about: About,
+    /// What is going to be read.
+    boards: Vec<(Uuid, Uuid)>,
+    /// For a question about several boards: which there are.
+    target: Option<Target>,
+    conversation: Option<Uuid>,
+    question: String,
+    zone: String,
+    kind: &'static str,
+    through: Through,
+    offer: Option<Offer>,
+    request: Uuid,
+}
+
 /// Everything one question needs, checked and put together.
 struct Job {
     who: AtBrowser,
     conversation: Uuid,
-    workspace: Uuid,
-    board: Uuid,
-    options: Options,
-    names: Names,
-    boards: Vec<Uuid>,
+    about: About,
+    names: Refs,
+    /// Every board something was read from, in this conversation.
+    boards: Vec<(Uuid, Uuid)>,
     snapshot: Snapshot,
     before: Vec<Turn>,
     question: String,
@@ -396,7 +717,11 @@ struct Job {
 impl Job {
     fn turns(&self) -> Vec<Turn> {
         let person = |text| Turn { person: true, text };
-        let mut turns = vec![person(data_text(&self.snapshot))];
+        let data = match self.about {
+            About::Board { .. } => data_text(&self.snapshot),
+            About::Across(_) => across_text(&self.snapshot),
+        };
+        let mut turns = vec![person(data)];
         turns.extend(self.before.iter().cloned());
         turns.push(person(self.asked()));
         turns
@@ -411,6 +736,9 @@ impl Job {
 
     /// Changes are only for somebody who may make them.
     fn instructions(&self) -> String {
+        if matches!(self.about, About::Across(_)) {
+            return across::INSTRUCTIONS.to_owned();
+        }
         let more = if self.snapshot.can_edit {
             actions::HOW
         } else {
@@ -467,15 +795,9 @@ pub async fn ask(
         Kind::Attention => ATTENTION.to_owned(),
         Kind::Question => body.text.trim().to_owned(),
     };
-    if question.is_empty() || question.chars().count() > MAX_QUESTION {
-        return Err(ApiError {
-            status: StatusCode::UNPROCESSABLE_ENTITY,
-            code: "invalid_question",
-            field: Some("text"),
-        });
-    }
+    checked_question(&question)?;
     // The board first: without access to it the rest is nobody's business.
-    if !board::visible(&state.db, user, ws, &[b]).await {
+    if !overview::visible(&state.db, user, &[(ws, b)]).await {
         return Err(ApiError::not_found());
     }
     let (through, offer) = match body.provider {
@@ -486,70 +808,19 @@ pub async fn ask(
             (Through::Organization(offer.credential), Some(offer))
         }
     };
-    limited(&state, "ask", user, 20)?;
-    let options = Options {
-        descriptions: body.descriptions,
-        comments: body.comments,
-    };
-    let (place, stopped) = Place::take(&state, user, who.session, through, ws)?;
-    let (mut names, mut boards, before) = match body.conversation {
-        None => Default::default(),
-        Some(id) => lock(&state.ai.chats.chats)
-            .get(&id)
-            .filter(|c| {
-                c.user == user
-                    && c.session == who.session
-                    && c.through == through
-                    && c.workspace == ws
-                    && c.board == b
-                    && c.options == options
-                    && c.last.elapsed() < KEEP
-            })
-            .map(|c| (c.names.clone(), c.boards.clone(), c.turns.clone()))
-            .ok_or_else(|| conflict("conversation_ended"))?,
-    };
-    // Earlier answers may speak of boards that are closed to them by now.
-    if !board::visible(&state.db, user, ws, &boards).await {
-        return Err(conflict("conversation_ended"));
-    }
-    let (before, room) = match &offer {
-        None => (before, board::MAX_CHARS),
-        Some(o) => {
-            let before = newest(before, whole(o) / 4);
-            let used: usize = before.iter().map(|t| t.text.chars().count()).sum();
-            let room = whole(o).saturating_sub(FRAME + used);
-            (before, room.min(board::MAX_CHARS))
-        }
-    };
-    let snapshot = board::read(&state.db, user, ws, b, &body.tz, options, room, &mut names).await?;
-    for other in &snapshot.other_boards {
-        if !boards.contains(other) {
-            boards.push(*other);
-        }
-    }
-    {
-        let mut asked = lock(&state.ai.chats.asked);
-        asked.retain(|_, at| at.elapsed() < KEEP);
-        if asked
-            .insert((user, body.request_id), Instant::now())
-            .is_some()
-        {
-            return Err(conflict("already_sent"));
-        }
-    }
-    let job = Job {
-        conversation: body.conversation.unwrap_or_else(Uuid::new_v4),
-        workspace: ws,
-        board: b,
-        options,
-        names,
-        boards,
-        snapshot,
-        before,
+    let wanted = Wanted {
+        about: About::Board {
+            workspace: ws,
+            board: b,
+            options: Options {
+                descriptions: body.descriptions,
+                comments: body.comments,
+            },
+        },
+        boards: vec![(ws, b)],
+        target: None,
+        conversation: body.conversation,
         question,
-        since: body
-            .conversation
-            .and_then(|c| state.ai.chats.proposals.report(c)),
         zone: body.tz,
         kind: match body.kind {
             Kind::Brief => "brief",
@@ -560,6 +831,119 @@ pub async fn ask(
         offer,
         request: body.request_id,
         who,
+    };
+    start(state, wanted).await
+}
+
+/// From here on all questions are the same: one at a time, in a conversation
+/// that is theirs, with what they can see at this moment.
+async fn start(state: AppState, w: Wanted) -> Result<Response, ApiError> {
+    let conflict = |code| ApiError::new(StatusCode::CONFLICT, code);
+    let (user, session) = (w.who.user.id, w.who.session);
+    limited(&state, "ask", user, 20)?;
+    let (place, stopped) = Place::take(&state, user, session, w.through, workspaces(&w.boards))?;
+    let (mut names, mut boards, before) = match w.conversation {
+        None => Default::default(),
+        Some(id) => lock(&state.ai.chats.chats)
+            .get(&id)
+            .filter(|c| {
+                c.user == user
+                    && c.session == session
+                    && c.through == w.through
+                    && c.about == w.about
+                    && c.last.elapsed() < KEEP
+            })
+            .map(|c| (c.names.clone(), c.boards.clone(), c.turns.clone()))
+            .ok_or_else(|| conflict("conversation_ended"))?,
+    };
+    // Earlier answers may speak of boards that are closed to them by now.
+    if !overview::visible(&state.db, user, &boards).await {
+        if let Some(id) = w.conversation {
+            lock(&state.ai.chats.chats).remove(&id);
+        }
+        return Err(conflict("conversation_ended"));
+    }
+    let (before, room) = match &w.offer {
+        None => (before, board::MAX_CHARS),
+        Some(o) => {
+            let before = newest(before, whole(o) / 4);
+            let used: usize = before.iter().map(|t| t.text.chars().count()).sum();
+            let room = whole(o).saturating_sub(FRAME + used);
+            (before, room.min(board::MAX_CHARS))
+        }
+    };
+    let snapshot = match (&w.about, &w.target) {
+        (About::Across(scope), Some(t)) => {
+            let without = match w.through {
+                Through::Organization(_) => t.without.len(),
+                Through::Own(_) => 0,
+            };
+            across::read(
+                &state.db,
+                user,
+                &t.spaces,
+                &t.chosen,
+                scope,
+                &w.zone,
+                // Only somebody's own words say where to look first.
+                if w.kind == "question" {
+                    &w.question
+                } else {
+                    ""
+                },
+                without,
+                room,
+                &mut names,
+            )
+            .await?
+        }
+        (
+            About::Board {
+                workspace,
+                board,
+                options,
+            },
+            _,
+        ) => {
+            let names = &mut names.cards;
+            board::read(
+                &state.db, user, *workspace, *board, &w.zone, *options, room, names,
+            )
+            .await?
+        }
+        (About::Across(_), None) => return Err(ApiError::internal()),
+    };
+    // Linked cards are always in the same workspace.
+    let linked = snapshot.other_boards.iter().map(|b| (w.boards[0].0, *b));
+    for b in w.boards.iter().copied().chain(linked) {
+        if !boards.contains(&b) {
+            boards.push(b);
+        }
+    }
+    {
+        let mut asked = lock(&state.ai.chats.asked);
+        asked.retain(|_, at| at.elapsed() < KEEP);
+        if asked.insert((user, w.request), Instant::now()).is_some() {
+            return Err(conflict("already_sent"));
+        }
+    }
+    let job = Job {
+        conversation: w.conversation.unwrap_or_else(Uuid::new_v4),
+        since: w
+            .conversation
+            .and_then(|c| state.ai.chats.proposals.report(c)),
+        about: w.about,
+        names,
+        boards,
+        snapshot,
+        before,
+        question: w.question,
+        zone: w.zone,
+        kind: w.kind,
+        through: w.through,
+        offer: w.offer,
+        request: w.request,
+        who: w.who,
     };
     let (out, lines) = mpsc::unbounded_channel();
     // On its own from here: a page that is closed at the wrong moment must not
@@ -628,8 +1012,12 @@ async fn reserve(state: &AppState, job: &Job) -> Result<(Ask, Option<Reserved>),
     }
     let what = Use {
         request: job.request,
-        workspace: Some(job.workspace),
-        board: Some(job.board),
+        // Earlier answers go along, so what they were read from counts as well.
+        workspaces: workspaces(&job.boards),
+        board: match job.about {
+            About::Board { board, .. } => Some(board),
+            About::Across(_) => None,
+        },
         kind: job.kind,
     };
     let reserved = state
@@ -639,12 +1027,12 @@ async fn reserve(state: &AppState, job: &Job) -> Result<(Ask, Option<Reserved>),
     Ok((ask, Some(reserved)))
 }
 
-/// Whether this person may still use this connection for this workspace.
+/// Whether this person may still use this connection for these workspaces.
 async fn connection_allowed(
     state: &AppState,
     who: &AtBrowser,
     through: Through,
-    workspace: Uuid,
+    workspaces: &[Uuid],
 ) -> Result<(), &'static str> {
     let (ai, db) = (&state.ai, &state.db);
     match through {
@@ -654,8 +1042,12 @@ async fn connection_allowed(
             if !db.session_alive(who.session).await.map_err(broken)? {
                 return Err("unauthenticated");
             }
-            match ai.offer(db, workspace).await.map_err(|e| e.code)? {
-                Some(o) if o.credential == credential => Ok(()),
+            match ai.offered(db, workspaces).await.map_err(|e| e.code)? {
+                (allowed, Some(o))
+                    if o.credential == credential && allowed.len() == workspaces.len() =>
+                {
+                    Ok(())
+                }
                 _ => Err("org_ai_off"),
             }
         }
@@ -664,10 +1056,8 @@ async fn connection_allowed(
 
 /// Everything that must still be true for this question to go on.
 async fn allowed(state: &AppState, job: &Job) -> Result<(), &'static str> {
-    connection_allowed(state, &job.who, job.through, job.workspace).await?;
-    let mut boards = vec![job.board];
-    boards.extend(&job.boards);
-    if !board::visible(&state.db, job.who.user.id, job.workspace, &boards).await {
+    connection_allowed(state, &job.who, job.through, &workspaces(&job.boards)).await?;
+    if !overview::visible(&state.db, job.who.user.id, &job.boards).await {
         return Err("board_access_lost");
     }
     Ok(())
@@ -678,28 +1068,38 @@ struct Got<'a> {
     text: String,
     meter: Meter,
     sieve: Sieve,
-    offers: Option<Offers>,
+    /// Changes can only be offered on a board, to somebody who may make them.
+    offers: Option<(Offers, For<'a>)>,
     proposals: &'a Proposals,
-    whose: For<'a>,
+    /// The model tried to change something where it can only read.
+    read_only: Option<bool>,
 }
 
 impl<'a> Got<'a> {
     fn new(state: &'a AppState, job: &'a Job) -> Self {
-        // A briefing changes nothing; only somebody's own words can ask for it.
-        let may = job.snapshot.can_edit && job.kind == "question";
+        let offers = match job.about {
+            // A briefing changes nothing; only somebody's own words can ask for it.
+            About::Board {
+                workspace, board, ..
+            } if job.snapshot.can_edit && job.kind == "question" => Some((
+                Offers::new(job.snapshot.known.clone(), &job.zone),
+                For {
+                    who: &job.who,
+                    workspace,
+                    board,
+                    conversation: job.conversation,
+                    through: job.through,
+                },
+            )),
+            _ => None,
+        };
         Self {
             text: String::new(),
             meter: Meter::default(),
             sieve: Sieve::default(),
-            offers: may.then(|| Offers::new(job.snapshot.known.clone(), &job.zone)),
+            offers,
             proposals: &state.ai.chats.proposals,
-            whose: For {
-                who: &job.who,
-                workspace: job.workspace,
-                board: job.board,
-                conversation: job.conversation,
-                through: job.through,
-            },
+            read_only: matches!(job.about, About::Across(_)).then_some(false),
         }
     }
 
@@ -723,12 +1123,15 @@ impl<'a> Got<'a> {
                 Part::Text(t) => say(out, json!({ "type": "text", "text": t })),
                 Part::Next(all) => say(out, json!({ "type": "next", "questions": all })),
                 Part::Action(a) => {
-                    let line = self
-                        .offers
-                        .as_mut()
-                        .and_then(|o| o.line(self.proposals, &self.whose, &a));
-                    if let Some(line) = line {
+                    let all = self.proposals;
+                    let offer = self.offers.as_mut();
+                    if let Some(line) = offer.and_then(|(o, whose)| o.line(all, whose, &a)) {
                         say(out, line);
+                    }
+                    // Across boards nothing is ever offered; the page says so once.
+                    if self.read_only == Some(false) {
+                        self.read_only = Some(true);
+                        say(out, json!({ "type": "read_only" }));
                     }
                 }
             }
@@ -829,9 +1232,7 @@ async fn run(
             let Job {
                 who,
                 conversation,
-                workspace,
-                board,
-                options,
+                about,
                 names,
                 boards,
                 mut before,
@@ -861,18 +1262,16 @@ async fn run(
                         user: who.user.id,
                         session: who.session,
                         through,
-                        workspace,
-                        board,
-                        options,
+                        about,
                         names,
-                        boards,
+                        boards: boards.clone(),
                         turns: before,
                         last: Instant::now(),
                     },
                 );
             }
             // Ended in that very moment: then nothing is kept.
-            if connection_allowed(state, &who, through, workspace)
+            if connection_allowed(state, &who, through, &workspaces(&boards))
                 .await
                 .is_err()
             {

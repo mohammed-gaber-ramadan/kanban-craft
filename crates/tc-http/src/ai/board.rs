@@ -26,17 +26,19 @@ pub struct Options {
     pub comments: bool,
 }
 
-/// Names cards `C1`, `C2`… A conversation keeps its names while the board changes.
+/// Names things `C1`, `C2`… A conversation keeps its names while they change.
 #[derive(Debug, Clone, Default)]
-pub struct Names(Vec<Uuid>);
+pub struct Names(HashMap<Uuid, usize>);
 
 impl Names {
-    fn of(&mut self, card: Uuid) -> String {
-        let at = self.0.iter().position(|c| *c == card).unwrap_or_else(|| {
-            self.0.push(card);
-            self.0.len() - 1
-        });
-        format!("C{}", at + 1)
+    /// The name of a card.
+    fn card(&mut self, id: Uuid) -> String {
+        self.of('C', id)
+    }
+
+    pub(super) fn of(&mut self, letter: char, id: Uuid) -> String {
+        let next = self.0.len() + 1;
+        format!("{letter}{}", self.0.entry(id).or_insert(next))
     }
 }
 
@@ -85,20 +87,6 @@ pub async fn read(
     Ok(s)
 }
 
-/// Whether the person can still see all of these boards.
-pub async fn visible(db: &Db, user: Uuid, workspace: Uuid, boards: &[Uuid]) -> bool {
-    let Ok(mut ws) = db.begin_workspace(user, workspace).await else {
-        return false;
-    };
-    for b in boards {
-        match require_board(&mut ws, *b, BoardAction::View).await {
-            Ok(b) if !b.archived => {}
-            _ => return false,
-        }
-    }
-    true
-}
-
 /// Names of people and labels that go along, in characters each.
 const MAX_NAMES: usize = 1_500;
 
@@ -115,10 +103,10 @@ fn some<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
         .collect()
 }
 
-const PRIORITY: [&str; 5] = ["", "low", "medium", "high", "urgent"];
+pub(super) const PRIORITY: [&str; 5] = ["", "low", "medium", "high", "urgent"];
 
 /// Leaves out a value that is nothing.
-fn put(o: &mut Map<String, Value>, key: &str, v: Value) {
+pub(super) fn put(o: &mut Map<String, Value>, key: &str, v: Value) {
     let nothing = match &v {
         Value::Null => true,
         Value::Bool(b) => !b,
@@ -218,7 +206,7 @@ fn describe(
     let list_title: HashMap<Uuid, &str> =
         b.lists.iter().map(|l| (l.id, l.title.as_str())).collect();
     let mut source = |id: Uuid, names: &mut Names| -> Option<String> {
-        let name = names.of(id);
+        let name = names.card(id);
         if !named.insert(id) {
             return Some(name);
         }
@@ -246,7 +234,7 @@ fn describe(
             break;
         }
         let mut o = Map::new();
-        put(&mut o, "ref", json!(names.of(c.id)));
+        put(&mut o, "ref", json!(names.card(c.id)));
         put(&mut o, "title", json!(plain(&c.title)));
         put(
             &mut o,
@@ -351,7 +339,7 @@ fn describe(
         // Only the ones a sent card is linked to.
         if sources.iter().any(|s| s["id"] == json!(c.id)) {
             elsewhere.push(json!({
-                "ref": names.of(c.id), "title": plain(&c.title), "board": plain(&c.board_title),
+                "ref": names.card(c.id), "title": plain(&c.title), "board": plain(&c.board_title),
                 "list": plain(&c.list_title), "done": c.due_complete,
             }));
         }
@@ -393,7 +381,7 @@ fn describe(
 }
 
 /// Text as people wrote it, without what looks like a secret.
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     const MARKS: [&str; 14] = [
         "sk-",
         "kc_pat_",

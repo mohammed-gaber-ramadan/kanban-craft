@@ -306,6 +306,15 @@ impl Lab {
     }
 
     /// Waits for something that happens right after an answer was given.
+    /// Something a person or the system did meanwhile.
+    pub async fn sql(&self, sql: &str) {
+        let mut tx = self.h.t.owner.begin().await.unwrap();
+        for s in ["set local application_name = 'tc_system'", sql] {
+            sqlx::raw_sql(s).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
     pub async fn soon(&self, what: &str, f: impl Fn(&Standin) -> bool) {
         let start = Instant::now();
         while !f(&self.s) {

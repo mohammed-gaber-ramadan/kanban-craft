@@ -959,10 +959,12 @@ async fn limits_hold_when_everybody_asks_at_once() {
         done
     };
 
-    // Two at a time.
-    l.s.set(json!({ "answer": "slow" }));
+    // Two at a time. Slowly enough that they all ask before one is answered,
+    // on a busy computer as well.
+    l.s.set(json!({ "answer": "slow", "pause": 600 }));
     let done = tally(all_at_once(&l, &b, &people).await, "org_ai_busy");
     assert_eq!((done, l.quiet().await), (2, 2));
+    l.s.set(json!({ "pause": 150 }));
     // Three more today, for everybody together.
     limits(json!({ "concurrent": 20, "requests_per_day": 5 })).await;
     let done = tally(all_at_once(&l, &b, &people).await, "org_ai_day_limit");
@@ -1003,7 +1005,7 @@ async fn limits_hold_when_everybody_asks_at_once() {
     let spent = |v: &Value| v["usage"]["month"]["cost"].as_i64().unwrap_or(0);
     let now = spent(&l.get(ADMIN, &admin).await);
     // One such call can cost about 2,400 millionths: room for two, not three.
-    l.s.set(json!({ "answer": "slow" }));
+    l.s.set(json!({ "answer": "slow", "pause": 600 }));
     let v = limits(json!({ "monthly_budget": now + 5_500 })).await;
     let done = tally(all_at_once(&l, &b, &people).await, "org_ai_budget");
     assert_eq!((done, l.quiet().await), (2, calls + 2));

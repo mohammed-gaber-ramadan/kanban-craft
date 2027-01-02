@@ -11,6 +11,7 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
+import { aboutWork } from "./standin-work.mjs";
 
 const PLAN = "chatgpt.tokens.use.direct";
 const b64 = (v) => Buffer.from(typeof v === "string" ? v : JSON.stringify(v)).toString("base64url");
@@ -222,9 +223,10 @@ export class AiStandin {
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     const event = (type, more) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`);
     event("response.created", { response: { id: randomUUID() } });
-    const data = JSON.parse(asked.input[0].content[0].text.split("\n").slice(1).join("\n"));
+    const first = asked.input[0].content[0].text;
+    const data = JSON.parse(first.split("\n").slice(1).join("\n"));
     const ref = data.cards[0]?.ref;
-    const say = this.#setting("say", account) || `This board has ${data.counts.open} open cards and ${data.counts.overdue} overdue.\n- Look at the first card${ref ? ` [${ref}]` : ""} first.`;
+    const say = this.#setting("say", account) || aboutWork(first, asked.input.at(-1).content.at(-1).text) || `This board has ${data.counts.open} open cards and ${data.counts.overdue} overdue.\n- Look at the first card${ref ? ` [${ref}]` : ""} first.`;
     const pieces = say.match(/[\s\S]{1,12}/g);
     if (mode === "endless") {
       while (!res.destroyed) {
