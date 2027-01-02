@@ -30,7 +30,7 @@ export interface InstanceState {
 }
 
 /** The server API version this web app needs (see tc-http `API_VERSION`). */
-export const REQUIRED_API_VERSION = 13;
+export const REQUIRED_API_VERSION = 14;
 
 /** A random id for this browser tab: live updates caused by this tab are ignored. */
 export const CLIENT_ID: string =

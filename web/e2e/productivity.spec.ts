@@ -2,12 +2,11 @@
 // saved and preferred), view sorting, table and calendar views, insights, the
 // board's history, bulk changes with Undo, search and commands (Ctrl+K), what a
 // teammate may (not) find, and live updates between two signed-in people.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ROOT } from "./env";
-import { apiCall, card, choose, clearToasts, lane, openWorkspace, screenshot, signIn } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN } from "./env";
+import { apiCall, card, choose, clearToasts, lane, openWorkspace, screenshot, settled, signIn } from "./helpers";
 
 const MATE = {
   name: "Pat Planner",
@@ -18,23 +17,11 @@ const MATE = {
 async function axe(page: Page, name: string) {
   // Notifications come and go; the page itself is what is checked.
   await clearToasts(page);
+  await settled(page);
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out)
-    ? JSON.parse(fs.readFileSync(out, "utf8"))
-    : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      targets: v.nodes.map((n) => n.target.join(" ")),
-    })),
-  };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map(
     (v) =>
       `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,

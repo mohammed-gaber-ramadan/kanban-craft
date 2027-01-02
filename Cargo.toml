@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/tc-core", "crates/tc-store", "crates/tc-http", "crates/tc-app", "crates/tc-bridge"]
 
 [workspace.package]
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.80"

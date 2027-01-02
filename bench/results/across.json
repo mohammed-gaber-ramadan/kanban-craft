@@ -1,0 +1,96 @@
+{
+  "large": {
+    "boards": 60,
+    "cards": 15000,
+    "context_cards": 57,
+    "context_cards_left_out": 11943,
+    "context_characters": 46802,
+    "look_before_a_question": {
+      "answer_bytes": 65675,
+      "max_ms": 1212.99,
+      "p50_ms": 1077.62,
+      "p95_ms": 1147.09,
+      "samples": 18
+    },
+    "overview_everything": {
+      "answer_bytes": 137549,
+      "max_ms": 1151.9,
+      "p50_ms": 1027.69,
+      "p95_ms": 1112.41,
+      "samples": 18
+    },
+    "overview_my_work": {
+      "answer_bytes": 125977,
+      "max_ms": 979.9,
+      "p50_ms": 897.21,
+      "p95_ms": 947.13,
+      "samples": 18
+    },
+    "question_with_instant_answer_ms": 1046.97,
+    "request_to_provider_bytes": 56628,
+    "workspaces": 12
+  },
+  "medium": {
+    "boards": 30,
+    "cards": 3000,
+    "context_cards": 68,
+    "context_cards_left_out": 2332,
+    "context_characters": 46603,
+    "look_before_a_question": {
+      "answer_bytes": 59963,
+      "max_ms": 211.29,
+      "p50_ms": 148.51,
+      "p95_ms": 173.94,
+      "samples": 18
+    },
+    "overview_everything": {
+      "answer_bytes": 118115,
+      "max_ms": 193.8,
+      "p50_ms": 153.99,
+      "p95_ms": 176.63,
+      "samples": 18
+    },
+    "overview_my_work": {
+      "answer_bytes": 112351,
+      "max_ms": 148.34,
+      "p50_ms": 116.55,
+      "p95_ms": 143.75,
+      "samples": 18
+    },
+    "question_with_instant_answer_ms": 165.21,
+    "request_to_provider_bytes": 56431,
+    "workspaces": 6
+  },
+  "method": "in-process Axum router + local PostgreSQL 16 (no network); release build; a stand-in on this computer instead of an AI service",
+  "small": {
+    "boards": 6,
+    "cards": 240,
+    "context_cards": 133,
+    "context_cards_left_out": 59,
+    "context_characters": 46344,
+    "look_before_a_question": {
+      "answer_bytes": 55769,
+      "max_ms": 35.36,
+      "p50_ms": 24.68,
+      "p95_ms": 31.12,
+      "samples": 18
+    },
+    "overview_everything": {
+      "answer_bytes": 62372,
+      "max_ms": 67.02,
+      "p50_ms": 26.28,
+      "p95_ms": 51.95,
+      "samples": 18
+    },
+    "overview_my_work": {
+      "answer_bytes": 53778,
+      "max_ms": 23.13,
+      "p50_ms": 19.49,
+      "p95_ms": 22.77,
+      "samples": 18
+    },
+    "question_with_instant_answer_ms": 45.86,
+    "request_to_provider_bytes": 56536,
+    "workspaces": 2
+  }
+}

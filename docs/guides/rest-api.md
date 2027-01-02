@@ -20,6 +20,8 @@ Instance administrators only (browser session + CSRF; workspace admins, regular 
 
 `GET /api/workspaces/{ws}/boards/{board}/agent` and `POST /api/workspaces/{ws}/boards/{board}/agent/ask` now support `provider`: `claude_api` or `chatgpt_plan`. Neither silently substitutes for the other.
 
+Across boards (v0.7.0): `POST /api/me/overview` counts the work in a scope, without AI. `POST /api/me/agent/look` says what a question would send, and `POST /api/me/agent/ask` asks it. The scope is `{"workspaces":[],"boards":[],"mine":false,"due":null,"priority":null,"blocked":false}`; empty lists mean everything the person can open. They need a signed-in browser session, not an access token, and change nothing.
+
 ## Dates of a card
 
 `PUT /api/workspaces/{ws}/boards/{board}/cards/{card}/dates`

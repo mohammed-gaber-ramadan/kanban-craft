@@ -4,7 +4,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { AiStandin } from "../../scripts/ai-standin.mjs";
 import { ADMIN, AI_PORT, BASE_URL } from "./env";
-import { apiCall, card, screenshot, signIn } from "./helpers";
+import { apiCall, card, comeBack, screenshot, signIn } from "./helpers";
 import { axe, make, noon, noSideways, PASSWORD, panelOf, type Id } from "./kit";
 
 test.use({ actionTimeout: 10_000 });
@@ -291,7 +291,12 @@ test("another person in the same browser finds nothing and spends nothing", asyn
   await apiCall(next, "POST", "/api/auth/sign-in", { email: bob.email, password: PASSWORD });
   await panel(alice.page).getByTestId("agent-send").click({ timeout: 3000 }).catch(() => {});
   await expect(alice.page.getByText("Only for my eyes")).toHaveCount(0);
-  await expect(alice.page.getByRole("button", { name: /Bob Frost/ })).toBeVisible({ timeout: 15_000 });
+  // If the tab looked just between the two, it shows the sign-in page until somebody
+  // comes back to it. On a slow computer it did, and this test waited for nothing.
+  await expect(async () => {
+    await comeBack(alice.page);
+    await expect(alice.page.getByRole("button", { name: /Bob Frost/ })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   expect(questions()).toHaveLength(before);
   await openAgent(alice.page, m.board);
   await expect(turns(alice.page)).toHaveCount(0);

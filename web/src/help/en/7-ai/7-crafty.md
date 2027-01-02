@@ -1,9 +1,9 @@
 ---
 title: Crafty, the Smart Assistant
-summary: Ask about a board, get an analysis, a recommendation or a text, and have cards added or changed. Crafty prepares, you confirm.
-keywords: crafty smart assistant agent project agent ai chatbot chat claude chatgpt plan brief briefing summary analysis risk workload decide priority write status report add card create task move change checklist comment archive action confirm examples prompt question credits limit usage organization personal
+summary: Ask about a board or about all your projects, get an analysis, a recommendation or a text, and have cards added or changed. Crafty prepares, you confirm.
+keywords: crafty smart assistant agent project agent ai chatbot chat claude chatgpt plan brief briefing summary analysis risk workload decide priority write status report add card create task move change checklist comment archive action confirm examples prompt question credits limit usage organization personal across boards workspaces scope home my work sources management stand-up
 ---
-Crafty is the assistant on your boards. It knows the board you have open, answers in your words, and prepares changes for you to confirm. Crafty is optional: everything else works without it.
+Crafty is the assistant on your boards. It knows the board you have open, answers in your words, and prepares changes for you to confirm. From **Home** and **My work** it looks [across your boards](help:crafty#across). Crafty is optional: everything else works without it.
 
 ## Open Crafty
 
@@ -82,10 +82,48 @@ Break the card about the website launch down into a checklist, and assign the it
 
 - Do anything without your click. Nor can a text on a card make it do something.
 - Delete anything for good. It offers to archive instead.
-- Invite people, change settings, automations or custom fields, or work on other boards.
+- Invite people, change settings, automations or custom fields, or change other boards than the open one.
 - More than you may do yourself. If you can only view a board, Crafty answers questions but prepares no changes.
 
 What it did for you is in the history of the card under your name, with “via Crafty”. A prepared change can be confirmed for 30 minutes, once.
+
+## Across
+
+On **Home** and **My work**, the box at the top asks Crafty about several boards at once: *Which projects need management attention, and why?* or *What is blocking my work?* Write a question, or choose one of those below the box.
+
+![An answer about several projects, with its sources](crafty-across.webp)
+
+Across boards, Crafty only reads. It can’t add, change or move anything there. If you ask for a change, it names the boards, and one click opens the one you want. There, Crafty prepares the change and you confirm it as always.
+
+### Choose what it is about
+
+Above the conversation you see the scope. On Home it is **Everything I can open**, on My work it is **My work**, with the workspace you chose there. Select it to change it:
+
+![Choosing workspaces, boards and which cards](crafty-scope.webp)
+
+- **Only what is assigned to me**, or **Everybody’s work**.
+- Whole workspaces, or single boards. **Find a workspace or board** helps when there are many.
+- **Which cards**: by **Due date**, **Priority**, or **Only blocked cards**.
+
+Then choose **Use this**. Another scope starts a new conversation, and nothing of the old one goes along. The scope isn’t saved: the next time you start from the page’s own.
+
+Crafty sees only boards you can open yourself. If a board is closed to you while you talk about it, the conversation ends.
+
+### Sources
+
+Below an answer, **Sources** lists the cards, checklist items, boards and workspaces it names. Choose one to open it. The conversation waits: **Back to your conversation** brings it back.
+
+Numbers such as *3 overdue* are counted by Kanban Craft. What to make of them is Crafty’s opinion, and can be wrong. Ask *What supports this?* to see the cards behind an answer.
+
+### What is sent across boards
+
+With each question: the numbers of the boards in the scope, and the cards that matter most with titles, lists, dates, priorities, labels, estimates, logged time and the names of people on them. Your checklist items, what was completed in the last 14 days and what changed since yesterday go along.
+
+Never sent are descriptions, comments, files, email addresses, custom fields, and boards you can’t open or didn’t choose. **Crafty’s settings** show which boards it is about and how many cards don’t fit. Your very first question isn’t sent until you have seen this and choose to send it.
+
+With **Organization Claude**, only workspaces your administrator allowed are sent. The others are named as left out. A question about many workspaces counts as one question.
+
+Prefer no AI? The [reports](help:my-work#reports) on the same pages are written by Kanban Craft itself.
 
 ## Crafty’s settings
 
@@ -101,7 +139,7 @@ Only when you ask something, and only to who answers: Anthropic for **Organizati
 
 It is only what you can see yourself. Files, members’ email addresses and custom fields are never sent. What looks like a password or a key is replaced, but don’t rely on that: a secret doesn’t belong on a card. **See exactly what is sent** shows every word of the board’s data before you ask.
 
-A conversation is kept for half an hour after its last question. It ends when you leave the board, sign out or disconnect, and it is never saved on the board.
+A conversation is kept for half an hour after its last question. On a board it ends when you leave the board; across boards, when you choose **End this conversation** or reload the page. Signing out or disconnecting ends both. It is never saved.
 
 ## Connect your ChatGPT plan
 
@@ -135,6 +173,8 @@ Only you. Nobody else on the board, no workspace owner and no administrator can 
 | Crafty asks you to connect your ChatGPT plan | Connect it, or ask your administrator to switch on **Organization Claude** for this workspace |
 | A prepared change can’t be offered, because a list, label or person isn’t on this board | Say the name as it is on the board, or add it first |
 | A prepared change isn’t there any more | It was made already, or half an hour has passed. Ask again |
+| A workspace is named as left out | **Organization Claude** isn’t allowed there. Ask your administrator, or choose **My ChatGPT plan** if you have it |
+| **What you can open has changed, so the last conversation was closed.** | You left a workspace, or a board was closed to you. Ask again; the answer covers what you can open now |
 | **You’ve reached the usage limit of your ChatGPT plan.** | Wait, or look at **Manage usage** |
 | **Your sign-in at OpenAI has ended. Connect your plan again under My account.** | Connect again |
 | **OpenAI doesn’t offer this for your ChatGPT account or plan.** | This can’t be changed from Kanban Craft |

@@ -43,7 +43,17 @@ v0.4.0 or the internal account-security candidate refuses the upgraded database.
 | 21 `assistant_approvals` | Table `agent_approvals`; column `activities.via`, the client a change came through | Nothing changes. Earlier history says nothing about clients |
 | 22 `personal_ai_connections` | Table `ai_connections`; column `instance_state.personal_ai` | Nothing is connected |
 
+| 23 `organization_claude` | Settings of Organization Claude, allowed workspaces, `ai_usage` | It starts disabled |
+
 They only add. A program of v0.5.0 refuses the upgraded database.
+
+## v0.7.0 Alpha
+
+| Migration | Change | Existing data |
+|---|---|---|
+| 24 `crafty_across_workspaces` | Column `ai_usage.several_workspaces`; two functions that count questions to Organization Claude take several workspaces | Nothing changes |
+
+It only adds. A program of v0.6.1 refuses the upgraded database.
 
 ## Old start dates
 

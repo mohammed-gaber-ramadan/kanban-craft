@@ -2,12 +2,11 @@
 // select, the board views have hints and touch labels, a card's location can be
 // imported from a Google Maps link, and custom fields keep one order. Each test
 // makes its own board, so none depends on another.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { ADMIN, BASE_URL, ROOT } from "./env";
-import { apiCall, card, choose, clearToasts, screenshot, signIn } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN, BASE_URL } from "./env";
+import { apiCall, card, choose, clearToasts, screenshot, settled, signIn } from "./helpers";
 
 const LONG = "Waiting for the review of the regional marketing team before the big spring launch";
 const LONG_A = `${LONG} in the north`;
@@ -18,15 +17,9 @@ const OPTION_B = "Second round of design review, south";
 
 async function axe(page: Page, name: string) {
   await clearToasts(page);
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

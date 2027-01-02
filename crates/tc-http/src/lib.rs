@@ -26,6 +26,7 @@ pub mod mail;
 pub mod mcp;
 mod members;
 mod oauth;
+mod overview;
 mod productivity;
 mod rate_limit;
 pub mod realtime;
@@ -239,6 +240,10 @@ pub fn router(state: AppState) -> Router {
         .route("/oauth/review", post(oauth::review))
         .route("/oauth/decision", post(oauth::decide))
         .nest("/chatgpt/tunnel", tunnel::router())
+        // Work across boards, and Crafty for it (read only)
+        .route("/me/overview", post(overview::show))
+        .route("/me/agent/look", post(ai::look_across))
+        .route("/me/agent/ask", post(ai::ask_across))
         // A person's own AI plan, and Crafty that uses it
         .nest("/me/ai", ai::router())
         .route("/admin/personal-ai", put(ai::set_allowed))

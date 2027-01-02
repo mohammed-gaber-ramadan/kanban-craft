@@ -4,6 +4,7 @@ import { Link, usePath } from "@/lib/router";
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo, LogoMark } from "@/components/Logo";
+import { setDoor, type Opening } from "@/features/ai/door";
 import type { User } from "@/lib/api";
 import { brandStyle } from "@/lib/brand";
 import { useWorkspaces } from "@/app/queries";
@@ -16,6 +17,9 @@ const MobileNav = lazy(() => import("./MobileNav"));
 // Search and commands (Ctrl+K / ⌘K) load when first opened.
 const CommandPalette = lazy(() => import("./CommandPalette"));
 
+// Crafty across boards: from Home and My work, when somebody first asks.
+const AcrossPanel = lazy(() => import("@/features/ai/AcrossPanel"));
+
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
@@ -27,6 +31,8 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
   const [navOpen, setNavOpen] = useState(false);
   const [navLoaded, setNavLoaded] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [crafty, setCrafty] = useState<Opening | null>(null);
+  useEffect(() => setDoor(setCrafty), []);
   // The open workspace's branding applies to the navigation and header only.
   const path = usePath();
   const wsId = /^\/w\/([^/?]+)/.exec(path)?.[1];
@@ -107,6 +113,12 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           {children}
         </main>
       </div>
+      {crafty && (
+        // Another person gets another one: nothing of a conversation stays.
+        <Suspense fallback={null}>
+          <AcrossPanel key={user.id} opening={crafty} />
+        </Suspense>
+      )}
       {navLoaded && (
         <Suspense fallback={null}>
           <MobileNav open={navOpen} onOpenChange={setNavOpen} />

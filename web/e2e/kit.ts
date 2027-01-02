@@ -3,7 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { BASE_URL } from "./env";
-import { apiCall, clearToasts } from "./helpers";
+import { apiCall, clearToasts, settled } from "./helpers";
 
 export type Id = { id: string };
 export const DAY = 86_400_000;
@@ -55,7 +55,7 @@ export async function make(page: Page, team: string, cards: string[]) {
 
 export async function axe(page: Page, include?: string) {
   await clearToasts(page);
-  await page.waitForTimeout(250);
+  await settled(page);
   let a = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   if (include) a = a.include(include);
   return (await a.analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);

@@ -16,8 +16,9 @@ keywords: navigation sidebar menu toolbar interface overview layout home screen 
 
 ## Home and My work
 
-- **Home** shows what is overdue or due soon for you, recent changes on your cards, and your starred and recently viewed boards.
-- **My work** lists every card and checklist item assigned to you, in all workspaces. See [My work](help:my-work).
+- **Home** shows what is overdue or due soon for you, how your projects are doing, recent changes on your cards, and your starred and recently viewed boards.
+- **My work** lists every card and checklist item assigned to you, in all workspaces. See [Home and My work](help:my-work).
+- The box at the top of both asks [Crafty](help:crafty#across) about several boards. **Reports** there need no AI.
 
 ## Get help where you are
 

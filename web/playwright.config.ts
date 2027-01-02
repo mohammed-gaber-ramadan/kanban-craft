@@ -159,6 +159,12 @@ const config = defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
     {
+      name: "across",
+      testMatch: /across\.spec\.ts/,
+      dependencies: ["account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
+    },
+    {
       name: "backups",
       testMatch: /backups\.spec\.ts/,
       dependencies: ["account"],

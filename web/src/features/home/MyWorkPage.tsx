@@ -2,18 +2,21 @@
 // workspaces and boards, grouped by when it is due. Sort and narrow it down;
 // open any card, or the card an item is on.
 import "@/lib/i18n-extra";
-import { useEffect, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Scope } from "@/lib/api-ai";
 import { pro } from "@/lib/api-productivity";
 import { PRIORITY_KEY, PRIORITY_LEVELS, priorityOf } from "@/lib/priority";
 import { errorMessage } from "@/app/errors";
 import { keys } from "@/app/queries";
 import { cn } from "@/lib/utils";
 import { asWork, facts, useLiveRefresh, WORK_GROUPS, workGroup, WorkRow, type Work, type WorkGroup } from "./work";
+
+const CraftyHere = lazy(() => import("./CraftyHere"));
 
 type Sort = "due" | "priority" | "updated" | "title";
 type Kind = "" | Work["kind"];
@@ -67,6 +70,8 @@ export default function MyWorkPage() {
     for (const list of map.values()) list.sort(sorters[sort]);
     return map;
   }, [work, text, workspace, priority, sort, kind]);
+  // Crafty starts with what the page shows.
+  const scope = useMemo<Scope>(() => ({ workspaces: workspace ? [workspace] : [], boards: [], mine: true, due: null, priority: priority === "" ? null : Number(priority), blocked: false }), [workspace, priority]);
   const open = (of: Work["kind"]) => WORK_GROUPS.filter((g) => g !== "done").reduce((n, g) => n + groups.get(g)!.filter((w) => w.kind === of).length, 0);
 
   return (
@@ -77,6 +82,9 @@ export default function MyWorkPage() {
           {data ? t("v3.myWork.summary", { defaultValue: "Open cards: {{cards}} · Checklist items: {{items}}", cards: open("card"), items: open("item") }) : t("myWork.intro")}
         </p>
       </header>
+      <Suspense fallback={<Skeleton className="h-36" />}>
+        <CraftyHere at="work" scope={scope} places={workspaces.map(([id, name]) => ({ id, name }))} />
+      </Suspense>
       <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
         <label className="grid min-w-48 flex-1 gap-1 text-xs font-medium text-muted-foreground">
           {t("myWork.find")}

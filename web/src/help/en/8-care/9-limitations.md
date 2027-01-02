@@ -34,5 +34,6 @@ This is an Alpha version. It is tested thoroughly, but things may still change. 
 ## AI assistants
 
 - [ChatGPT](help:chatgpt) hasn’t been tried with a real account yet, and neither has [Crafty](help:crafty) with a personal ChatGPT plan. With [Organization Claude](help:organization-claude) it has answered real questions; preparing changes was tested with a made-up service.
-- Crafty works with one board at a time. It can’t delete, invite people, or change automations and settings. With your own ChatGPT plan it works only on the computer Kanban Craft runs on.
+- Crafty changes one board at a time. From Home and My work it reads several boards and changes nothing. It can’t delete, invite people, or change automations and settings. With your own ChatGPT plan it works only on the computer Kanban Craft runs on.
+- Across boards, Crafty was tested with a made-up service, not with a real one yet. It doesn’t see descriptions and comments there, and archived cards aren’t counted. With many thousands of cards, the overview can take a second or two.
 - Kanban Craft on a public server hasn’t been tried with any assistant.

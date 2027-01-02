@@ -241,7 +241,8 @@ Backups made before v0.5.0 have no `.json`. They can be loaded; the script says 
 
 ## Crafty and personal ChatGPT plans
 
-Crafty is the assistant on every board ([ADR-0043](../adr/0043-crafty-prepares-the-person-confirms.md)). It answers questions and prepares changes to cards,
+Crafty is the assistant on every board ([ADR-0043](../adr/0043-crafty-prepares-the-person-confirms.md)), and since v0.7.0 on Home and My work,
+where it [only reads](#questions-across-boards). It answers questions and prepares changes to cards,
 checklists, comments, links, lists and labels; each one happens only when the person confirms it, with that person's own rights. It can't delete, invite
 people, or touch settings and automations. It answers with [Organization Claude](#organization-claude-api) or with a person's own ChatGPT plan.
 
@@ -272,9 +273,33 @@ this computer or that Windows account can get at it**. Encryption doesn't change
 
 Details and sources: [ADR-0041](../adr/0041-project-agent-with-a-personal-chatgpt-plan.md).
 
+## Questions across boards
+
+Since **v0.7.0 Alpha**, people can ask Crafty about several boards and workspaces at once, from Home and My work ([ADR-0046](../adr/0046-crafty-across-boards-and-workspaces.md)).
+There is no separate switch. Whoever may use Crafty on a board may use it there, and the same settings hold.
+
+| What you control | What it does across boards |
+|---|---|
+| **Workspaces that may use it** | Only these are read for Organization Claude. Others a person is a member of are left out, and the person is told which |
+| Budget, questions per day, at the same time | One question counts once, however many workspaces it is about. The limits are those of the installation; there are none per workspace |
+| **Characters sent with a question, at most** | How many cards fit. What doesn't is counted and said |
+| Provider **Disabled** | Crafty can't answer through your account. Home keeps its numbers and **Reports**, which need no AI |
+| The switch for personal ChatGPT plans | As on boards |
+
+**What goes to the provider:** numbers of the chosen boards, and the cards that matter most with titles, lists, dates, priorities, labels, estimates, logged
+time and names of people on them; the person's checklist items, what was completed in 14 days and what changed since yesterday. **Never:**
+descriptions, comments, files, email addresses, custom fields, and boards the person can't open. Administrators of the installation see no more than
+anybody else.
+
+**Changes aren't possible from there,** whatever a model answers. The usage list shows such questions as **Questions about several workspaces**; it says
+who asked and how much, not what.
+
+Before you allow a workspace, consider that its card titles can be part of an answer next to those of other allowed workspaces, for people who are
+members of both. Nobody sees more than before, but a summary is easier to pass on than many boards.
+
 ## Organization Claude (API)
 
-In **v0.6.0 Alpha**, an instance administrator can offer **Crafty** to chosen workspaces using the organization's own Claude API account ([ADR-0042](../adr/0042-organization-claude-api.md)). It starts **Disabled**, needs no ChatGPT plan, and never uses a `claude.ai` login, Claude Code token, or Claude Desktop session.
+Since **v0.6.0 Alpha**, an instance administrator can offer **Crafty** to chosen workspaces using the organization's own Claude API account ([ADR-0042](../adr/0042-organization-claude-api.md)). It starts **Disabled**, needs no ChatGPT plan, and never uses a `claude.ai` login, Claude Code token, or Claude Desktop session.
 
 ### Pilot setup in the Claude Console
 

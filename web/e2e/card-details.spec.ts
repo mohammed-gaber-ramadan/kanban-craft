@@ -2,12 +2,11 @@
 // a person and a deadline, card buttons, the Details and Activity tabs, every
 // width from 320 to 1920 px, all themes, and what other people see. Each test
 // makes its own workspace, so none depends on another.
-import fs from "node:fs";
-import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { ADMIN, BASE_URL, ROOT } from "./env";
-import { apiCall, card, cardAction, choose, clearToasts, screenshot, signIn } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN, BASE_URL } from "./env";
+import { apiCall, card, cardAction, choose, clearToasts, screenshot, settled, signIn } from "./helpers";
 
 type Id = { id: string };
 const DAY = 86_400_000;
@@ -22,16 +21,9 @@ const ok = (page: Page, part: string, method = "POST") =>
 /** The open card and what it opened; the dimmed page behind it is not in use. */
 async function axe(page: Page, name: string) {
   await clearToasts(page);
-  await page.waitForTimeout(250);
+  await settled(page);
   const result = await new AxeBuilder({ page }).exclude("#root").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = {
-    passes: result.passes.length,
-    violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(" ")) })),
-  };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

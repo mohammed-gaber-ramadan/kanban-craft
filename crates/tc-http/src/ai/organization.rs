@@ -44,7 +44,8 @@ pub struct Offer {
 /// What a call is for.
 pub struct Use {
     pub request: Uuid,
-    pub workspace: Option<Uuid>,
+    /// Every workspace it reads from; none for a test.
+    pub workspaces: Vec<Uuid>,
     pub board: Option<Uuid>,
     pub kind: &'static str,
 }
@@ -169,7 +170,7 @@ impl Ai {
             id: Uuid::now_v7(),
             request: what.request,
             credential: offer.credential,
-            workspace: what.workspace,
+            workspaces: &what.workspaces,
             board: what.board,
             kind: what.kind,
             model: offer.model.id,
@@ -188,15 +189,39 @@ impl Ai {
         })
     }
 
-    /// Ends answers and conversations that go through the organization.
+    /// Which of these workspaces may use it now. `None`: this installation is
+    /// set up without it.
+    pub(super) async fn offered(
+        &self,
+        db: &Db,
+        among: &[Uuid],
+    ) -> Result<(Vec<Uuid>, Option<Offer>), ApiError> {
+        if self.organization.is_none() {
+            return Ok((Vec::new(), None));
+        }
+        let allowed = db.system_ai_allowed(among).await?;
+        let offer = match allowed.first() {
+            Some(w) => self.offer(db, *w).await?,
+            None => None,
+        };
+        Ok(if offer.is_some() {
+            (allowed, offer)
+        } else {
+            (Vec::new(), None)
+        })
+    }
+
+    /// Ends answers and conversations that go through the organization and
+    /// have anything from a workspace that is `gone`.
     fn stop_organization(&self, gone: impl Fn(Uuid) -> bool) {
         let through = |t: &Through| matches!(t, Through::Organization(_));
-        let ends = |r: &&Run| through(&r.through) && gone(r.workspace);
+        let any = |all: &[Uuid]| all.iter().any(|w| gone(*w));
+        let ends = |r: &&Run| through(&r.through) && any(&r.workspaces);
         for run in lock(&self.runs).values().filter(ends) {
             let _ = run.stop.send(Some("org_ai_off"));
         }
         self.chats
-            .forget(|c| through(&c.through) && gone(c.workspace));
+            .forget(|c| through(&c.through) && any(&c.workspaces));
     }
 
     /// Removes sealed keys that nothing points to, for example after a restore.
@@ -520,7 +545,7 @@ async fn test(
     };
     let what = Use {
         request: Uuid::new_v4(),
-        workspace: None,
+        workspaces: Vec::new(),
         board: None,
         kind: "test",
     };

@@ -75,7 +75,8 @@ pub struct NewCall<'a> {
     pub id: Uuid,
     pub request: Uuid,
     pub credential: Uuid,
-    pub workspace: Option<Uuid>,
+    /// Every workspace it reads from; none for a test.
+    pub workspaces: &'a [Uuid],
     pub board: Option<Uuid>,
     pub kind: &'a str,
     pub model: &'a str,
@@ -119,6 +120,19 @@ impl Db {
         ))
         .bind(workspace)
         .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Which of these workspaces may use the provider now.
+    pub async fn system_ai_allowed(&self, among: &[Uuid]) -> Result<Vec<Uuid>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "select w.workspace_id from ai_system_workspaces w
+             join ai_system_provider p on p.provider = w.provider
+             where p.provider = 'claude_api' and p.enabled and p.credential is not null
+               and w.workspace_id = any($1)",
+        )
+        .bind(among)
+        .fetch_all(&self.pool)
         .await?)
     }
 
@@ -269,7 +283,7 @@ impl Db {
                 .bind(c.id)
                 .bind(c.request)
                 .bind(c.credential)
-                .bind(c.workspace)
+                .bind(c.workspaces)
                 .bind(c.board)
                 .bind(c.kind)
                 .bind(c.model)

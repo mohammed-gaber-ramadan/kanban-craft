@@ -1,6 +1,7 @@
 // An answer of Crafty is untrusted text. A few marks in it (bold, headings,
 // lists, tables) become structure; everything else stays the text it is, and
-// the only thing that becomes a link is a card the server said it was about.
+// the only things that become links are those the server said it was about:
+// cards (C), checklist items (I), boards (B) and workspaces (W).
 import type { Source } from "@/lib/api-ai";
 
 export type Piece = { text: string; bold?: true } | { source: Source };
@@ -10,8 +11,8 @@ export type Block = { kind: "text" | "bullets" | "heading"; lines: Line[] } | { 
 function refs(text: string, sources: ReadonlyMap<string, Source>, bold: boolean): Piece[] {
   const out: Piece[] = [];
   // Also "[C1, C2]", as models like to write it.
-  for (const part of text.split(/(\[C\d+(?:\s*[,;]\s*C\d+)*\])/)) {
-    const known = /^\[C\d/.test(part) ? (part.match(/C\d+/g) ?? []).flatMap((r) => sources.get(r) ?? []) : [];
+  for (const part of text.split(/(\[[CIBW]\d+(?:\s*[,;]\s*[CIBW]\d+)*\])/)) {
+    const known = /^\[[CIBW]\d/.test(part) ? (part.match(/[CIBW]\d+/g) ?? []).flatMap((r) => sources.get(r) ?? []) : [];
     const last = out.at(-1);
     if (known.length) out.push(...known.map((source) => ({ source })));
     else if (last && "text" in last) last.text += part;
@@ -71,7 +72,7 @@ export function blocks(text: string, sources: ReadonlyMap<string, Source>): Bloc
   return out;
 }
 
-/** The cards an answer names, each once, in the order it names them. */
+/** What an answer names, each once, in the order it names them. */
 export function named(text: string, sources: ReadonlyMap<string, Source>): Source[] {
   const all = pieces(text, sources).flatMap((p) => ("source" in p ? [p.source] : []));
   return [...new Set(all)];
@@ -80,9 +81,16 @@ export function named(text: string, sources: ReadonlyMap<string, Source>): Sourc
 /** For the clipboard: without the marks and references only this page understands. */
 export const copied = (text: string) =>
   text
-    .replace(/ ?\[C\d+(?:\s*[,;]\s*C\d+)*\]/g, "")
+    .replace(/ ?\[[CIBW]\d+(?:\s*[,;]\s*[CIBW]\d+)*\]/g, "")
     .replaceAll("**", "")
     .replace(/^#{1,6}\s+/gm, "")
     .trim();
 
 export const cardAddress = (ws: string, s: Pick<Source, "board_id" | "id">) => `/w/${ws}/b/${s.board_id}/c/${s.id}`;
+
+/** Where something is. A checklist item is on its card. */
+export function addressOf(ws: string, s: Source): string {
+  const at = s.workspace_id ?? ws;
+  if (s.kind === "workspace") return `/w/${s.id}`;
+  return s.kind === "board" ? `/w/${at}/b/${s.id}` : cardAddress(at, s);
+}

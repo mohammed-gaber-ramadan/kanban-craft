@@ -1,5 +1,5 @@
-// What Crafty shows before the first question: the board in numbers and
-// everything it can be asked, as examples to start from.
+// What Crafty shows before the first question: the work in numbers and what it
+// can be asked, as examples to start from.
 import { useId, useState, type ReactNode } from "react";
 import { ChartNoAxesColumnIcon, CompassIcon, PenLineIcon, SearchIcon, SunIcon, WandSparklesIcon, ZapIcon } from "lucide-react";
 import { useText } from "@/features/v3/text";
@@ -7,8 +7,11 @@ import type { Facts, Question } from "@/lib/api-ai";
 import { cn } from "@/lib/utils";
 import { Face } from "./Face";
 
+/** The numbers that a board and several boards have in common. */
+export type Numbers = Pick<Facts, "open" | "done" | "overdue" | "due_today" | "due_next_7_days" | "blocked"> & { mine: { open: number } };
+
 /** Counted by the server, with or without an assistant. */
-export function Counts({ facts: f, small }: { facts: Facts; small?: boolean }) {
+export function Counts({ facts: f, small, label }: { facts: Numbers; small?: boolean; label?: string }) {
   const { tt } = useText();
   const total = f.open + f.done;
   const share = total ? Math.round((f.done / total) * 100) : 0;
@@ -21,7 +24,7 @@ export function Counts({ facts: f, small }: { facts: Facts; small?: boolean }) {
     [tt("agent.mine", "Yours"), f.mine.open, ""],
   ] as const;
   return (
-    <section aria-label={tt("agent.counts", "This board in numbers")} className="grid gap-2" data-testid={small ? "agent-facts" : "agent-counts"}>
+    <section aria-label={label ?? tt("agent.counts", "This board in numbers")} className="grid gap-2" data-testid={small ? "agent-facts" : "agent-counts"}>
       <dl className={cn("grid gap-1.5 text-sm", small ? "grid-cols-3 @md:grid-cols-6" : "grid-cols-3")}>
         {items.map(([name, n, colour]) => (
           <div key={name} className="flex min-w-0 flex-col-reverse justify-end rounded-xl border bg-card px-2.5 py-1.5">
@@ -42,9 +45,9 @@ export function Counts({ facts: f, small }: { facts: Facts; small?: boolean }) {
   );
 }
 
-type Topic = { id: string; name: string; about: string; icon: ReactNode; examples: string[] };
+export type Topic = { id: string; name: string; about: string; icon: ReactNode; examples: string[] };
 
-function useTopics(canEdit: boolean): Topic[] {
+export function useBoardTopics(canEdit: boolean): Topic[] {
   const { tt } = useText();
   const all: Topic[] = [
     {
@@ -113,11 +116,10 @@ function useTopics(canEdit: boolean): Topic[] {
   return canEdit ? all : all.filter((t) => t.id !== "act");
 }
 
-export function Examples({ canEdit, onPick }: { canEdit: boolean; onPick: (text: string) => void }) {
+export function Examples({ topics, onPick }: { topics: Topic[]; onPick: (text: string) => void }) {
   const { tt } = useText();
   const id = useId();
-  const topics = useTopics(canEdit);
-  const [at, setAt] = useState("find");
+  const [at, setAt] = useState("");
   const topic = topics.find((x) => x.id === at) ?? topics[0]!;
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-2.5" data-testid="agent-examples">
@@ -165,18 +167,24 @@ export function Examples({ canEdit, onPick }: { canEdit: boolean; onPick: (text:
 
 interface Props {
   name: string;
-  facts: Facts;
-  canEdit: boolean;
+  /** What Crafty can do here. */
+  about: string;
+  facts: Numbers;
+  /** What the numbers are of, when that isn't one board. */
+  label?: string;
+  brief: string;
+  topics: Topic[];
   /** Questions can be asked now. */
   ready: boolean;
   onPick: (text: string) => void;
   onAsk: (kind: Question["kind"], shown: string) => void;
   children?: ReactNode;
+  /** After the big buttons, before the examples. */
+  more?: ReactNode;
 }
 
-export function Welcome({ name, facts, canEdit, ready, onPick, onAsk, children }: Props) {
+export function Welcome({ name, about, facts, label, brief, topics, ready, onPick, onAsk, children, more }: Props) {
   const { tt } = useText();
-  const brief = tt("agent.brief", "Brief me on this board");
   const attention = tt("agent.attention", "What needs my attention today?");
   const start = [
     { kind: "brief", text: brief, icon: <WandSparklesIcon /> },
@@ -187,13 +195,9 @@ export function Welcome({ name, facts, canEdit, ready, onPick, onAsk, children }
       <div className="grid justify-items-center gap-2 pt-2 text-center">
         <Face className="size-16" />
         <h3 className="text-xl font-semibold tracking-tight wrap-anywhere">{tt("agent.hello", "Hi {{name}}, how can I help?", { name })}</h3>
-        <p className="max-w-xs text-sm text-muted-foreground">
-          {canEdit
-            ? tt("agent.helloEdit", "I know this board. Ask me anything about it, or tell me what to change.")
-            : tt("agent.helloView", "I know this board. Ask me anything about it. Changing it needs the right to edit.")}
-        </p>
+        <p className="max-w-xs text-sm text-muted-foreground">{about}</p>
       </div>
-      <Counts facts={facts} />
+      <Counts facts={facts} label={label} />
       {children}
       {ready && (
         <>
@@ -213,7 +217,8 @@ export function Welcome({ name, facts, canEdit, ready, onPick, onAsk, children }
               </button>
             ))}
           </div>
-          <Examples canEdit={canEdit} onPick={onPick} />
+          {more}
+          <Examples topics={topics} onPick={onPick} />
         </>
       )}
     </div>

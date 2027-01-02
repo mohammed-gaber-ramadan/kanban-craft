@@ -441,7 +441,7 @@ function UsageOf({ data }: { data: Providers }) {
   const sum = (u: UsageSum | null) => (u ? tt("org.sum", "{{cost}} for {{count}} questions", { one: "{{cost}} for {{count}} question", cost: dollars(u.cost), count: u.requests }) : tt("org.nothing", "Nothing yet"));
   const unconfirmed = month?.unconfirmed ?? 0;
   const parts: { title: string; rows: UsageSum[]; name: (u: UsageSum) => string }[] = [
-    { title: tt("org.byWorkspace", "Workspace"), rows: workspaces, name: (u) => u.name ?? (u.key ? tt("org.foreign", "A workspace you’re not in ({{id}})", { id: u.key.slice(-6) }) : tt("org.tests", "Connection tests and deleted workspaces")) },
+    { title: tt("org.byWorkspace", "Workspace"), rows: workspaces, name: (u) => u.name ?? (u.key === "several" ? tt("org.several", "Questions about several workspaces") : u.key ? tt("org.foreign", "A workspace you’re not in ({{id}})", { id: u.key.slice(-6) }) : tt("org.tests", "Connection tests and deleted workspaces")) },
     { title: tt("org.byPerson", "Person"), rows: users, name: (u) => u.name ?? tt("org.deletedPerson", "Deleted account") },
     { title: tt("org.byModel", "Model"), rows: models, name: (u) => data.models.find((m) => m.id === u.key)?.name ?? u.key ?? "–" },
   ];

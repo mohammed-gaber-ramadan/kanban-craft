@@ -396,13 +396,40 @@ impl Proposals {
         id
     }
 
+    /// Takes a waiting change to run it: only for who was offered it, in the
+    /// same sign-in, on its board, in time, and once.
+    fn start(
+        &self,
+        id: Uuid,
+        (user, session): (Uuid, Uuid),
+        (workspace, board): (Uuid, Uuid),
+    ) -> Result<(&'static str, Value), &'static str> {
+        let mut all = lock(&self.0);
+        let p = all
+            .get_mut(&id)
+            .filter(|p| {
+                p.user == user
+                    && p.session == session
+                    && p.workspace == workspace
+                    && p.board == board
+                    && p.at.elapsed() < KEEP
+            })
+            .ok_or("action_gone")?;
+        match p.now {
+            Now::Waiting => p.now = Now::Running,
+            Now::Running => return Err("action_running"),
+            Now::Done | Now::Told => return Err("action_done"),
+        }
+        Ok((p.tool, p.args.clone()))
+    }
+
     /// Those of conversations that ended are nobody's any more.
     pub fn forget(&self, gone: impl Fn(&Belongs) -> bool) {
         lock(&self.0).retain(|_, p| {
             !gone(&Belongs {
                 user: p.user,
                 session: p.session,
-                workspace: p.workspace,
+                workspaces: vec![p.workspace],
                 through: p.through,
             })
         });
@@ -486,27 +513,10 @@ pub async fn act(
     Path((ws, board, id)): Path<(Uuid, Uuid, Uuid)>,
 ) -> Result<Json<Value>, ApiError> {
     limited(&state, "act", who.user.id, 60)?;
-    let conflict = |code| ApiError::new(StatusCode::CONFLICT, code);
     let waiting = &state.ai.chats.proposals;
-    let (tool, mut args) = {
-        let mut all = lock(&waiting.0);
-        let p = all
-            .get_mut(&id)
-            .filter(|p| {
-                p.user == who.user.id
-                    && p.session == who.session
-                    && p.workspace == ws
-                    && p.board == board
-                    && p.at.elapsed() < KEEP
-            })
-            .ok_or_else(|| conflict("action_gone"))?;
-        match p.now {
-            Now::Waiting => p.now = Now::Running,
-            Now::Running => return Err(conflict("action_running")),
-            Now::Done | Now::Told => return Err(conflict("action_done")),
-        }
-        (p.tool, p.args.clone())
-    };
+    let (tool, mut args) = waiting
+        .start(id, (who.user.id, who.session), (ws, board))
+        .map_err(|code| ApiError::new(StatusCode::CONFLICT, code))?;
     // A click that is repeated after a lost answer creates nothing twice.
     if mcp::takes(tool, "idempotency_key") {
         args["idempotency_key"] = json!(id);
@@ -575,6 +585,52 @@ mod tests {
             people: vec!["Ana Costa".into()],
             cards: (1..=4).map(|i| (format!("C{i}"), Uuid::new_v4())).collect(),
         }
+    }
+
+    #[test]
+    fn an_offer_is_taken_once_and_in_time() {
+        let [user, session, ws, board] = [(); 4].map(|()| Uuid::new_v4());
+        let all = Proposals::default();
+        let offer = |at: Instant| {
+            let id = Uuid::new_v4();
+            let p = Proposal {
+                user,
+                session,
+                workspace: ws,
+                board,
+                conversation: Uuid::new_v4(),
+                through: Through::Organization(Uuid::new_v4()),
+                tool: "create_card",
+                args: json!({}),
+                now: Now::Waiting,
+                at,
+            };
+            lock(&all.0).insert(id, p);
+            id
+        };
+        let now = Instant::now();
+        let take = |id| all.start(id, (user, session), (ws, board)).map(|(t, _)| t);
+        // Machines that just started have no such time to go back to.
+        if let Some(long_ago) = now.checked_sub(KEEP) {
+            assert_eq!(take(offer(long_ago)), Err("action_gone"));
+        }
+        if let Some(just_in_time) = now.checked_sub(KEEP - Duration::from_secs(60)) {
+            assert_eq!(take(offer(just_in_time)), Ok("create_card"));
+        }
+        let id = offer(now);
+        let x = Uuid::new_v4();
+        for (who, at) in [
+            ((x, session), (ws, board)),
+            ((user, x), (ws, board)),
+            ((user, session), (x, board)),
+            ((user, session), (ws, x)),
+        ] {
+            assert_eq!(all.start(id, who, at).err(), Some("action_gone"));
+        }
+        assert_eq!(take(id), Ok("create_card"));
+        assert_eq!(take(id), Err("action_running"));
+        lock(&all.0).get_mut(&id).unwrap().now = Now::Done;
+        assert_eq!(take(id), Err("action_done"));
     }
 
     /// Text that came out, and the marked lines.

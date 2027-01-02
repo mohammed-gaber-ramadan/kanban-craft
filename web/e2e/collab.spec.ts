@@ -2,22 +2,19 @@
 // assignments, labels, dates, checklists, rich-text description, comments with
 // @mentions and notifications, attachments, activity, list actions, and
 // accessibility of the new card panel. Screenshots for the report.
-import fs from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, ROOT } from "./env";
-import { apiCall, card, cardTitles, clearToasts, lane, mouseDrag, screenshot, SCREENSHOTS, signIn, waitForMove, openWorkspace } from "./helpers";
+import { keepAxe } from "./axe-log";
+import { ADMIN } from "./env";
+import { apiCall, card, cardTitles, clearToasts, lane, mouseDrag, openWorkspace, screenshot, SCREENSHOTS, settled, signIn, waitForMove } from "./helpers";
 
 const MATE = { name: "Riley Realtime", email: "riley@example.test", password: "a long realtime passphrase" };
 
 async function axe(page: Page, name: string) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  const out = path.join(ROOT, "test-results", "axe-results.json");
-  const previous = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, "utf8")) : {};
-  previous[name] = { passes: result.passes.length, violations: result.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(" ")) })) };
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, JSON.stringify(previous, null, 2));
+  keepAxe(name, result);
   return result.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 }
 

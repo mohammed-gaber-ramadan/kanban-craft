@@ -2,7 +2,7 @@
 // use (recent and starred) and what others recently changed on my cards. Every
 // number and item leads somewhere.
 import "@/lib/i18n-extra";
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, ClockIcon, StarIcon } from "lucide-react";
@@ -20,6 +20,10 @@ import { CreateWorkspaceForm } from "@/features/workspaces/CreateWorkspaceForm";
 import { FeedLine } from "@/features/views/ActivitySheet";
 import { cn } from "@/lib/utils";
 import { asWork, cardLink, facts, useLiveRefresh, workGroup, WorkRow } from "./work";
+
+// After the page itself: asking Crafty, and how the boards are doing.
+const CraftyHere = lazy(() => import("./CraftyHere"));
+const Projects = lazy(() => import("./Projects"));
 
 function BoardTiles({ boards, testId, empty }: { boards: BoardLink[]; testId: string; empty: string }) {
   if (boards.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
@@ -104,6 +108,9 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{me ? t("home.greeting", { name: me.display_name.split(" ")[0] }) : t("shell.home")}</h1>
         <p className="text-sm text-muted-foreground">{t("home.intro")}</p>
       </header>
+      <Suspense fallback={<Skeleton className="h-36" />}>
+        <CraftyHere at="home" />
+      </Suspense>
       {query.error && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage(t, query.error)}
@@ -156,6 +163,9 @@ export default function DashboardPage() {
           )}
         </section>
         <div className="grid content-start gap-6">
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <Projects />
+          </Suspense>
           <section className="grid gap-3" aria-labelledby="home-recent">
             <h2 id="home-recent" className="text-base font-semibold">
               {t("home.recent")}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Source } from "@/lib/api-ai";
-import { blocks, cardAddress, copied, named, pieces } from "./answer";
+import { addressOf, blocks, cardAddress, copied, named, pieces } from "./answer";
 
 const card = (ref: string): Source => ({ ref, id: `id-${ref}`, board_id: "b", title: `Card ${ref}`, list: "To do", done: false });
 const c1 = card("C1");
@@ -63,5 +63,18 @@ describe("an answer", () => {
 
   it("is copied without marks", () => {
     expect(copied("### Today\n- **Sign** [C1] is late\n")).toBe("Today\n- Sign is late");
+  });
+
+  it("names boards, workspaces and checklist items across workspaces", () => {
+    const at = (s: Partial<Source> & { ref: string }): Source => ({ ...card(s.ref), ...s });
+    const board = at({ ref: "B1", kind: "board", id: "web", workspace_id: "pd" });
+    const space = at({ ref: "W1", kind: "workspace", id: "ops" });
+    const item = at({ ref: "I1", kind: "item", id: "card-7", board_id: "web", workspace_id: "pd" });
+    const all = new Map([board, space, item].map((s) => [s.ref, s]));
+    expect(named("See [B1, I1] in [W1], not [B9] or [W2].", all)).toEqual([board, item, space]);
+    expect(pieces("only [B9]", all)).toEqual([{ text: "only [B9]" }]);
+    // Each leads to its own workspace, not to the one that happens to be open.
+    expect([board, space, item].map((s) => addressOf("open", s))).toEqual(["/w/pd/b/web", "/w/ops", "/w/pd/b/web/c/card-7"]);
+    expect(copied("Website [B1]: late [I1; W1].")).toBe("Website: late.");
   });
 });

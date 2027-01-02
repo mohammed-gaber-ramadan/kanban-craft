@@ -2,13 +2,16 @@
 // Help Center and the README. Fictional sample data; the answer is written here and
 // said by the stand-in for Anthropic, whose notice is hidden. Opt-in:
 //   TC_CRAFTY_SHOTS=1 npx playwright test --project=crafty-pictures
+// TC_HELP_ONLY=crafty,reports leaves every other picture as it is.
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { ClaudeStandin } from "../../scripts/claude-standin.mjs";
-import { BACKUP_HOME, CLAUDE_PORT, ROOT } from "./env";
+import { company, withPage } from "./company";
+import { BACKUP_HOME, BASE_URL, CLAUDE_PORT, ROOT } from "./env";
 import { clearToasts } from "./helpers";
-import { day, seed, seedMore } from "./sample";
+import { PASSWORD } from "./kit";
+import { day, MAYA, seed, seedMore } from "./sample";
 
 const OUT = path.join(ROOT, "web", "public", "help");
 const SIZES = path.join(ROOT, "web", "src", "help", "en", "pictures.json");
@@ -16,13 +19,13 @@ const claude = new ClaudeStandin();
 test.beforeAll(() => claude.listen(CLAUDE_PORT));
 test.afterAll(() => claude.close());
 
-test("pictures of Crafty and Backups from sample data", async ({ page, browser }) => {
-  test.setTimeout(180_000);
-  page.on("dialog", (d) => void d.accept());
-  const sizes: Record<string, number[]> = JSON.parse(readFileSync(SIZES, "utf8"));
+const ONLY = process.env.TC_HELP_ONLY?.split(",");
+
+/** Takes pictures of `page` for the Help Center. */
+async function camera(page: Page, browser: Browser) {
   const studio = await (await browser.newContext()).newPage(); // turns PNG into WebP
-  const id = page.getByTestId.bind(page);
-  async function pic(name: string, of?: Locator, tall = 2000) {
+  return async function pic(name: string, of?: Locator, tall = 2000) {
+    if (ONLY && !ONLY.includes(name)) return;
     await clearToasts(page);
     await page.mouse.move(0, 0);
     await page.addStyleTag({ content: "[data-testid=ai-stand-in]{display:none!important}" });
@@ -45,8 +48,17 @@ test("pictures of Crafty and Backups from sample data", async ({ page, browser }
       return c.toDataURL("image/webp", 0.8).split(",")[1]!;
     }, png);
     writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(webp, "base64"));
+    const sizes: Record<string, number[]> = JSON.parse(readFileSync(SIZES, "utf8"));
     sizes[`${name}.webp`] = [clip.width, clip.height];
-  }
+    writeFileSync(SIZES, `${JSON.stringify(Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2)}\n`);
+  };
+}
+
+test("pictures of Crafty and Backups from sample data", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  page.on("dialog", (d) => void d.accept());
+  const id = page.getByTestId.bind(page);
+  const pic = await camera(page, browser);
 
   const ids = await seed(page, browser);
   await seedMore(page, ids);
@@ -92,6 +104,60 @@ test("pictures of Crafty and Backups from sample data", async ({ page, browser }
   await page.reload();
   await expect(id("backup")).toHaveCount(1);
   await pic("backups", page.getByRole("main"), 860);
+});
 
-  writeFileSync(SIZES, `${JSON.stringify(Object.fromEntries(Object.entries(sizes).sort(([a], [b]) => (a < b ? -1 : 1))), null, 2)}\n`);
+// The made-up company of bench/demo/across.sql, after the one above.
+test("pictures of Crafty across boards", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await withPage(browser, MAYA, (admin) => company(admin, browser));
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, baseURL: BASE_URL, deviceScaleFactor: 1.5 });
+  const r = await context.request.post("/api/auth/sign-in", { headers: { "X-TC-Request": "1" }, data: { email: "mona@example.test", password: PASSWORD } });
+  expect(r.ok()).toBe(true);
+  const page = await context.newPage();
+  const pic = await camera(page, browser);
+  const id = page.getByTestId.bind(page);
+  const panel = id("agent-panel");
+  await page.goto("/");
+  await expect(id("home-projects-sum")).toBeVisible();
+  await pic("home");
+  // Asked once to learn the short names its cards get, then again to be answered like this.
+  const question = "Which projects need management attention, and why?";
+  await id("here-question").fill(question);
+  await id("here-ask").click();
+  await panel.getByTestId("agent-send").click();
+  const answered = () => expect(panel.getByTestId("agent-turn").first()).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+  await answered();
+  const body = (claude.log.at(-1) as { body: { messages: { content: { text: string }[] }[] } }).body;
+  const data = JSON.parse(body.messages[0]!.content[0]!.text.replace(/^[^{]*/, "")) as { boards: { ref: string; board: string }[]; cards: { ref: string; title: string }[] };
+  const ref = (name: string) => `[${(data.boards.find((b) => b.board === name) ?? data.cards.find((c) => c.title === name))!.ref}]`;
+  claude.settings.say = [
+    "**Three of your five projects need attention.** Website Redesign comes first: one approval holds up two cards there.",
+    "### Needs attention",
+    `- **Website Redesign** ${ref("Website Redesign")}: 2 cards are overdue. The new homepage ${ref("Publish the new homepage")} waits for the photos ${ref("Approve the homepage photos")}.`,
+    `- **Marketing Campaign** ${ref("Marketing Campaign")}: the flyers ${ref("Print the flyers")} are 4 days late.`,
+    `- **Mobile Application** ${ref("Mobile Application")}: the beta ${ref("Ship the beta")} waits for a store review nobody has taken on.`,
+    "### My advice",
+    "1. Ask Ben to approve the photos today.",
+    "2. Find somebody for the store review.",
+    '@@NEXT ["What supports this?", "Only the urgent ones"]',
+  ].join("\n");
+  await panel.getByTestId("agent-new").click();
+  await expect(panel.getByTestId("agent-turn")).toHaveCount(0);
+  await panel.getByTestId("agent-question").fill(question);
+  await panel.getByTestId("agent-question").press("Enter");
+  await answered();
+  await pic("crafty-across");
+  await panel.getByTestId("across-scope").click();
+  await panel.getByRole("checkbox", { name: "Product Development" }).first().check();
+  await panel.getByTestId("agent-body").evaluate((e) => e.scrollTo(0, 0));
+  await pic("crafty-scope", panel);
+  await panel.getByTestId("scope-back").click();
+  await panel.getByTestId("agent-close").click();
+  await id("across-end").click();
+  await id("here-reports").click();
+  await id("reports-kind").click();
+  await page.getByRole("option", { name: "Management summary" }).click();
+  await expect(id("report-text")).toContainText("Needs a decision");
+  await pic("reports", id("reports"));
+  await context.close();
 });

@@ -320,3 +320,20 @@ that doesn't use it.
 | FR-TPL-01 (completed) — Templates | A board becomes a template in the app: structure, structure and cards, or chosen parts. Preview before use. Copies of cards take chosen parts along. |
 | New: FR-PRV-06 — Workspace import | Exports from v0.4.0 on become a new workspace, after checks and a preview. No accounts, access or invitations come from a file; automations come in turned off. All or nothing. |
 | New: FR-PRV-07 — CSV import | Rows become cards after choosing what the columns are. Never changes existing cards, asks when a date is ambiguous, lists what needs a look. |
+
+## 1.18 v0.7.0 Alpha scope — Crafty across boards and workspaces
+
+**Published.** Answers across boards were not tested with a real AI account. See [ADR-0046](../adr/0046-crafty-across-boards-and-workspaces.md), the
+[release notes](../releases/v0.7.0-alpha.md) and the [acceptance sheet](../testing/crafty-across-acceptance.md).
+
+The rule for all of it: Kanban Craft counts, the AI explains. Everything useful on Home works without AI, and across boards nothing can be changed.
+
+| Requirement | v0.7.0 scope |
+|---|---|
+| New: FR-AI-01 — Crafty on Home and My work | A question box, questions to start with, and the conversation beside the page. Nothing is sent before a person asks. |
+| New: FR-AI-02 — Scope | Everything, workspaces, boards, only mine, due date, priority, blocked. Visible, changeable, never stored. Another scope is another conversation. |
+| New: FR-AI-03 — Sources | Cards, checklist items, boards and workspaces in an answer are links the server vouches for, with the way back to the conversation. |
+| New: FR-AI-04 — Permissions across workspaces | The intersection of membership, board roles, private boards, scope and the workspaces allowed for the provider; looked at again with every question, during an answer and on return. |
+| New: FR-PRD-12 — How projects are doing | A state per board from fixed rules, with its reasons. No scores. |
+| New: FR-PRD-13 — Reports to copy | Nine reports without AI, with the days and boards they cover. |
+| Left out | Changes across boards, scheduled briefings, saved conversations, more providers. See the [roadmap](06-implementation-roadmap.md#release-sequence). |
